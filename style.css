@@ -376,10 +376,10 @@ section[data-mode="lib"] > .grip { margin-bottom: 0; }
 /* "מסלולים" – פס גלולה צף, בדיוק כמו שורת החיפוש למעלה (גובה, רקע, צל, שוליים), ונפתח כלפי מעלה; הרשימה נגללת מעבר
    לגובה מסוים (.dock-scroll). במסלול ובתכנון – הדוק הרגיל, צמוד לתחתית */
 :root { --dock-gap: calc(8px + var(--safe-b)); } /* מההתחלה – בלי לחכות ל-JS (פעם: הגלולה "קפצה" למקומה בפתיחה) */
-:root.dock-full { --dock-gap: 0px; } /* במסלול ובתכנון – הדוק צמוד לתחתית */
-#dock[data-mode="lib"] { left: 10px; right: 10px; bottom: var(--dock-gap); border-radius: calc(var(--kb) / 2); box-shadow: 0 2px 10px rgba(0,0,0,.22); }
-body.night #dock[data-mode="lib"] { background: #262c32; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
-#dock[data-mode="lib"] #dock-in { padding-bottom: 0; }
+/* כל הדוק (רשימה, מסלול, תכנון) – אותו משטח צף בצורת גלולה, כמו שורת החיפוש (פעם במסלול ובתכנון – צמוד לתחתית ולצדדים) */
+#dock { left: 10px; right: 10px; bottom: var(--dock-gap); border-radius: calc(var(--kb) / 2); box-shadow: 0 2px 10px rgba(0,0,0,.22); }
+body.night #dock { background: #262c32; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#dock-in { padding-bottom: 0; }
 #dock[data-mode="lib"] #dock-in > section { padding: 0 10px; }
 section[data-mode="lib"] > .grip { display: none; }
 /* הרשימה גדלה עד שני שליש מהמסך (כל החלון, כולל הכותרת והכלים), ורק מעבר לזה נגללת בפנים (פעם – מ-58% / 480 פיקסלים)
