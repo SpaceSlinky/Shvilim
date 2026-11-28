@@ -466,7 +466,13 @@ body.night #sat-v .vs-track::before { background: #6f777f; box-shadow: 0 0 0 1.5
 /* סימון שני השלבים שבאמצע (מפה רגילה – ⅓, מפה על תצלום – ⅔) – קו קצר לרוחב; גדל עם הידית */
 #sat-v .vs-mid { position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; translate: -50% -50%; border-radius: 1px;
   background: #5f5f5f; box-shadow: 0 0 0 1.5px rgba(255,255,255,.9); scale: 0; transition: scale .16s; }
-#sat-v .vs-mid.m1 { top: 33.333%; } #sat-v .vs-mid.m2 { top: 66.667%; }
+/* בשיטוט – סימון אחד (מפה על תצלום, ½); כשיש מסלול – שניים (⅓, ⅔) */
+#sat-v .vs-mid.m1 { top: 50%; } #sat-v .vs-mid.m2 { top: 66.667%; opacity: 0; }
+#sat-v.four .vs-mid.m1 { top: 33.333%; } #sat-v.four .vs-mid.m2 { opacity: 1; }
+/* מעבר בין שיטוט למסלול – הידית והסימונים מחליקים למקום החדש */
+#sat-v.glide .vs-thumb { transition: scale .16s cubic-bezier(.3,1.4,.5,1), top .35s cubic-bezier(.22,1,.36,1); }
+#sat-v.glide .vs-fill { transition: height .35s cubic-bezier(.22,1,.36,1); }
+#sat-v.glide .vs-mid { transition: scale .16s, top .35s cubic-bezier(.22,1,.36,1), opacity .35s; }
 #controls.open #sat-v .vs-mid.m1 { scale: 1; transition-delay: calc(var(--dd, 0ms) + var(--draw, .15s) * .333); }
 #controls.open #sat-v .vs-mid.m2 { scale: 1; transition-delay: calc(var(--dd, 0ms) + var(--draw, .15s) * .667); }
 body.night #sat-v .vs-mid { background: #6f777f; box-shadow: 0 0 0 1.5px rgba(0,0,0,.85); }

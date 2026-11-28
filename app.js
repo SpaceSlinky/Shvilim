@@ -3463,18 +3463,27 @@
   // תצלום אוויר: שקיפות 0–1 (סליידר). פעם היה "סוג מפה" (מפה/תצלום/טופו) ו"הסתרת שכבות" – בוטלו
   if ('base' in layerPrefs) { layerPrefs.sat = layerPrefs.base === 'sat' ? 1 : 0; delete layerPrefs.base; }
   delete layerPrefs.overlay;
-  // הסליידר – ארבעה שלבים (0, ⅓, ⅔, 1): מפה כהה (עמעום) · מפה רגילה · מפה על תצלום · רק תצלום
-  // (פעם שלושה: מפה / מפה על תצלום / רק תצלום – בתכנון המפה הייתה מעומעמת ולא ראו את השבילים)
-  const SAT_STOPS = [0, 1 / 3, 2 / 3, 1];
-  layerPrefs.sat = SAT_STOPS[1]; // כל פתיחה של האפליקציה מתחילה ב"מפה רגילה" (הערך נשמר רק בתוך אותה פתיחה)
+  // הסליידר – לפי המטרה. בשיטוט שלושה שלבים: מפה · מפה על תצלום · רק תצלום. כשיש מסלול (תצוגה, ניווט, תכנון/עריכה)
+  // נוסף שלב רביעי למעלה: המסלול על מפה מעומעמת מאוד (כהה בלילה, בהירה ביום) – כדי שהמסלול יבלוט.
+  // המצב נשמר במשמעות ולא במיקום: layers.sat – התצלום (0 מפה · ½ מתחת למפה · 1 רק תצלום), layers.focus – העמעום
+  // (רק כשיש מסלול). כשעוברים בין שיטוט למסלול – אותו שלב, והידית זזה מעט למקומו (פעם: ארבעה שלבים גם בשיטוט –
+  // "להכהות את כל המפה בלי מסלול לא משיג כלום")
+  layerPrefs.sat = 0; layerPrefs.focus = 0; // כל פתיחה – "מפה" (הערכים נשמרים רק בתוך אותה פתיחה)
+  const FOCUS_DIM = 0.82; // השלב העליון כשיש מסלול: המפה כמעט מוסתרת
   // ערך אחד לסליידר בכל האפליקציה, נשמר (layers.sat) – בשיטוט ובתוך מסלול הידית באותו מקום, רק המשמעות משתנה
   // (פעם: בתוך מסלול ערך נפרד שהתחיל תמיד מ-0 – בוטל)
   const ROUTE_DIM = 0.35; // מסלול מוצג: המפה סביבו מעומעמת מעט (פעם – הסליידר שלט בזה: "מסלול ממוקד" 0.85 – בוטל)
   const inRoute = () => !!active && !plan;
-  const sliderVal = () => layerPrefs.sat;
-  // מה כל חלק בסליידר עושה: עמעום (0→⅓ יורד), תצלום מתחת למפה (⅓→⅔ עולה), תצלום מעל המפה (⅔→1 עולה)
+  const fourStage = () => !!plan || !!active; // יש מסלול על המפה – ארבעה שלבים
   const clamp01 = (x) => Math.max(0, Math.min(1, x));
-  const satParts = (v = sliderVal()) => ({ fade: clamp01(v * 3), under: clamp01(v * 3 - 1), over: clamp01(v * 3 - 2) });
+  // מיקום הידית (0–1) לפי המצב: בשיטוט – התצלום עצמו; עם מסלול – העמעום ב-0–⅓, והתצלום ב-⅓–1
+  const sliderVal = () => (fourStage() ? (layerPrefs.sat > 0 ? 1 / 3 + (layerPrefs.sat * 2) / 3 : (1 - layerPrefs.focus) / 3) : layerPrefs.sat);
+  function setSlider(p) {
+    if (!fourStage()) { layerPrefs.sat = p; layerPrefs.focus = 0; return; }
+    if (p >= 1 / 3) { layerPrefs.sat = clamp01((p - 1 / 3) * 1.5); layerPrefs.focus = 0; } else { layerPrefs.sat = 0; layerPrefs.focus = clamp01(1 - p * 3); }
+  }
+  const sliderStops = () => (fourStage() ? [0, 1 / 3, 2 / 3, 1] : [0, 0.5, 1]);
+  const satParts = () => ({ under: clamp01(layerPrefs.sat * 2), over: clamp01(layerPrefs.sat * 2 - 1), focus: fourStage() ? layerPrefs.focus : 0 });
   // הסתרת הרקע – ערך אחד ליום וללילה (פעם היו שניים: ממשיכים מהערך של המצב הנוכחי)
   if (layerPrefs.dim == null) layerPrefs.dim = (localStorage.getItem('theme') === 'dark' ? layerPrefs.dimNight : layerPrefs.dimDay) ?? 0.55;
 
@@ -3665,15 +3674,21 @@
 
   // ---------- הסתרת הרקע מתחת למסלול: צבע מלא (לבן ביום, שחור בלילה). בלי סליידר (הוחלף בתצלום האוויר):
   // הערך השמור, ופוחת ככל שמעלים את התצלום – כדי שהתצלום לא ייראה דהוי ----------
-  // הסליידר למעלה – מפה כהה (layers.dim); ב"מפה רגילה" – בלי עמעום, חוץ ממסלול מוצג (עמעום קבוע ועדין, ROUTE_DIM);
-  // מ"מפה רגילה" והלאה העמעום פוחת עם התצלום שעולה – כדי שהתצלום לא ייראה דהוי
+  // עמעום (שכבה dim): רק כשיש מסלול. השלב העליון – FOCUS_DIM; "מסלול + מפה" – בלי עמעום (במסלול מוצג – עמעום קבוע
+  // ועדין, ROUTE_DIM); והוא פוחת עם התצלום שעולה – כדי שהתצלום לא ייראה דהוי
   function dimValue() {
-    const { fade, under } = satParts(), at2 = inRoute() ? ROUTE_DIM : 0, at1 = Math.max(layerPrefs.dim, at2);
-    return fade < 1 ? at1 + (at2 - at1) * fade : at2 * (1 - under);
+    if (!fourStage()) return 0;
+    const { under, focus } = satParts(), base = (inRoute() ? ROUTE_DIM : 0) * (1 - under);
+    return base + (FOCUS_DIM - base) * focus;
   }
   // ---------- הסליידר שליד הכלים ----------
   function showSat() {
-    $('sat-v').style.setProperty('--f', sliderVal());
+    const sv = $('sat-v'), four = fourStage(), glide = showSat.four != null && showSat.four !== four;
+    showSat.four = four;
+    // מעבר בין שיטוט למסלול: אותו שלב, והידית מחליקה למקומו בסליידר של המצב החדש
+    if (glide) { sv.classList.add('glide'); clearTimeout(showSat.t); showSat.t = setTimeout(() => sv.classList.remove('glide'), 400); }
+    sv.classList.toggle('four', fourStage());
+    sv.style.setProperty('--f', sliderVal());
     $('sat-v').setAttribute('aria-valuenow', Math.round(sliderVal() * 100));
     $('sat-v').setAttribute('aria-label', 'תצלום אוויר');
   }
@@ -3683,14 +3698,14 @@
     const at = (e) => {
       const r = tr.getBoundingClientRect();
       let f = Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 100) / 100;
-      // סנאפ עדין לשני השלבים שבאמצע (מפה רגילה, מפה על תצלום) ולקצוות; רטט קצר כשנתפס בשלב
-      const mid = SAT_STOPS.slice(1, 3).find((s) => Math.abs(f - s) < 0.05);
+      // סנאפ עדין לשלבים שבאמצע ולקצוות; רטט קצר כשנתפס בשלב
+      const mid = sliderStops().slice(1, -1).find((s) => Math.abs(f - s) < 0.05);
       if (mid != null) f = mid; else if (f < 0.03) f = 0; else if (f > 0.97) f = 1;
-      const was = sliderVal(), satFrom = SAT_STOPS[1]; // מאיפה מתחיל התצלום
+      const was = sliderVal(), satFrom = fourStage() ? 1 / 3 : 0; // מאיפה מתחיל התצלום
       if (mid != null && was !== mid) navigator.vibrate?.(8);
       if (f > satFrom && was <= satFrom && !navigator.onLine) toast('תצלום אוויר דורש אינטרנט', 3000);
       if (f === was) return;
-      layerPrefs.sat = f;
+      setSlider(f);
       applyLayers();
     };
     // רק מהידית (פעם: נגיעה בכל מקום על הקו הזיזה – נגיעות בטעות): נגיעה רחוקה מהידית לא עושה כלום
@@ -3715,7 +3730,8 @@
   let lastMode = null;
   function renderDock() {
     const m = dockMode();
-    if (lastMode && lastMode !== m) { dockEl.classList.add('morph'); clearTimeout(renderDock.t); renderDock.t = setTimeout(() => dockEl.classList.remove('morph'), 400); }
+    const modeChanged = !!lastMode && lastMode !== m;
+    if (modeChanged) { dockEl.classList.add('morph'); clearTimeout(renderDock.t); renderDock.t = setTimeout(() => dockEl.classList.remove('morph'), 400); }
     lastMode = m;
     for (const sec of $('dock-in').querySelectorAll(':scope > section')) sec.hidden = sec.dataset.mode !== m;
     dockEl.dataset.mode = m;
@@ -3724,6 +3740,7 @@
     $('search').classList.toggle('collapsed', m !== 'lib');
     layoutTools();
     if (m !== 'lib') closeSearch();
+    if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
     showSat();
     dockEl.classList.toggle('open', dock.open);
     if (m === 'route') renderRouteInfo();
