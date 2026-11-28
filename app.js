@@ -79,7 +79,7 @@
   // על מפה בהירה – טקסט כהה וקו בהיר; על רקע כהה (לילה, או כשהתצלום כבר שולט) – טקסט בהיר וקו כהה (applyLabels)
   const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-label', 'parking-label', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'area-label'];
   const HALO_LIGHT = 'rgba(255,255,255,.7)', HALO_DARK = 'rgba(20,24,28,.7)', HALO_W = 1.4;
-  const SAT_DARK = 0.35; // מכאן בסליידר (תצלום 70% מתחת למפה) – הרקע נחשב כהה
+  const SAT_DARK = 0.7; // מכאן (תצלום 70% מתחת למפה – satParts().under) הרקע נחשב כהה
   const halo = { 'text-halo-color': '#fff', 'text-halo-width': 1.6 };
   const empty = { type: 'FeatureCollection', features: [] };
 
@@ -3463,12 +3463,18 @@
   // תצלום אוויר: שקיפות 0–1 (סליידר). פעם היה "סוג מפה" (מפה/תצלום/טופו) ו"הסתרת שכבות" – בוטלו
   if ('base' in layerPrefs) { layerPrefs.sat = layerPrefs.base === 'sat' ? 1 : 0; delete layerPrefs.base; }
   delete layerPrefs.overlay;
-  layerPrefs.sat = 0; // כל פתיחה של האפליקציה מתחילה ב"רק מפה" (הערך נשמר רק בתוך אותה פתיחה)
+  // הסליידר – ארבעה שלבים (0, ⅓, ⅔, 1): מפה כהה (עמעום) · מפה רגילה · מפה על תצלום · רק תצלום
+  // (פעם שלושה: מפה / מפה על תצלום / רק תצלום – בתכנון המפה הייתה מעומעמת ולא ראו את השבילים)
+  const SAT_STOPS = [0, 1 / 3, 2 / 3, 1];
+  layerPrefs.sat = SAT_STOPS[1]; // כל פתיחה של האפליקציה מתחילה ב"מפה רגילה" (הערך נשמר רק בתוך אותה פתיחה)
   // ערך אחד לסליידר בכל האפליקציה, נשמר (layers.sat) – בשיטוט ובתוך מסלול הידית באותו מקום, רק המשמעות משתנה
   // (פעם: בתוך מסלול ערך נפרד שהתחיל תמיד מ-0 – בוטל)
   const ROUTE_DIM = 0.35; // מסלול מוצג: המפה סביבו מעומעמת מעט (פעם – הסליידר שלט בזה: "מסלול ממוקד" 0.85 – בוטל)
   const inRoute = () => !!active && !plan;
   const sliderVal = () => layerPrefs.sat;
+  // מה כל חלק בסליידר עושה: עמעום (0→⅓ יורד), תצלום מתחת למפה (⅓→⅔ עולה), תצלום מעל המפה (⅔→1 עולה)
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const satParts = (v = sliderVal()) => ({ fade: clamp01(v * 3), under: clamp01(v * 3 - 1), over: clamp01(v * 3 - 2) });
   // הסתרת הרקע – ערך אחד ליום וללילה (פעם היו שניים: ממשיכים מהערך של המצב הנוכחי)
   if (layerPrefs.dim == null) layerPrefs.dim = (localStorage.getItem('theme') === 'dark' ? layerPrefs.dimNight : layerPrefs.dimDay) ?? 0.55;
 
@@ -3476,7 +3482,7 @@
   const LABEL_ROW = (id, prop) => LABELS_ALL.includes(id) && (prop === 'text-color' || prop === 'text-halo-color');
   let labelsDark = null;
   function applyLabels() {
-    const dark = document.body.classList.contains('night') || sliderVal() >= SAT_DARK;
+    const dark = document.body.classList.contains('night') || satParts().under >= SAT_DARK;
     if (dark === labelsDark) return;
     labelsDark = dark;
     for (const [id, prop, day, nightV] of THEME) if (LABEL_ROW(id, prop) && map.getLayer(id)) map.setPaintProperty(id, prop, dark ? nightV : day);
@@ -3485,19 +3491,18 @@
     const vis = (on) => (on ? 'visible' : 'none');
     // סליידר אחד, שלושה מצבים. בשיטוט: 0 – מפה; 0.5 – תצלום מלא מתחת למפה; 1 – רק תצלום (מעל המפה).
     // בתוך מסלול: 0 – מסלול ממוקד (המפה כמעט מוסתרת); 0.5 – מפה מלאה; 1 – המסלול על תצלום (מעל המפה)
-    const v = sliderVal();
-    const under = Math.min(1, v * 2), over = Math.max(0, v * 2 - 1); // אותה משמעות בשיטוט ובמסלול
+    const { under, over } = satParts(); // אותה משמעות בשיטוט, במסלול ובתכנון
     map.setLayoutProperty('base-sat', 'visibility', vis(under > 0));
     map.setPaintProperty('base-sat', 'raster-opacity', under);
     map.setLayoutProperty('sat-top', 'visibility', vis(over > 0));
     // קו המתאר של ישראל: על תצלום – שחור; על המפה – שחור ביום, לבן בלילה
-    const borderCol = v >= 0.25 || !document.body.classList.contains('night') ? '#000000' : '#ffffff';
+    const borderCol = under >= 0.5 || !document.body.classList.contains('night') ? '#000000' : '#ffffff';
     for (const id of ['ov-border', 'ovh-border']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', borderCol);
     map.setPaintProperty('sat-top', 'raster-opacity', over);
     applyLabels();
     for (const [g, ids] of Object.entries(GROUPS))
       for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis(layerPrefs[g] && (!LABELS.has(id) || layerPrefs.labels)));
-    map.setLayoutProperty('dim', 'visibility', vis(dimValue() > 0 && layerPrefs.route && (!!active || !!plan)));
+    map.setLayoutProperty('dim', 'visibility', vis(dimValue() > 0)); // גם בשיטוט – השלב העליון של הסליידר
     map.setPaintProperty('dim', 'fill-opacity', dimValue());
     showSat();
     try { localStorage.setItem('layers', JSON.stringify(layerPrefs)); } catch { /* ignore */ }
@@ -3660,9 +3665,11 @@
 
   // ---------- הסתרת הרקע מתחת למסלול: צבע מלא (לבן ביום, שחור בלילה). בלי סליידר (הוחלף בתצלום האוויר):
   // הערך השמור, ופוחת ככל שמעלים את התצלום – כדי שהתצלום לא ייראה דהוי ----------
+  // הסליידר למעלה – מפה כהה (layers.dim); ב"מפה רגילה" – בלי עמעום, חוץ ממסלול מוצג (עמעום קבוע ועדין, ROUTE_DIM);
+  // מ"מפה רגילה" והלאה העמעום פוחת עם התצלום שעולה – כדי שהתצלום לא ייראה דהוי
   function dimValue() {
-    if (inRoute()) return ROUTE_DIM * (1 - Math.min(1, layerPrefs.sat * 2)); // עמעום קבוע ועדין סביב המסלול
-    return layerPrefs.dim * (1 - Math.min(1, layerPrefs.sat * 2));
+    const { fade, under } = satParts(), at2 = inRoute() ? ROUTE_DIM : 0, at1 = Math.max(layerPrefs.dim, at2);
+    return fade < 1 ? at1 + (at2 - at1) * fade : at2 * (1 - under);
   }
   // ---------- הסליידר שליד הכלים ----------
   function showSat() {
@@ -3676,10 +3683,11 @@
     const at = (e) => {
       const r = tr.getBoundingClientRect();
       let f = Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 100) / 100;
-      // סנאפ עדין באמצע (תצלום מלא מתחת למפה) ובקצוות; רטט קצר כשנתפס באמצע
-      if (Math.abs(f - 0.5) < 0.05) f = 0.5; else if (f < 0.03) f = 0; else if (f > 0.97) f = 1;
-      const was = sliderVal(), satFrom = 0; // מאיפה מתחיל התצלום
-      if (f === 0.5 && was !== 0.5) navigator.vibrate?.(8);
+      // סנאפ עדין לשני השלבים שבאמצע (מפה רגילה, מפה על תצלום) ולקצוות; רטט קצר כשנתפס בשלב
+      const mid = SAT_STOPS.slice(1, 3).find((s) => Math.abs(f - s) < 0.05);
+      if (mid != null) f = mid; else if (f < 0.03) f = 0; else if (f > 0.97) f = 1;
+      const was = sliderVal(), satFrom = SAT_STOPS[1]; // מאיפה מתחיל התצלום
+      if (mid != null && was !== mid) navigator.vibrate?.(8);
       if (f > satFrom && was <= satFrom && !navigator.onLine) toast('תצלום אוויר דורש אינטרנט', 3000);
       if (f === was) return;
       layerPrefs.sat = f;
