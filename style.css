@@ -333,7 +333,8 @@ body.night .edit-in { border-color: #4caf50; }
 body.night .c-len { color: #ccc; }
 .c-name { font-size: var(--ls-row-s, 16px); font-weight: var(--ls-row-w, 400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-row.sel { background: rgba(46,125,79,.12); border-radius: 8px; border-color: transparent; }
-.dh { display: grid; place-items: center; width: 34px; height: 40px; margin: -10px -6px; touch-action: none; cursor: grab; color: #aaa; }
+/* הידית – בגובה השורה בדיוק (בלי לחרוג ממנה: פיקסל אחד מעבר לשורה האחרונה גרם לרשימה קצרה להיגלל) */
+.dh { display: grid; place-items: center; width: 34px; height: calc(22px + 2 * var(--ls-pad, 8px)); margin: calc(-1 * var(--ls-pad, 8px)) -6px; touch-action: none; cursor: grab; color: #aaa; }
 .dh svg { width: 10px; height: 16px; fill: currentColor; }
 /* קטגוריה: כותרת ממורכזת; נגיעה פותחת/סוגרת ברכות */
 .cat { margin-top: 6px; }
@@ -372,7 +373,7 @@ body.night .c-len { color: #ccc; }
 .tgrp button:active:not(:disabled) { background: #e7efe9; }
 
 body.night .lib-row { border-color: #343a40; }
-body.night .lib-row.sel, body.night .cat.sel .cat-head { background: rgba(76,175,80,.18); }
+body.night .lib-row.sel, body.night .cat.sel .cat-head { background: rgba(120,160,230,.16); } /* כחלחל, כמו הזכוכית בלילה */
 body.night .cat.sel .cat-name { color: #81c784; }
 body.night .ghost { background: #252b31; }
 body.night .tgrp { border-color: #3a3f45; background: #3a3f45; }
