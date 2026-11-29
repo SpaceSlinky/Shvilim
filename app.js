@@ -2614,7 +2614,6 @@
   // (עוגן של מסלול ישן, נקודת יציאה של "הלוך וחזור", סגירת מעגל). hist – מצבים קודמים ל"חזור".
   // סוג הנקודה (המשך / בדרך / הלוך וחזור) נקבע מהמבנה, ומשתנה בנגיעה בה (openWpMenu)
   let plan = null;       // { wps, fixed, auto, opts:{snap,bike}, name, folder, libId, orig, hist, markers }
-  const PL_HINT = 'נגיעה בנקודה – סוג, מעגל או מחיקה · גרירה – הזזה';
   const legCache = new Map();
   // ---------- רשת השבילים: נבנית ברקע (Worker), גרף אחד להליכה ולאופניים ----------
   // הדף לא נתקע בזמן הבנייה; עד שהיא מוכנה – נגיעות במפה מחכות (pendTaps), והרגליים מוצגות כקו ישר
@@ -2745,7 +2744,8 @@
     $('pl-hint').textContent = plan.wps.length === 0 ? 'הקישו על המפה כדי לסמן נקודת התחלה'
       : plan.wps.length === 1 ? 'הקישו על נקודה נוספת – המסלול יימשך לאורך השבילים'
       : free && plan.opts.snap ? 'חלק מהקטעים לא נמצאו על שבילים – מוצגים כקו מקווקו'
-      : PL_HINT;
+      : ''; // בלי משפט הסבר מעל הנתונים (פעם: "נגיעה בנקודה – סוג, מעגל או מחיקה · גרירה – הזזה")
+    $('pl-hint').hidden = !$('pl-hint').textContent;
     $('pl-done').disabled = plan.wps.length < 2;
     clearTimeout(profTimer);
     plan.prof = null; plan.scrubAt = null; setScrubMap(null);
@@ -2765,6 +2765,20 @@
     } else drawProfile($('pl-profile'), null);
   }
 
+  // הנתונים בתכנון בזמן גרירה על הגרף; null – חוזרים למה שהיה
+  function planStats(cells) {
+    const box = $('pl-len').closest('.stats'), divs = [...box.children];
+    if (cells) {
+      if (!box.saved) box.saved = divs.map((d) => [d.querySelector('.lbl').innerHTML, d.querySelector('.v').innerHTML]);
+      cells.forEach(([l, v], i) => { setLabel(divs[i].querySelector('.lbl'), l); setLabel(divs[i].querySelector('.v'), v); });
+    } else if (box.saved) {
+      box.saved.forEach(([l, v], i) => { divs[i].querySelector('.lbl').innerHTML = l; divs[i].querySelector('.v').innerHTML = v; });
+      box.saved = null;
+    }
+    box.classList.toggle('hot', !!cells);
+    // גלולת הקצב – רק מוסתרת כשאין זמן (שומרת את המקום – הדוק לא קופץ)
+    $('pl-pace').style.visibility = cells && !/זמן/.test(cells[3][0]) ? 'hidden' : '';
+  }
   function planTime() {
     $('pl-pace').textContent = paceLabel(plan.opts.bike);
     if (plan.prof) $('pl-time').textContent = fmtTime(timeOf(plan.prof, 0, plan.prof.total, plan.rawSegs, plan.opts.bike));
@@ -2777,16 +2791,16 @@
     plan.scrubAt = to;
     setScrubMap(plan.segs, plan.route, plan.prof, from, to, range);
     const L = legInfo(plan.prof, from, to, plan.opts.bike, plan.rawSegs);
-    if (plan.hint == null) plan.hint = $('pl-hint').textContent;
-    $('pl-hint').textContent = range
-      ? `טווח: ${Geo.fmtDist(L.len)} · ↗${Math.round(L.gain)} ↘${Math.round(L.loss)} · הפרש ${signed(eleAt(plan.prof, to) - eleAt(plan.prof, from))}`
-      : `עד כאן: ${Geo.fmtDist(L.len)} · ↗${Math.round(L.gain)} ↘${Math.round(L.loss)} · ${fmtTime(L.time)}`;
+    // כמו בתצוגת מסלול: ארבעת הנתונים עצמם מתחלפים (בצבע "חם") עד שעוזבים
+    planStats(range
+      ? [['טווח', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)], ['הפרש גובה', signed(eleAt(plan.prof, to) - eleAt(plan.prof, from))]]
+      : [['עד כאן', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)], ['⏱ זמן', fmtTime(L.time)]]);
     drawProfile($('pl-profile'), plan.prof, { touch: to, from: range ? from : null });
   }, () => {
     // בעזיבה – חוזרים להנחיה ולגרף הרגיל
     if (!plan) return;
     plan.scrubAt = null; setScrubMap(null);
-    if (plan.hint != null) { $('pl-hint').textContent = plan.hint; plan.hint = null; }
+    planStats(null);
     drawProfile($('pl-profile'), plan.prof);
   });
 
@@ -2804,7 +2818,8 @@
     clearScrub();
     document.body.classList.add('planning');
     // עד אז – התוכן כבר בגודל הסופי (הנחיה ונתונים ריקים), כדי שהגובה לא ישתנה אחר כך
-    $('pl-hint').textContent = plan.wps.length > 1 ? PL_HINT : 'הקישו על המפה כדי לסמן נקודת התחלה';
+    $('pl-hint').textContent = plan.wps.length > 1 ? '' : 'הקישו על המפה כדי לסמן נקודת התחלה';
+    $('pl-hint').hidden = !$('pl-hint').textContent;
     for (const id of ['pl-len', 'pl-up', 'pl-down', 'pl-time']) $(id).textContent = '–';
     drawProfile($('pl-profile'), null);
     renderDock();

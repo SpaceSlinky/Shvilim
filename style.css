@@ -247,7 +247,7 @@ body.night .grip::before { background: #555; }
 /* מסלול: שורת המספרים "חמה" בזמן שהאצבע על הגרף */
 #ri-stats { margin-top: 6px; touch-action: none; }
 #ri-stats .v { unicode-bidi: isolate; }
-#ri-stats.hot .v, #ri-stats.hot .lbl { color: #e65100; }
+#ri-stats.hot .v, #ri-stats.hot .lbl, .stats.hot .v, .stats.hot .lbl { color: #e65100; }
 .go { display: block; width: 100%; margin-top: 8px; padding: 12px; font: inherit; font-size: 17px; font-weight: 700; border: 0; border-radius: 12px;
   background: var(--green); color: #fff; }
 .go.warn { background: #b26a00; font-size: 15px; }
@@ -255,7 +255,7 @@ body.night .go.warn { background: #6d4c1a; }
 
 /* רשימת המסלולים: בחירה, ואז כלים */
 
-body.night #ri-stats.hot .v, body.night #ri-stats.hot .lbl { color: #e0e0e0; }
+body.night #ri-stats.hot .v, body.night #ri-stats.hot .lbl, body.night .stats.hot .v, body.night .stats.hot .lbl { color: #e0e0e0; }
 /* חיצי עלייה/ירידה – גדולים, באלכסון */
 /* חצי עלייה/ירידה – אייקון בגובה האותיות שלידו (בתווית ובערך) */
 .arr { width: 0.9em; height: 0.9em; vertical-align: -0.05em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -623,3 +623,23 @@ body.night .dl-here.dl-busy { color: #e6e6e6; }
 
 body.night .dl-here.dl-go { color: #81c784; }
 body.night .dl-here.dl-go.dl-del { color: #ef5350; }
+
+/* ===== ניסוי: גרסת "זכוכית" לתפריטים (‎?glass בכתובת; ‎?glass=0 מבטל) – משטחים שקופים למחצה עם טשטוש של המפה מאחור ===== */
+html.glass { --gl-bg: rgba(255,255,255,.52); --gl-bg-strong: rgba(255,255,255,.66); --gl-in: rgba(255,255,255,.34); --gl-line: rgba(255,255,255,.55);
+  --gl-sep: rgba(0,0,0,.08); --gl-shadow: 0 6px 22px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.7); --gl-blur: blur(18px) saturate(175%); }
+html.glass body.night { --gl-bg: rgba(28,33,39,.48); --gl-bg-strong: rgba(28,33,39,.62); --gl-in: rgba(255,255,255,.05); --gl-line: rgba(255,255,255,.12);
+  --gl-sep: rgba(255,255,255,.08); --gl-shadow: 0 6px 22px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08); }
+html.glass #search-form, html.glass #controls button:not(.kmenu):not(.pressed):not(.active):not(.gps-on), html.glass #toast,
+html.glass .dl-here:not(.arm), html.glass #search-results, html.glass .maplibregl-popup-content {
+  background: var(--gl-bg) !important; -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur);
+  border: 1px solid var(--gl-line); box-shadow: var(--gl-shadow) !important; }
+html.glass #dock { background: var(--gl-bg-strong) !important; -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur);
+  border: 1px solid var(--gl-line); box-shadow: var(--gl-shadow) !important; }
+html.glass .maplibregl-popup-tip { border-top-color: var(--gl-bg) !important; border-bottom-color: var(--gl-bg) !important; }
+/* בתוך המשטחים: קבוצות הכפתורים – שכבה שקופה נוספת, חוצצים עדינים */
+html.glass .tgrp { background: var(--gl-sep); border-color: var(--gl-line); }
+html.glass .tgrp button:not(.primary):not(.armed) { background: var(--gl-in); }
+html.glass .wp-grp { background: var(--gl-sep); -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur); border: 1px solid var(--gl-line); box-shadow: var(--gl-shadow); }
+html.glass .wp-grp button:not(.on) { background: var(--gl-bg-strong); }
+html.glass .lib-row, html.glass .cat-head { border-color: var(--gl-sep); }
+html.glass .pace { background: var(--gl-in); }
