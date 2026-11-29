@@ -2417,9 +2417,10 @@
   // ---------- תכנון מסלול ----------
   // תכנון ועריכה – אותו מצב. המסלול = נקודות (wps) ורגליים ביניהן: רגל מחושבת (null – הדרך הקצרה לאורך השבילים)
   // או קבועה (fixed[i] – קטעים שמורים: ממסלול קיים, או חלק של רגל שפוצלה). auto[i] – נקודה פנימית בלי סמן
-  // (עוגן של מסלול ישן, נקודת יציאה של "הלוך וחזור", סגירת מעגל). hist – מצבים קודמים ל"חזור"; pend – נקודה חדשה
-  // שעוד אפשר לבחור איך לחבר אותה (המשך / דרך הנקודה / הלוך וחזור)
-  let plan = null;       // { wps, fixed, auto, opts:{snap,bike}, name, folder, libId, orig, hist, pend, markers }
+  // (עוגן של מסלול ישן, נקודת יציאה של "הלוך וחזור", סגירת מעגל). hist – מצבים קודמים ל"חזור".
+  // סוג הנקודה (המשך / בדרך / הלוך וחזור) נקבע מהמבנה, ומשתנה בנגיעה בה (openWpMenu)
+  let plan = null;       // { wps, fixed, auto, opts:{snap,bike}, name, folder, libId, orig, hist, markers }
+  const PL_HINT = 'נגיעה בנקודה – סוג, מעגל או מחיקה · גרירה – הזזה';
   let graph = null, graphKey = '';
   const legCache = new Map();
 
@@ -2468,6 +2469,7 @@
 
   let profTimer = 0;
   function renderPlan() {
+    closeWpMenu();
     const { segs, free } = planSegs();
     // מעגלים רק מה שעוד לא עוגל (רגליים קבועות ממסלול שמור כבר מעוגלות – sm)
     const display = segs.map((sg) => (sg.h === 'free' || sg.sm || !smoother ? sg : { ...sg, coords: smoother(sg.coords), sm: 1 }));
@@ -2491,23 +2493,20 @@
         if (i === 0 && closed) { const L = plan.wps.length - 1; plan.wps[L] = [...plan.wps[0]]; plan.fixed[L - 1] = null; } // מעגל – גם הסוף זז
         plan.lastDrag = Date.now(); renderPlan();
       });
-      // נגיעה בנקודה: בהתחלה (כשיש מסלול) – סגירה למעגל / פתיחה; בכל נקודה אחרת – מחיקה
+      // נגיעה בנקודה – האפשרויות שלה (סוג, מעגל, היפוך, מחיקה); גרירה – הזזה
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (Date.now() - (plan.lastDrag || 0) < 400) return;
-        if (i === 0 && vis.length > 1) return toggleLoop();
-        deleteWp(i);
+        openWpMenu(i);
       });
       return m;
     });
-    showChoice();
     const len = segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, j) => (j ? acc + Geo.haversine(sg.coords[j - 1], p) : 0), 0), 0);
     $('pl-len').textContent = plan.wps.length > 1 ? Geo.fmtDist(len) : '–';
     $('pl-hint').textContent = plan.wps.length === 0 ? 'הקישו על המפה כדי לסמן נקודת התחלה'
       : plan.wps.length === 1 ? 'הקישו על נקודה נוספת – המסלול יימשך לאורך השבילים'
-      : plan.pend ? 'איך לחבר את הנקודה? נגיעה בנקודה הבאה ממשיכה'
       : free && plan.opts.snap ? 'חלק מהקטעים לא נמצאו על שבילים – מוצגים כקו מקווקו'
-      : isClosed() ? 'מסלול מעגלי · נגיעה בהתחלה פותחת את המעגל' : 'נגיעה בהתחלה – סגירה למעגל · בנקודה – מחיקה · גרירה – הזזה';
+      : PL_HINT;
     $('pl-done').disabled = plan.wps.length < 2;
     clearTimeout(profTimer);
     plan.prof = null; plan.scrubAt = null; setScrubMap(null);
@@ -2559,14 +2558,14 @@
     const wps = from?.wps ? from.wps.map((p) => [...p]) : [];
     plan = { wps, fixed: from?.fixed || wps.slice(1).map(() => null), auto: from?.auto || wps.map(() => false),
       opts: { snap: true, bike: false, ...(from?.opts || {}) }, name: from?.name || '', folder: from?.folder, libId: from?.libId,
-      orig: from?.orig || null, hist: [], pend: null, markers: [] };
+      orig: from?.orig || null, hist: [], markers: [] };
     $('pl-name').value = plan.name;
     planToggles();
     $('pl-pace').textContent = paceLabel(plan.opts.bike);
     clearScrub();
     document.body.classList.add('planning');
     // עד אז – התוכן כבר בגודל הסופי (הנחיה ונתונים ריקים), כדי שהגובה לא ישתנה אחר כך
-    $('pl-hint').textContent = plan.wps.length > 1 ? 'נגיעה בהתחלה – סגירה למעגל · בנקודה – מחיקה · גרירה – הזזה' : 'הקישו על המפה כדי לסמן נקודת התחלה';
+    $('pl-hint').textContent = plan.wps.length > 1 ? PL_HINT : 'הקישו על המפה כדי לסמן נקודת התחלה';
     for (const id of ['pl-len', 'pl-up', 'pl-down', 'pl-time']) $(id).textContent = '–';
     drawProfile($('pl-profile'), null);
     renderDock();
@@ -2628,72 +2627,151 @@
   // ---------- עריכה: פעולות על הנקודות (כל פעולה נשמרת ב-hist – "חזור" מבטל אותה) ----------
   const snap = () => ({ wps: plan.wps.map((p) => [...p]), fixed: plan.fixed.slice(), auto: plan.auto.slice() });
   const restore = (s) => { plan.wps = s.wps.map((p) => [...p]); plan.fixed = s.fixed.slice(); plan.auto = s.auto.slice(); };
-  function pushHist() { plan.pend = null; plan.hist.push(snap()); }
+  function pushHist() { plan.hist.push(snap()); }
   const samePt = (p, q) => Math.abs(p[0] - q[0]) < 1e-7 && Math.abs(p[1] - q[1]) < 1e-7;
-  const isClosed = () => !!plan && plan.wps.length > 2 && plan.auto[plan.wps.length - 1] && samePt(plan.wps[0], plan.wps[plan.wps.length - 1]);
-  function toggleLoop() {
-    pushHist();
-    if (isClosed()) { plan.wps.pop(); plan.fixed.pop(); plan.auto.pop(); toast('המעגל נפתח', 1500); }
-    else { plan.wps.push([...plan.wps[0]]); plan.fixed.push(null); plan.auto.push(true); toast('המסלול נסגר למעגל', 1500); }
-    renderPlan();
+  // פעולות על "מבנה" (wps/fixed/auto) – בלי לגעת ב-plan, כך שאפשר לחשב כל אפשרות לפני שבוחרים (והמחיר שלה)
+  const cloneS = (S) => ({ wps: S.wps.map((p) => [...p]), fixed: S.fixed.slice(), auto: S.auto.slice() });
+  const closedS = (S) => S.wps.length > 2 && S.auto[S.wps.length - 1] && samePt(S.wps[0], S.wps[S.wps.length - 1]);
+  const isClosed = () => !!plan && closedS(plan);
+  const legOf = (S, k) => S.fixed[k] || computeLeg(S.wps[k], S.wps[k + 1], plan.opts).segs;
+  const segsLen = (segs) => segs.reduce((t, sg) => t + sg.coords.reduce((acc, p, j) => (j ? acc + Geo.haversine(sg.coords[j - 1], p) : 0), 0), 0);
+  const lenS = (S) => S.fixed.reduce((t, _, k) => t + segsLen(legOf(S, k)), 0);
+  // "הלוך וחזור": הנקודה בין שני עוגנים זהים בלי סמן (D, T, D)
+  const isSpur = (S, i) => i > 1 && i < S.wps.length - 1 && S.auto[i - 1] && S.auto[i + 1] && samePt(S.wps[i - 1], S.wps[i + 1]);
+  const typeOf = (S, i) => (isSpur(S, i) ? 'spur' : i === S.wps.length - 1 ? 'end' : 'via');
+  function withoutWp(S0, i) {
+    const S = cloneS(S0), L = S.wps.length - 1;
+    if (isSpur(S, i)) { // עם העוגנים שלה; הרגל שהתפצלה ליציאה – מתאחדת בחזרה
+      const a = S.fixed[i - 2], b = S.fixed[i + 1];
+      S.wps.splice(i - 1, 3); S.auto.splice(i - 1, 3); S.fixed.splice(i - 2, 4, a && b ? [...a, ...b] : null);
+    } else if (L === 0) { S.wps = []; S.fixed = []; S.auto = []; }
+    else if (i === 0) { S.wps.shift(); S.auto.shift(); S.fixed.shift(); }
+    else if (i === L) { S.wps.pop(); S.auto.pop(); S.fixed.pop(); }
+    else { S.wps.splice(i, 1); S.auto.splice(i, 1); S.fixed.splice(i - 1, 2, null); }
+    // נשארו רק נקודות בלי סמן, או התחלה וה"סוף" של המעגל באותו מקום – אין מה לערוך מהן
+    if (S.wps.length === 2 && S.auto[1] && samePt(S.wps[0], S.wps[1])) { S.wps.pop(); S.auto.pop(); S.fixed.pop(); }
+    if (S.wps.length && S.auto.every(Boolean)) { S.wps = []; S.fixed = []; S.auto = []; }
+    return S;
   }
-  function deleteWp(i) {
-    pushHist();
-    const L = plan.wps.length - 1;
-    if (L === 0) { plan.wps = []; plan.fixed = []; plan.auto = []; }
-    else if (i === 0) { plan.wps.shift(); plan.auto.shift(); plan.fixed.shift(); }
-    else if (i === L) { plan.wps.pop(); plan.auto.pop(); plan.fixed.pop(); }
-    else { plan.wps.splice(i, 1); plan.auto.splice(i, 1); plan.fixed.splice(i - 1, 2, null); }
-    // נשארו רק נקודות בלי סמן – אין מה לערוך מהן
-    if (plan.wps.length && plan.auto.every(Boolean)) { plan.wps = []; plan.fixed = []; plan.auto = []; }
-    renderPlan();
-  }
-  function undoPlan() { if (!plan?.hist.length) return; restore(plan.hist.pop()); plan.pend = null; renderPlan(); }
-  // נקודה חדשה כשכבר יש מסלול: ההצעה הסבירה מיד על המפה, ושאר האפשרויות – בכפתורים בדוק
-  function addPoint(T) {
-    if (plan.wps.length < 2) {
-      pushHist();
-      if (plan.wps.length) plan.fixed.push(null);
-      plan.wps.push(T); plan.auto.push(false);
-      return renderPlan();
-    }
-    pushHist();
-    const base = plan.hist[plan.hist.length - 1];
+  function nearestLeg(S, T) {
     let near = { d: Infinity };
-    for (let k = 0; k < base.fixed.length; k++) {
-      const n = nearestOnSegs(legSegs(k, { ...plan, ...base }), T);
-      if (n.d < near.d) near = { ...n, k };
-    }
-    const closed = isClosed(), dEnd = Geo.haversine(T, plan.wps[plan.wps.length - 1]);
-    const avail = { end: !closed, via: true, spur: near.d > 20 };
-    // ממשיכים מהסוף, אלא אם הנקודה ממש ליד אמצע המסלול (או שהוא מעגל) – אז עוברים דרכה
-    const mode = !closed && dEnd <= 2 * near.d + 40 ? 'end' : 'via';
-    plan.pend = { base, T, near, avail, mode };
-    applyPend();
+    for (let k = 0; k < S.fixed.length; k++) { const n = nearestOnSegs(legOf(S, k), T); if (n.d < near.d) near = { ...n, k }; }
+    return near;
   }
-  function applyPend() {
-    const { base, T, near, mode } = plan.pend;
-    restore(base);
+  // המשך (מהסוף) / בדרך (נכנסת לרגל הקרובה) / הלוך וחזור (מהנקודה הקרובה במסלול ובחזרה; הרגל מתפצלת במקום, בלי שינוי)
+  function withPoint(S0, T, mode, near) {
+    const S = cloneS(S0);
+    if (S.wps.length < 2 || mode === 'end') { if (S.wps.length) S.fixed.push(null); S.wps.push([...T]); S.auto.push(false); return S; }
     const k = near.k;
-    if (mode === 'end') { plan.wps.push(T); plan.fixed.push(null); plan.auto.push(false); }
-    else if (mode === 'via') { plan.wps.splice(k + 1, 0, T); plan.fixed.splice(k, 1, null, null); plan.auto.splice(k + 1, 0, false); }
-    else { // הלוך וחזור: מהנקודה הקרובה במסלול אל הנקודה ובחזרה; הרגל שבה יוצאים מתפצלת במקום (בלי לשנות אותה)
-      const leg = legSegs(k, { ...plan, ...base }), A = cutSegs(leg, 0, near.along), B = cutSegs(leg, near.along, Infinity), D = near.pt;
-      plan.wps.splice(k + 1, 0, [...D], T, [...D]);
-      plan.fixed.splice(k, 1, A.length ? A : null, null, null, B.length ? B : null);
-      plan.auto.splice(k + 1, 0, true, false, true);
+    if (mode === 'via') { S.wps.splice(k + 1, 0, [...T]); S.fixed.splice(k, 1, null, null); S.auto.splice(k + 1, 0, false); }
+    else {
+      const leg = legOf(S, k), A = cutSegs(leg, 0, near.along), B = cutSegs(leg, near.along, Infinity), D = near.pt;
+      S.wps.splice(k + 1, 0, [...D], [...T], [...D]);
+      S.fixed.splice(k, 1, A.length ? A : null, null, null, B.length ? B : null);
+      S.auto.splice(k + 1, 0, true, false, true);
     }
-    renderPlan();
+    return S;
   }
-  function showChoice() {
-    const box = $('pl-choice'), p = plan?.pend;
-    box.hidden = !p;
-    if (!p) return;
-    for (const b of box.querySelectorAll('button')) { b.hidden = !p.avail[b.dataset.m]; b.classList.toggle('on', b.dataset.m === p.mode); }
+  function loopS(S0) {
+    const S = cloneS(S0);
+    if (closedS(S)) { S.wps.pop(); S.fixed.pop(); S.auto.pop(); }
+    else { S.wps.push([...S.wps[0]]); S.fixed.push(null); S.auto.push(true); }
+    return S;
   }
-  for (const b of document.querySelectorAll('#pl-choice button')) b.addEventListener('click', () => { if (plan?.pend) { plan.pend.mode = b.dataset.m; applyPend(); } });
+  // היפוך כיוון: אותה דרך מהסוף להתחלה (הרגליים הקבועות – הפוכות, בלי לחשב מחדש)
+  function reversedS(S0) {
+    const c = closedS(S0);
+    const S = { wps: S0.wps.map((p) => [...p]).reverse(), auto: S0.auto.slice().reverse(),
+      fixed: S0.fixed.slice().reverse().map((f) => f && f.slice().reverse().map((sg) => ({ ...sg, coords: sg.coords.slice().reverse() }))) };
+    if (c) { S.auto[0] = false; S.auto[S.wps.length - 1] = true; }
+    return S;
+  }
+  function setS(S) { pushHist(); Object.assign(plan, cloneS(S)); renderPlan(); }
+  function undoPlan() { if (!plan?.hist.length) return; closeWpMenu(); restore(plan.hist.pop()); renderPlan(); }
+  // נקודה חדשה: מיד עם החיבור הסביר – המשך מהסוף, אלא אם היא ליד אמצע המסלול (או שהוא מעגל) – אז בדרך.
+  // לא מתאים? נגיעה בנקודה ובוחרים סוג אחר
+  function addPoint(T) {
+    const S = snap();
+    if (S.wps.length < 2) return setS(withPoint(S, T, 'end'));
+    const near = nearestLeg(S, T), dEnd = Geo.haversine(T, S.wps[S.wps.length - 1]);
+    setS(withPoint(S, T, !closedS(S) && dEnd <= 2 * near.d + 40 ? 'end' : 'via', near));
+  }
+
+  // ---------- נגיעה בנקודה: אפשרויות עליה, וליד כל אחת – כמה היא מוסיפה/חוסכת ----------
+  let wpMenu = null; // { m: Marker, i }
+  let wpClosedAt = 0;
+  function closeWpMenu() { if (wpMenu) { wpMenu.m.remove(); wpMenu = null; wpClosedAt = Date.now(); syncBack(); } }
+  // נגיעה בכל מקום אחר (מפה, דוק, כלים) – רק סוגרת; נגיעה בנקודה אחרת – פותחת את שלה
+  document.addEventListener('pointerdown', (e) => {
+    if (wpMenu && !wpMenu.m.getElement().contains(e.target) && !e.target.closest?.('.wp')) closeWpMenu();
+  }, true);
+  // "+1.2 ק"מ" – הסימן צמוד למספר (בתוך בידוד LTR), היחידה אחריו כרגיל
+  const fmtDelta = (d) => {
+    if (Math.abs(d) < 10) return 'ללא שינוי';
+    const [, num, unit] = Geo.fmtDist(Math.abs(d)).match(/^(\S+)\s(.*)$/);
+    return '\u2066' + (d > 0 ? '+' : '−') + num + '\u2069 ' + unit;
+  };
+  const ICON_REV = '<svg viewBox="0 0 24 24"><path d="M7 4v14M4 15l3 3 3-3M17 20V6M14 9l3-3 3 3"/></svg>';
+  const ICON_DEL = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13M10.5 11v5.5M13.5 11v5.5"/></svg>';
+  function openWpMenu(i) {
+    const same = wpMenu?.i === i;
+    closeWpMenu();
+    if (same) return; // נגיעה שוב באותה נקודה – סוגרת
+    const S = snap(), nVis = S.auto.filter((x) => !x).length, items = [];
+    if (i === 0) {
+      if (nVis > 1) items.push({ label: 'מעגל', on: closedS(S), make: () => loopS(S) });
+      if (S.wps.length > 1) items.push({ html: ICON_REV, label: 'היפוך', make: () => reversedS(S), plain: true });
+    } else {
+      const base = withoutWp(S, i), T = S.wps[i], cur = typeOf(S, i);
+      if (base.wps.length > 1) {
+        const near = nearestLeg(base, T);
+        const avail = { end: !closedS(base), via: true, spur: cur === 'spur' || near.d > 20 };
+        for (const [m, label] of [['end', 'המשך'], ['via', 'בדרך'], ['spur', 'הלוך וחזור']]) {
+          if (avail[m]) items.push({ label, on: m === cur, make: m === cur ? null : () => withPoint(base, T, m, near) });
+        }
+      }
+    }
+    items.push({ html: ICON_DEL, label: 'מחיקה', danger: true, plain: true, make: () => withoutWp(S, i) });
+    const box = el('div', 'wp-menu'), grp = el('div', 'wp-grp');
+    box.appendChild(grp);
+    for (const ev of ['click', 'dblclick', 'mousedown', 'touchstart', 'pointerdown', 'wheel']) box.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    for (const it of items) {
+      const b = el('button', (it.on ? 'on' : '') + (it.danger ? ' danger' : ''));
+      b.type = 'button';
+      if (it.html) b.insertAdjacentHTML('beforeend', it.html);
+      b.appendChild(el('span', 'wl', it.label));
+      if (!it.plain) b.appendChild(el('span', 'wd', it.on || !it.make ? ' ' : '…'));
+      b.addEventListener('click', () => { if (it.make) setS(it.make()); else closeWpMenu(); });
+      it.btn = b;
+      grp.appendChild(b);
+    }
+    const pt = map.project(S.wps[i]), up = pt.y > 150;
+    const m = new maplibregl.Marker({ element: box, anchor: up ? 'bottom' : 'top', offset: [0, up ? -20 : 20] }).setLngLat(S.wps[i]).addTo(map);
+    wpMenu = { m, i };
+    syncBack();
+    // לא יוצא מהמסך לצדדים
+    const clamp = () => {
+      if (wpMenu?.m !== m) return;
+      const { left: L, right: R } = box.getBoundingClientRect(), W = innerWidth; // המעטפת – בלי הנפשת ההגדלה שעל הקבוצה
+      grp.style.translate = (L < 8 ? 8 - L : R > W - 8 ? W - 8 - R : 0) + 'px 0';
+    };
+    requestAnimationFrame(() => requestAnimationFrame(clamp)); // אחרי שהסמן קיבל את מקומו
+    // המחיר של כל אפשרות – חישוב הדרך לוקח רגע, אז אחרי שהתפריט כבר על המסך (נשמר במטמון – הבחירה עצמה מיידית)
+    const mine = wpMenu, L0 = lenS(S);
+    const todo = items.filter((it) => !it.plain && it.make);
+    const next = () => {
+      if (wpMenu !== mine || !todo.length) return;
+      const it = todo.shift();
+      it.btn.querySelector('.wd').textContent = fmtDelta(lenS(it.make()) - L0);
+      clamp(); // המספר הרחיב את הכפתור
+      setTimeout(next, 0);
+    };
+    setTimeout(next, 30);
+  }
+  map.on('movestart', (e) => { if (e.originalEvent) closeWpMenu(); });
   map.on('click', (e) => {
     if (!plan) return;
+    if (wpMenu || Date.now() - wpClosedAt < 600) return closeWpMenu(); // נגיעה במפה כשהאפשרויות פתוחות – רק סוגרת
     addPoint(snapWp([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]));
   });
   // ביטול: אם השתנה משהו – שואלים; חוזרים למסלול (אם נכנסו ממנו) או לרשימה
@@ -3830,7 +3908,7 @@
       return exitRoute(); // לרשימה, כמו שהייתה
     }
     if (m === 'areas') return batchShown && batchQ ? ((batchShown = false), mapsChanged()) : clearMaps();
-    if (m === 'plan') return plan?.hist.length ? undoPlan() : cancelPlan(); // הפעולה האחרונה; בלי שינויים – יציאה
+    if (m === 'plan') return wpMenu ? closeWpMenu() : plan?.hist.length ? undoPlan() : cancelPlan(); // הפעולה האחרונה; בלי שינויים – יציאה
     if (m === 'lib') {
       if (lsel.editing) { lsel.editing = false; return renderLibrary(); }
       if (lsel.kind) { clearSel(); return renderLibrary(); }

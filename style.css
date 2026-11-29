@@ -181,6 +181,7 @@ body.night .info-row + .info-row { border-color: #444; }
 /* נקודות המסלול בתכנון */
 .wp { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid #333; color: #222;
   font: bold 13px sans-serif; display: grid; place-items: center; box-shadow: 0 1px 5px rgba(0,0,0,.45); cursor: grab; }
+.wp::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; } /* אזור נגיעה ~44 פיקסלים */
 .wp.first { background: #1a9b3c; border-color: #fff; color: #fff; }
 .wp.last { background: #c62828; border-color: #fff; color: #fff; }
 .wp.first.loop { box-shadow: 0 0 0 3px #c62828; } /* מעגל – ההתחלה היא גם הסוף */
@@ -283,9 +284,26 @@ body.night .more-layers summary { color: #aaa; }
 body.night .r-exit { color: #ef5350; }
 .r-edit { flex: none; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--green); padding: 4px 6px; cursor: pointer; }
 body.night .r-edit { color: #81c784; }
-.pl-choice { margin: 2px auto 6px; }
-.dt-modes.pl-choice button.on { background: var(--green); color: #fff; }
-body.night .dt-modes.pl-choice button.on { background: #2e7d4f; }
+/* נגיעה בנקודה בתכנון: האפשרויות שלה, צמודות אליה; מתחת לכל סוג – כמה הוא מוסיף/חוסך */
+.wp-menu { z-index: 3; }
+.wp-grp { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; border-radius: 999px; overflow: hidden;
+  background: #ddd; box-shadow: 0 1px 8px rgba(0,0,0,.25); animation: wpin .15s ease-out; }
+@keyframes wpin { from { opacity: 0; transform: scale(.92); } }
+.wp-grp button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 62px; padding: 6px 10px 5px;
+  border: 0; background: #fff; color: var(--green); font: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
+.wp-grp button:first-child { padding-inline-start: 14px; }
+.wp-grp button:last-child { padding-inline-end: 14px; }
+.wp-grp button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wp-grp .wd { font-size: 12px; font-weight: 400; color: #6b7177; }
+.wp-grp button.on { background: var(--green); color: #fff; }
+.wp-grp button.danger { color: #c62828; }
+.wp-grp button:active { background: #e7efe9; }
+body.night .wp-grp { background: #3a3f45; }
+body.night .wp-grp button { background: #262c32; color: #81c784; }
+body.night .wp-grp button.on { background: #2e7d4f; color: #fff; }
+body.night .wp-grp button.danger { color: #ef5350; }
+body.night .wp-grp .wd { color: #9aa1a8; }
+.wp-grp button.on .wd, body.night .wp-grp button.on .wd { color: rgba(255,255,255,.85); }
 #ri-name { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .r-title b { font-weight: 700; }
 /* חזרה: גלולה ברורה, בגודל אגודל */
