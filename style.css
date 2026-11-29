@@ -626,13 +626,18 @@ body.night .dl-here.dl-go.dl-del { color: #ef5350; }
 
 
 /* ===== ערכת פיתוח (dev.js – זמנית): "זכוכית" לתפריטים. כל הערכים מגיעים מהסליידרים (משתני --g-* על html) ===== */
-html.glass.g-search #search-form, html.glass.g-search #search-results,
+html.glass.g-search #search-results,
 html.glass.g-tools #controls button:not(.kmenu):not(.pressed):not(.active):not(.gps-on),
 html.glass.g-menus #toast, html.glass.g-menus .dl-here:not(.arm), html.glass.g-menus .maplibregl-popup-content, html.glass.g-menus .wp-grp {
   background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
   border-color: transparent !important; box-shadow: var(--g-shadow) !important; }
 html.glass.g-dock #dock { background: var(--g-bg-dock) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
   border-color: transparent !important; box-shadow: var(--g-shadow) !important; }
+/* שורת החיפוש: הזכוכית על שכבה מתחת (::before) ולא על השורה עצמה – backdrop-filter הופך את השורה ל"בסיס" של
+   אלמנטים fixed בתוכה, ו"חיפוש מקום" (fixed, כדי שלא יזוז כשהשורה מתכנסת) ירד 8 פיקסלים */
+html.glass.g-search #search-form { background: transparent !important; isolation: isolate; box-shadow: var(--g-drop) !important; }
+html.glass.g-search #search-form::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--g-bg); -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-inset); }
 html.glass.g-menus .maplibregl-popup-tip { border-top-color: var(--g-tip) !important; border-bottom-color: var(--g-tip) !important; }
 /* בתוך המשטחים: תאים שקופים ברווח של פיקסל, חוצצים */
 html.glass.g-dock .tgrp { background: transparent; border-color: transparent; }

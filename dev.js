@@ -53,6 +53,13 @@
   const SCOPES = [['search', 'חיפוש'], ['tools', 'כלים'], ['dock', 'דוק'], ['menus', 'תפריטים']];
 
   const PRESETS = {
+    // מה שהמשתמש בחר (29.11) – המראה של כולם
+    'ההחלטה (29.11)': {
+      light: { L: 1, C: 0, H: 0, a: 68, grad: 0, dock: 14, blur: 18, sat: 1.75, bri: 0.96, rw: 1, ra: 55, rs: 1, rf: 0.15, hi: 70,
+        la: 25.5, lL: 1, lC: 0.02, lH: 244, lr: 80, lb: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0 },
+      dark: { L: 0.51, C: 0.04, H: 243, a: 21, grad: 0, dock: 14, blur: 18, sat: 1.55, bri: 1, rw: 1, ra: 22, rs: 1, rf: 0.6, hi: 9,
+        la: 20, lL: 0.7, lC: 0.035, lH: 244, lr: 74, lb: 230, sa: 60, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1 },
+    },
     'שבילים (קודם)': {
       light: { L: 1, C: 0, H: 0, a: 52, grad: 0, dock: 14, blur: 18, sat: 1.75, bri: 1, rw: 1, ra: 55, rs: 1, rf: 0, hi: 70,
         la: 0, lL: 0.7, lC: 0.1, lH: 244, lr: 80, lb: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0 },
@@ -66,13 +73,13 @@
         la: 6, lL: 0.7, lC: 0.1, lH: 244, lr: 80, lb: 80, sa: 0, sb: 34, sy: 13, ca: 50, cs: 0.42, cr: 7, da: 20, ds: 1 },
     },
   };
-  const FIRST = 'שבילים (קודם)';
+  const FIRST = 'ההחלטה (29.11)';
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
-    const def = { on: false, scope: { search: true, tools: true, dock: true, menus: true }, preset: FIRST, ...clone(PRESETS[FIRST]) };
+    const def = { on: true, scope: { search: true, tools: true, dock: true, menus: true }, preset: FIRST, ...clone(PRESETS[FIRST]) };
     if (!s || typeof s !== 'object') return def;
     // ערכים שנוספו אחרי שנשמר – מהברירה
     return { ...def, ...s, scope: { ...def.scope, ...s.scope }, light: { ...def.light, ...s.light }, dark: { ...def.dark, ...s.dark } };
@@ -101,13 +108,17 @@
       if (v.rf < 1) sh.push(`inset 0 0 0 ${v.rw}px ${gray(v.rs, v.ra * (1 - v.rf))}`);
     }
     if (v.hi > 0) sh.push(`inset 0 ${v.rw + 1}px 0 rgb(255 255 255 / ${v.hi}%)`);
-    if (v.sa > 0) sh.push(`0 ${v.sy}px ${v.sb}px rgb(0 0 0 / ${v.sa}%)`);
+    const inset = sh.join(', ');
+    const drop = v.sa > 0 ? `0 ${v.sy}px ${v.sb}px rgb(0 0 0 / ${v.sa}%)` : '';
+    if (drop) sh.push(drop);
     const s = html.style;
     s.setProperty('--g-bg', light + body(0));
     s.setProperty('--g-bg-dock', light + body(v.dock));
     s.setProperty('--g-tip', col(v.a));
     s.setProperty('--g-filter', `blur(${v.blur}px) saturate(${v.sat}) brightness(${v.bri})`);
     s.setProperty('--g-shadow', sh.length ? sh.join(', ') : 'none');
+    s.setProperty('--g-inset', inset || 'none');
+    s.setProperty('--g-drop', drop || 'none');
     s.setProperty('--g-cell', gray(v.cs, v.ca));
     s.setProperty('--g-cell-rim', gray(v.cs > 0.5 ? 1 : 0, v.cr));
     s.setProperty('--g-div', gray(v.ds, v.da));
