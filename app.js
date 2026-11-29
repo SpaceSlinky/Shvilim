@@ -844,24 +844,27 @@
         const remove = [], add = [];
         for (const k of [...shown.keys()]) if (!want.has(k) || force.includes(k)) { remove.push(...shown.get(k)); shown.delete(k); }
         force = [];
+        // משלוחים שגדלים פי 2 (1, 2, 4, 8… משבצות, מהמרכז החוצה): מה שבמרכז מופיע מהר, וכל משלוח גורם למנוע הציור
+        // לעבד מחדש את כל מה שאצלו – כך סך העבודה רק ~פי 2. (פעם נשלח בכל ~80 מ"ש – בזום לאזור של 16 משבצות
+        // הכול עובד 8 פעמים ברצף; ומשלוח אחד בסוף – שום דבר לא הופיע עד שהכול מוכן)
+        const todo = [...want].filter((k) => !shown.has(k)), batches = [];
+        for (let i = 0, n = 1; i < todo.length; i += n, n *= 2) batches.push(todo.slice(i, i + n));
         let t0 = performance.now();
-        for (const k of want) {
-          if (shown.has(k)) continue;
-          const c = cellData.get(k);
-          if (!c.disp) {
-            processCell(k);
-            dispOrder.push(k);
-            // מה שעובד – נשלח למפה בכל ~80 מ"ש, כדי שהדף לא ייתקע ומה שבמרכז יופיע קודם
-            if (performance.now() - t0 > 80) {
-              src.updateData({ remove: remove.splice(0), add: add.splice(0) });
-              await new Promise((r) => setTimeout(r, 0));
-              t0 = performance.now();
-              if (syncShown.again) break;
+        for (const batch of batches) {
+          for (const k of batch) {
+            const c = cellData.get(k);
+            if (!c) continue;
+            if (!c.disp) {
+              processCell(k);
+              dispOrder.push(k);
+              if (performance.now() - t0 > 60) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); } // הדף נושם
+              if (!cellData.has(k)) continue;
             }
+            add.push(...c.disp);
+            shown.set(k, c.disp.map((f) => f.id));
           }
-          if (!cellData.has(k)) continue;
-          add.push(...c.disp);
-          shown.set(k, c.disp.map((f) => f.id));
+          if (syncShown.again) break;
+          if (remove.length || add.length) src.updateData({ remove: remove.splice(0), add: add.splice(0) });
         }
         if (remove.length || add.length) src.updateData({ remove, add });
         // עיבוד של משבצות רחוקות – משתחרר (זיכרון), חוץ מהאחרונות
