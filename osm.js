@@ -343,7 +343,7 @@ out center tags;`;
     return best;
   }
 
-  const OSM = { query, convert, fromJson, bgUrl, tileIndex, goodSrv, glyphRanges, download, trailColor, merge, canonColor, changedSince };
+  const OSM = { query, convert, fromJson, bgUrl, tileIndex, goodSrv, glyphRanges, download, fromTile, trailColor, merge, canonColor, changedSince, clipToBox };
   if (typeof module !== 'undefined' && module.exports) module.exports = OSM;
   root.OSM = OSM;
 })(typeof self !== 'undefined' ? self : globalThis);

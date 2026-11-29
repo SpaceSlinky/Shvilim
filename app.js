@@ -48,6 +48,16 @@
       get: (k) => tx('readonly', (s) => s.get(k)),
       set: (k, v) => tx('readwrite', (s) => s.put(v, k)),
       del: (k) => tx('readwrite', (s) => s.delete(k)),
+      // כל המפתחות שמתחילים ב-prefix, עם הערכים (בטרנזקציה אחת)
+      range: async (prefix) => {
+        const d = await open();
+        return new Promise((res, rej) => {
+          const t = d.transaction('kv', 'readonly'), st = t.objectStore('kv'), r = IDBKeyRange.bound(prefix, prefix + '\uffff');
+          const ks = st.getAllKeys(r), vs = st.getAll(r);
+          t.oncomplete = () => res(ks.result.map((k, i) => [k, vs.result[i]]));
+          t.onerror = () => rej(t.error);
+        });
+      },
     };
   })();
 
@@ -644,19 +654,18 @@
       const fresh = pre || await OSM.download(bbox, (m) => say(m, 120000), signal); // pre – כבר ירד ברקע
       // אזור בלי שבילים ודרכים – לא שגיאה, פשוט אין מה להציג
       if (!fresh.features.length && !area) throw new Error('לא נמצאו נתונים באזור');
-      const old = await db.get('mapdata').catch(() => null);
-      const fc = old ? OSM.merge(old, fresh) : fresh;
-      await db.set('mapdata', fc);
+      // נשמר לפי משבצת – רק המשבצת שירדה נכתבת ומעובדת (לא כל המפות מחדש)
+      const keys = await saveFresh(bbox, fresh);
       await mapReady;
-      setMapData(fc);
+      await cellsChanged(keys);
       say('שומר גופנים…', 60000);
       // טעינה מוקדמת של הגופנים שהשמות דורשים – ה-Service Worker שומר אותם לאופליין (אחרי הורדה ברקע – רק כשיש רשת)
-      if (navigator.onLine) await withTimeout(Promise.all(OSM.glyphRanges(fc).map((r) =>
+      if (navigator.onLine) await withTimeout(Promise.all(OSM.glyphRanges(fresh).map((r) =>
         fetch(GLYPHS.replace('{fontstack}', encodeURIComponent(FONT[0])).replace('{range}', r)).catch(() => null))), 30000);
       say('שומר נתוני גובה…', 60000);
       await withTimeout(Elev.prefetch(bbox, batch ? (f) => progress('elev', f) : null).catch(() => 0), 60000);
       if (navigator.storage?.persist) navigator.storage.persist();
-      const trails = fc.features.filter((f) => f.properties.k === 'trail').length;
+      const trails = fresh.features.filter((f) => f.properties.k === 'trail').length;
       for (const c of cells || [bbox]) markArea(c); // הורדה בריבועים – כל ריבוע נרשם לבד
       areasChanged();
       if (area && !batch) toast(fresh.features.length ? 'מפות האזור נשמרו – אפשר להשתמש בהן בלי אינטרנט ✓' : 'אין שבילים או דרכים באזור הזה', 3000);
@@ -756,25 +765,123 @@
     }
     return groups;
   }
-  async function setMapData(fc) {
-    updateOverviewHi(); // האזורים השמורים השתנו (הורדה / מחיקה)
+  // ---------- אחסון ועיבוד לפי משבצת ----------
+  // כל משבצת (0.1°) נשמרת לחוד ב-IndexedDB (`cell:i_j`) ומעובדת לחוד לתצוגה (צבעים משותפים, עיגול, חידוד);
+  // המפה מקבלת רק את מה שהשתנה (updateData). mapFC – כל המשבצות יחד בזיכרון, לשאר האפליקציה (חיפוש, מידע, ניתוב).
+  // פעם: קובץ אחד לכל המפות – כל משבצת שירדה קראה, מיזגה, שמרה ושלחה למפה את כולן מחדש (3 שנ' למשבצת ב-25 משבצות)
+  const cellData = new Map(); // key → { fc, disp: [features עם id], ends: Set }
+  const cellIdx = (k) => { const [i, j] = k.split('_').map(Number); return i * 1000 + j; };
+  const keyBox = (k) => { const [i, j] = k.split('_').map(Number); return cellBox(i, j); };
+  const ckey = (i, j) => i + '_' + j;
+  // המשבצות שהמלבן נוגע בהן (חצי-פתוח: קו על הגבול שייך לאחת)
+  function cellsOf(b) {
+    const out = [];
+    for (let i = Math.floor(b[0] / CELL + 1e-9); i < Math.ceil(b[2] / CELL - 1e-9); i++)
+      for (let j = Math.floor(b[1] / CELL + 1e-9); j < Math.ceil(b[3] / CELL - 1e-9); j++) out.push(ckey(i, j));
+    return out;
+  }
+  const inter = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+  // נתונים חדשים של מלבן → למשבצות. משבצת שהמלבן מכסה כולה – מוחלפת; חלקית (אזור ישן שאינו משבצת) – ממוזגת
+  async function saveFresh(bbox, fresh) {
+    const keys = cellsOf(bbox);
+    for (const k of keys) {
+      const cb = keyBox(k), part = inter(cb, bbox);
+      let cfc = keys.length === 1 && covers(bbox, cb) ? fresh : { ...OSM.clipToBox(fresh, part), bbox: part };
+      if (!covers(bbox, cb)) {
+        const old = cellData.get(k)?.raw || (await db.get('cell:' + k).catch(() => null));
+        if (old) cfc = OSM.merge(old, cfc);
+      }
+      cfc = { type: 'FeatureCollection', features: cfc.features, bbox: cb };
+      await db.set('cell:' + k, cfc);
+      cellData.set(k, { raw: cfc });
+    }
+    return keys;
+  }
+  // עיבוד משבצת לתצוגה: צבעים משותפים, "לאופניים בלבד" על שביל מסומן, עיגול וחידוד; לכל קו id (לעדכון חלקי במפה)
+  function processCell(k) {
+    const c = cellData.get(k), fc = c.raw;
     const trailGeoms = markShared(fc);
-    // דרך שעובר עליה שביל הליכה מסומן – לא "לאופניים בלבד" (גם בנתונים שכבר שמורים; ב-OSM סימנו שבילים משותפים כ-bicycle=designated)
+    // דרך שעובר עליה שביל הליכה מסומן – לא "לאופניים בלבד" (ב-OSM סימנו שבילים משותפים כ-bicycle=designated)
     for (const f of fc.features) if (f.properties.b && f.properties.k === 'road' && trailGeoms.has(JSON.stringify(f.geometry.coordinates))) delete f.properties.b;
-    buildSharedIdx(fc);
-    pieceCache = null; // הקטעים המשותפים השתנו
-    mapFC = fc;
-    updateEnvelope(); // אחרי mapFC – שמות האזורים לפי היישובים שבהם
-    searchIndex = null;
     const lvl = smoothLevel();
-    smoother = lvl ? Geo.makeSmoother(fc, lvl) : null;
-    if (!lvl) return map.getSource('osm').setData(taperTrails(fc));
-    // פעם אחת בלבד (לא קודם המקורי ואז המעוגל – זה כפל עבודה למפה). מעגלים רק שבילים, דרכי עפר ונחלים
-    if (smoothCache?.src !== fc) smoothCache = { src: fc, fc: taperTrails(Geo.smoothFC(fc, lvl, (f) => f.properties.k !== 'road' || f.properties.r === 'path' || f.properties.r === 'track'
-      || trailGeoms.has(JSON.stringify(f.geometry.coordinates)))) };
-    if (mapFC === fc && smoothLevel()) map.getSource('osm').setData(smoothCache.fc);
+    // מעגלים רק שבילים, דרכי עפר ונחלים (ודרך שעובר עליה שביל מסומן – אחרת היא מבצבצת לצדו)
+    const disp = taperTrails(lvl ? Geo.smoothFC(fc, lvl, (f) => f.properties.k !== 'road' || f.properties.r === 'path' || f.properties.r === 'track'
+      || trailGeoms.has(JSON.stringify(f.geometry.coordinates))) : fc).features;
+    const base = cellIdx(k) * 1e6;
+    c.disp = disp.map((f, n) => ({ type: 'Feature', id: base + n, geometry: f.geometry, properties: f.properties }));
+    c.ends = new Set();
+    for (const f of fc.features) if (f.geometry.type === 'LineString') { const q = f.geometry.coordinates; c.ends.add(q[0][0] + ',' + q[0][1]); c.ends.add(q[q.length - 1][0] + ',' + q[q.length - 1][1]); }
+  }
+  // אחרי שינוי במשבצות: התמונה הכוללת בזיכרון, ומה שצריך להתעדכן ממנה
+  function rebuildAll() {
+    const feats = [];
+    for (const c of cellData.values()) for (const f of c.raw.features) feats.push(f);
+    const bs = [...cellData.values()].map((c) => c.raw.bbox).filter(Boolean);
+    mapFC = { type: 'FeatureCollection', features: feats, ...(bs.length ? { bbox: bs.reduce((u, b) => [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.max(u[2], b[2]), Math.max(u[3], b[3])]) } : {}) };
+    mapVer++;
+    buildSharedIdx(mapFC);
+    pieceCache = null; // הקטעים המשותפים השתנו
+    updateEnvelope(); // אחרי mapFC – שמות האזורים לפי היישובים שבהם
+    updateOverviewHi(); // האזורים השמורים השתנו (הורדה / מחיקה)
+    searchIndex = null;
+    // עיגול המסלול – באותן נקודות צומת כמו השבילים במפה (כל המשבצות)
+    const cells = [...cellData.values()];
+    smoother = smoothLevel() ? Geo.smootherWith((key) => cells.some((c) => c.ends?.has(key)), smoothLevel()) : null;
     // המסלול המוצג: מתקנים קטעים שלא עוגלו, ומזיזים עם הקווים המשותפים
     if (active && !plan) { fixActiveSegs(); map.getSource('route')?.setData(routeFeatures(active.segs)); }
+    graphStale();
+  }
+  let mapVer = 0; // עולה בכל שינוי בנתונים – רשת השבילים נבנית מחדש
+  // משבצות שהשתנו (ירדו / נמחקו): מעבדים רק אותן, והמפה מקבלת רק את ההפרש
+  async function cellsChanged(keys) {
+    const src = map.getSource('osm'), remove = [], add = [];
+    for (const k of keys) {
+      const c = cellData.get(k);
+      const old = cellsChanged.shown.get(k);
+      if (old) { remove.push(...old); cellsChanged.shown.delete(k); }
+      if (!c) continue;
+      processCell(k);
+      add.push(...c.disp);
+      cellsChanged.shown.set(k, c.disp.map((f) => f.id));
+    }
+    src.updateData({ remove, add });
+    rebuildAll();
+  }
+  cellsChanged.shown = new Map(); // משבצת → ה-id של הקווים שלה במפה
+  // פתיחה: כל המשבצות מהזיכרון של הטלפון, מעובדות אחת-אחת (בלי לתקוע את הדף), ואז למפה בבת אחת
+  async function loadCells() {
+    let rows = await db.range('cell:').catch(() => []);
+    if (!rows.length) rows = await migrateMapdata();
+    for (const [k, fc] of rows) cellData.set(k.slice(5), { raw: fc });
+    if (!cellData.size) return false;
+    await mapReady;
+    const all = [];
+    for (const k of cellData.keys()) {
+      processCell(k);
+      const c = cellData.get(k);
+      all.push(...c.disp);
+      cellsChanged.shown.set(k, c.disp.map((f) => f.id));
+      await new Promise((r) => setTimeout(r, 0)); // נותנים לדף לנשום בין משבצות
+    }
+    map.getSource('osm').setData({ type: 'FeatureCollection', features: all });
+    rebuildAll();
+    return true;
+  }
+  // מעבר חד-פעמי מהשמירה הישנה (כל המפות ב-`mapdata`) לשמירה לפי משבצת
+  async function migrateMapdata() {
+    const old = await db.get('mapdata').catch(() => null);
+    if (!old?.features?.length) return [];
+    let bb = old.bbox;
+    if (!bb) { const [[w, so], [e, n]] = Geo.bounds(old.features.flatMap((f) => (f.geometry.type === 'Point' ? [f.geometry.coordinates] : f.geometry.coordinates))); bb = [w, so, e, n]; }
+    const keys = cellsOf(bb);
+    const rows = [];
+    for (const k of keys) {
+      const cb = keyBox(k), part = OSM.clipToBox(old, cb);
+      if (part.features.length) rows.push(['cell:' + k, { type: 'FeatureCollection', features: part.features, bbox: cb }]);
+    }
+    for (const [k, v] of rows) await db.set(k, v);
+    await db.del('mapdata').catch(() => {});
+    return rows;
   }
   // ---------- המפה השמורה מתעדכנת לבד ----------
   // אזורים שהורדו (localStorage `dlAreas`: [{b, t}]). פעם בשבועיים – עדכון שקט ברקע;
@@ -818,9 +925,8 @@
   }
   // האזורים השמורים השתנו – המעטפת, המפה הכללית שמחוצה להם, והריבועים שעוד חסרים
   function areasChanged() { updateEnvelope(); updateOverviewHi(); checkArea(); }
-  Promise.all([db.get('mapdata').catch(() => null), mapReady]).then(([fc]) => {
-    if (fc) {
-      setMapData(fc);
+  loadCells().then((has) => {
+    if (has) {
       // מפה מגרסה ישנה (בלי תאריך) – נחשבת עדכנית; העדכון הבא בעוד שבועיים
       const list = localStorage.getItem('dlAreas') == null ? [{ b: CARMEL, t: 0 }] : dlAreas();
       if (list.some((a) => !a.t)) try { localStorage.setItem('dlAreas', JSON.stringify(list.map((a) => ({ ...a, t: a.t || Date.now() })))); } catch { /* ignore */ }
@@ -1096,13 +1202,22 @@
     progress('start');
     showBusy();
     if (!q.bg && navigator.onLine) await startBg(q);
-    let retries = 0;
+    let retries = 0, ahead = null;
     while (q.done < q.cells.length && !q.cancel) {
       await whenVisible();
       const c = q.cells[q.done], n = q.cells.length;
       progress('start');
       let pre = await takeBg(c);
+      // ירדה כבר במקביל לקודמת (קובץ מוכן)
+      if (!pre && ahead?.c === c) pre = await ahead.p;
+      ahead = null;
       if (!pre && q.bg) pre = (await fromBg(q, c)) || (await takeBg(c));
+      // המשבצת הבאה (קובץ מוכן + אריחי הגובה) – יורדת כבר עכשיו, בזמן שהזו מעובדת ונשמרת
+      const nx = q.cells[q.done + 1];
+      if (nx && navigator.onLine) {
+        ahead = { c: nx, p: OSM.fromTile(nx).catch(() => null) };
+        Elev.prefetch(nx).catch(() => 0);
+      }
       if (q.cancel) break;
       if (!pre && !navigator.onLine) break;
       areasBusy = (pre ? 'שומר' : q.kind === 'upd' ? 'מעדכן' : 'מוריד') + (n > 1 ? ` ${q.done + 1} מתוך ${n}…` : '…');
@@ -1162,17 +1277,24 @@
     try { localStorage.setItem('dlAreas', JSON.stringify(rest)); } catch { /* ignore */ }
     areasChanged(); renderAreasMap();
     await new Promise((r) => setTimeout(r, 50));
-    const dels = bs.map(inBox), keep = rest.map((a) => inBox(a.b));
-    const fc = mapFC || (await db.get('mapdata').catch(() => null)) || { type: 'FeatureCollection', features: [] };
-    const features = fc.features.filter((f) => !dels.some((t) => touchesBox(f, t)) || keep.some((t) => touchesBox(f, t)));
-    const bbox = rest.length ? rest.reduce((u, { b: x }) => [Math.min(u[0], x[0]), Math.min(u[1], x[1]), Math.max(u[2], x[2]), Math.max(u[3], x[3])], rest[0].b) : undefined;
-    const nfc = { type: 'FeatureCollection', features, ...(bbox ? { bbox } : {}) };
-    await db.set('mapdata', nfc); // נשאר גם כשריק – כדי שהכרמל לא יורד שוב לבד
+    // המשבצות שנמחקו – נמחקות; אזור ישן שאינו משבצת שלמה – רק החלק שלו נחתך מהמשבצת (ומה שנוגע באזור שמור אחר נשאר)
+    const changed = new Set();
+    for (const b of bs) for (const k of cellsOf(b)) {
+      const cb = keyBox(k), part = inter(cb, b);
+      const keepHere = rest.filter((a) => a.b[0] < cb[2] && a.b[2] > cb[0] && a.b[1] < cb[3] && a.b[3] > cb[1]);
+      if (covers(b, cb) && !keepHere.some((a) => covers(a.b, cb))) { cellData.delete(k); await db.del('cell:' + k).catch(() => {}); changed.add(k); continue; }
+      const c = cellData.get(k);
+      if (!c) continue;
+      const cut = OSM.merge(c.raw, { type: 'FeatureCollection', features: [], bbox: part });
+      c.raw = { type: 'FeatureCollection', features: cut.features, bbox: cb };
+      await db.set('cell:' + k, c.raw);
+      changed.add(k);
+    }
     // גם נתוני הגובה של האזור (מה שלא משותף לאזור אחר)
     const keepUrls = new Set(rest.flatMap((a) => Elev.tileUrls(a.b)));
     const drop = [...new Set(bs.flatMap((b) => Elev.tileUrls(b)))].filter((u) => !keepUrls.has(u));
     if (self.caches) for (const k of await caches.keys()) { const c = await caches.open(k); await Promise.all(drop.map((u) => c.delete(u))); }
-    await setMapData(nfc);
+    await cellsChanged([...changed]);
     areasChanged();
     renderAreasMap();
   }
@@ -1626,14 +1748,29 @@
 
   // קטעים משותפים במפה מוזזים הצידה (קו לכל צבע); המסלול זז בדיוק כמו הקו בצבע שלו, כדי לשבת עליו.
   // sharedIdx: הקטעים (זוגות נקודות) של שבילים מסומנים משותפים, עם הצבע והמיקום (si/sn)
+  // באינדקס מרחבי (משבצות של ~100 מ') – פעם נסרקו כל הקטעים המשותפים לכל נקודה של המסלול (~70 מ"ש בכל ציור)
   let sharedIdx = [];
+  const SH_CELL = 0.001;
+  let sharedGrid = new Map();
   function buildSharedIdx(fc) {
     sharedIdx = [];
+    sharedGrid = new Map();
     for (const f of fc.features) {
       const p = f.properties;
       if (p.k !== 'trail' || !(p.sn > 1)) continue;
       const c = f.geometry.coordinates;
-      for (let i = 1; i < c.length; i++) sharedIdx.push({ c: p.c, si: p.si, sn: p.sn, a: c[i - 1], b: c[i] });
+      for (let i = 1; i < c.length; i++) {
+        const e = { c: p.c, si: p.si, sn: p.sn, a: c[i - 1], b: c[i] };
+        sharedIdx.push(e);
+        const x0 = Math.floor(Math.min(e.a[0], e.b[0]) / SH_CELL), x1 = Math.floor(Math.max(e.a[0], e.b[0]) / SH_CELL);
+        const y0 = Math.floor(Math.min(e.a[1], e.b[1]) / SH_CELL), y1 = Math.floor(Math.max(e.a[1], e.b[1]) / SH_CELL);
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+          const k = x * 1e6 + y;
+          let l = sharedGrid.get(k);
+          if (!l) sharedGrid.set(k, (l = []));
+          l.push(e);
+        }
+      }
     }
   }
   // dir – כיוון ההליכה בקטע. line-offset נמדד ימינה מכיוון הקו: מסלול שהולך הפוך לכיוון השביל צריך את הצד ההפוך
@@ -1641,7 +1778,10 @@
     if (!sharedIdx.length || !color) return null;
     const kx = Math.cos((m[1] * Math.PI) / 180) * 111320, ky = 110540;
     let best = null, bd = 7; // מטרים
-    for (const e of sharedIdx) {
+    const cx = Math.floor(m[0] / SH_CELL), cy = Math.floor(m[1] / SH_CELL); // 7 מ' < משבצת – מספיקות השכנות
+    const near = [];
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) { const l = sharedGrid.get(x * 1e6 + y); if (l) near.push(...l); }
+    for (const e of near) {
       if (e.c !== color) continue;
       const ax = (e.a[0] - m[0]) * kx, ay = (e.a[1] - m[1]) * ky, bx = (e.b[0] - m[0]) * kx, by = (e.b[1] - m[1]) * ky;
       if (Math.min(ax, bx) > bd || Math.max(ax, bx) < -bd || Math.min(ay, by) > bd || Math.max(ay, by) < -bd) continue;
@@ -2421,13 +2561,57 @@
   // סוג הנקודה (המשך / בדרך / הלוך וחזור) נקבע מהמבנה, ומשתנה בנגיעה בה (openWpMenu)
   let plan = null;       // { wps, fixed, auto, opts:{snap,bike}, name, folder, libId, orig, hist, markers }
   const PL_HINT = 'נגיעה בנקודה – סוג, מעגל או מחיקה · גרירה – הזזה';
-  let graph = null, graphKey = '';
   const legCache = new Map();
-
-  function getGraph(bike) {
-    const key = (mapFC?.features.length || 0) + '|' + (mapFC?.bbox || '') + '|' + bike;
-    if (graphKey !== key) { graph = mapFC ? Router.buildGraph(mapFC, { bike }) : null; graphKey = key; legCache.clear(); }
-    return graph;
+  // ---------- רשת השבילים: נבנית ברקע (Worker), גרף אחד להליכה ולאופניים ----------
+  // הדף לא נתקע בזמן הבנייה; עד שהיא מוכנה – נגיעות במפה מחכות (pendTaps), והרגליים מוצגות כקו ישר
+  let graph = null, graphVer = -1, graphJob = null, graphWorker = null;
+  const pendTaps = [];
+  function buildGraphAsync(ver) {
+    if (!graphWorker && typeof Worker !== 'undefined') {
+      try { graphWorker = new Worker('router-worker.js'); } catch { graphWorker = false; }
+    }
+    if (!graphWorker) return Promise.resolve(mapFC ? Router.buildGraph(mapFC) : null);
+    return new Promise((res) => {
+      const done = (e) => {
+        if (e.data?.ver !== ver) return;
+        graphWorker.removeEventListener('message', done);
+        // נכשל ב-Worker – בונים כאן (תוקע, אבל עובד)
+        res(e.data.g || (mapFC ? Router.buildGraph(mapFC) : null));
+      };
+      graphWorker.addEventListener('message', done);
+      graphWorker.postMessage({ ver });
+    });
+  }
+  function ensureGraph() {
+    if (!mapFC) return Promise.resolve(null);
+    if (graph && graphVer === mapVer) return Promise.resolve(graph);
+    if (graphJob?.ver === mapVer) return graphJob.p;
+    const ver = mapVer;
+    const p = buildGraphAsync(ver).then((g) => {
+      if (ver !== mapVer) return ensureGraph(); // הנתונים השתנו בינתיים
+      graph = g; graphVer = ver; graphJob = null; legCache.clear();
+      onGraphReady();
+      return g;
+    });
+    graphJob = { ver, p };
+    return p;
+  }
+  // מוכנה עכשיו? (אחרת – מתחילים לבנות ברקע ומחזירים null)
+  function getGraph() {
+    if (graph && graphVer === mapVer) return graph;
+    ensureGraph();
+    return null;
+  }
+  function graphStale() {
+    if (graphVer !== mapVer) { graph = null; legCache.clear(); }
+    // בונים מראש כשהדף פנוי – כך שכניסה לתכנון מוכנה מיד
+    clearTimeout(graphStale.t);
+    graphStale.t = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => ensureGraph()), 3000);
+  }
+  function onGraphReady() {
+    if (!plan) return;
+    while (pendTaps.length) addPoint(snapWp(pendTaps.shift()));
+    renderPlan();
   }
 
   function computeLeg(a, b, opts) {
@@ -2435,9 +2619,10 @@
     if (legCache.has(k)) return legCache.get(k);
     let leg = null;
     if (opts.snap) {
-      const g = getGraph(opts.bike);
-      const s = g && Router.snap(g, a), t = g && Router.snap(g, b);
-      const r = s && t ? Router.route(g, s, t) : null;
+      const g = getGraph();
+      if (!g) return { segs: [{ coords: [a, b], c: null, h: 'free' }], free: true }; // עוד לא מוכנה – זמני, לא נשמר
+      const s = Router.snap(g, a, 150, opts.bike), t = Router.snap(g, b, 150, opts.bike);
+      const r = s && t ? Router.route(g, s, t, opts.bike) : null;
       if (r) {
         leg = { segs: r.segs };
         // קטעי "השלמה" ישרים מהנקודה שסומנה אל השביל (אם רחוקה ממנו)
@@ -2574,9 +2759,10 @@
     // מסלול קיים (כל הרגליים שמורות) – מוצג מיד; רשת השבילים (תוקעת את הדף) – רק אחרי שהדוק סיים לגדול
     const ready = plan.fixed.every(Boolean);
     if (ready || !plan.opts.snap || !plan.wps.length) { renderPlan(); if (ready && from?.fit) fitRoute(); }
-    if (plan.opts.snap) {
-      if (!graphKey && !ready) toast('מכין את רשת השבילים…', 1500);
-      setTimeout(() => { if (!plan) return; getGraph(plan.opts.bike); if (!ready) { renderPlan(); if (from?.fit) fitRoute(); } }, 380);
+    if (plan.opts.snap && !ready) {
+      const mine = plan;
+      if (!getGraph()) toast('מכין את רשת השבילים…', 1500);
+      ensureGraph().then(() => { if (plan === mine) { renderPlan(); if (from?.fit) fitRoute(); } });
     }
     applyLayers();
   }
@@ -2614,6 +2800,7 @@
   }
   $('r-edit').addEventListener('click', () => { if (active && !active.nav) startPlan(editFrom(active)); });
   function endPlan() {
+    pendTaps.length = 0;
     plan?.markers.forEach((m) => m.remove());
     setScrubMap(null);
     plan = null;
@@ -2772,7 +2959,10 @@
   map.on('click', (e) => {
     if (!plan) return;
     if (wpMenu || Date.now() - wpClosedAt < 600) return closeWpMenu(); // נגיעה במפה כשהאפשרויות פתוחות – רק סוגרת
-    addPoint(snapWp([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]));
+    const p = [+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)];
+    // רשת השבילים עוד נבנית – הנגיעה מחכה לה (ואז נצמדת לשביל כרגיל)
+    if (plan.opts.snap && !getGraph()) { pendTaps.push(p); toast('מכין את רשת השבילים…', 1500); return; }
+    addPoint(snapWp(p));
   });
   // ביטול: אם השתנה משהו – שואלים; חוזרים למסלול (אם נכנסו ממנו) או לרשימה
   async function cancelPlan() {
@@ -2804,10 +2994,10 @@
   // נקודה שמסמנים (גם מרחוק, בזום רחוק) נצמדת לשביל/דרך הקרובים: רדיוס ~30 פיקסלים על המסך (25–400 מ'), עם העדפה לשביל מסומן
   function snapWp(p) {
     if (!plan?.opts.snap) return p;
-    const g = getGraph(plan.opts.bike);
+    const g = getGraph();
     if (!g) return p;
     const mpp = (40075016.686 * Math.cos((p[1] * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
-    const s = Router.snap(g, p, Math.max(25, Math.min(400, 30 * mpp)));
+    const s = Router.snap(g, p, Math.max(25, Math.min(400, 30 * mpp)), plan.opts.bike);
     return s ? [+s.p[0].toFixed(6), +s.p[1].toFixed(6)] : p;
   }
   // דיאלוג שמירה – משמש גם לסיום תכנון וגם לשמירת מסלול GPX בספרייה

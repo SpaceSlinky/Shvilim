@@ -146,11 +146,16 @@
       const c = f.geometry.coordinates;
       ends.add(key(c[0])); ends.add(key(c[c.length - 1]));
     }
+    return smootherWith((k) => ends.has(k), iters);
+  }
+  // hasEnd("lon,lat") – האם הנקודה היא קצה של קו (צומת) – שם העיגול נשבר, כמו בשבילים במפה
+  function smootherWith(hasEnd, iters = 2) {
+    const key = (p) => p[0] + ',' + p[1];
     return (pts) => {
       const out = [];
       let start = 0;
       for (let i = 1; i < pts.length; i++) {
-        if (i === pts.length - 1 || ends.has(key(pts[i]))) {
+        if (i === pts.length - 1 || hasEnd(key(pts[i]))) {
           const piece = chaikin(pts.slice(start, i + 1), iters);
           out.push(...(out.length ? piece.slice(1) : piece));
           start = i;
@@ -166,7 +171,7 @@
       : { ...f, geometry: { type: 'LineString', coordinates: sm(f.geometry.coordinates) } }) };
   }
 
-  const Geo = { chaikin, smoothFC, makeSmoother, haversine, parseGpx, buildRoute, locate, circle, fmtDist, bounds };
+  const Geo = { chaikin, smoothFC, makeSmoother, smootherWith, haversine, parseGpx, buildRoute, locate, circle, fmtDist, bounds };
   if (typeof module !== 'undefined' && module.exports) module.exports = Geo;
   root.Geo = Geo;
 })(typeof self !== 'undefined' ? self : globalThis);

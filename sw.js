@@ -2,7 +2,7 @@
    נתוני המפה עצמם נשמרים ב-IndexedDB (ראו app.js).
    קבצי האפליקציה: מוגשים מהמטמון ומתעדכנים ברקע. ספריות וגופנים מ-CDN: מהמטמון בלבד אחרי הפעם הראשונה. */
 const CACHE = 'shvilim-v237';
-const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'router.js', 'elev.js', 'app.js', 'land.json', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'router.js', 'router-worker.js', 'elev.js', 'app.js', 'land.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/noto-sans-hebrew-hebrew.woff2', 'fonts/noto-sans-hebrew-latin.woff2', 'fonts/noto-sans-hebrew-latin-ext.woff2'];
 const CDN = [

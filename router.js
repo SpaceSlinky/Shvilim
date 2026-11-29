@@ -1,4 +1,7 @@
-/* ניתוב על גבי נתוני המפה השמורים (אופליין): בניית גרף מהשבילים והדרכים, הצמדת נקודה לשביל וחיפוש A*. */
+/* ניתוב על גבי נתוני המפה השמורים (אופליין): בניית גרף מהשבילים והדרכים, הצמדת נקודה לשביל וחיפוש A*.
+   הגרף "מכווץ": צמתים רק בהסתעפויות (וכשמשתנה סוג הדרך), וכל קשת היא שרשרת של נקודות הקו – פי ~6 פחות צמתים.
+   גרף אחד להליכה ולאופניים (מקדם לכל מצב), ומספר "אי" לכל צומת בכל מצב – בין איים אין דרך, והתשובה מיידית.
+   כל הגרף במערכים מספריים (typed arrays) – אפשר לבנות אותו ב-Worker ולהעביר בלי העתקה (transfer). */
 (function (root) {
   const KX = (lat) => Math.cos((lat * Math.PI) / 180) * 111320;
   const KY = 110540;
@@ -11,118 +14,277 @@
     cycleway: 1,
   };
   const TRAIL_FACTOR = 0.75; // העדפה לשבילים מסומנים
+  const CELL = 0.001;        // אינדקס מרחבי להצמדה
+  const cellKey = (cx, cy) => cx * 1e6 + cy;
 
-  const keyOf = (p) => Math.round(p[0] * 1e6) * 1e8 + Math.round(p[1] * 1e6);
-
-  /**
-   * opts.bike – לכלול שבילים ייעודיים לאופניים ולהימנע ממדרגות
-   */
-  function buildGraph(fc, opts = {}) {
-    const ids = new Map();
-    const X = [], Y = [], adj = [];
-    const E = []; // { a, b, len, f, c (צבע שביל או null), h }
-    const ekey = new Map();
-    const node = (p) => {
-      const k = keyOf(p);
-      let i = ids.get(k);
-      if (i === undefined) { i = X.length; ids.set(k, i); X.push(p[0]); Y.push(p[1]); adj.push([]); }
+  // טבלת גיבוב לזוג מספרים שלמים → אינדקס (מהיר בהרבה מ-Map בבנייה של מאות אלפי נקודות)
+  function pairHash(expect) {
+    let size = 1 << Math.ceil(Math.log2(Math.max(1024, expect * 2))), mask = size - 1, n = 0;
+    let K1 = new Int32Array(size), K2 = new Int32Array(size), V = new Int32Array(size).fill(-1);
+    const slot = (a, b) => {
+      let i = (Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77)) & mask;
+      while (V[i] !== -1 && (K1[i] !== a || K2[i] !== b)) i = (i + 1) & mask;
       return i;
+    };
+    const grow = () => {
+      const o1 = K1, o2 = K2, ov = V;
+      size *= 2; mask = size - 1;
+      K1 = new Int32Array(size); K2 = new Int32Array(size); V = new Int32Array(size).fill(-1);
+      for (let j = 0; j < ov.length; j++) if (ov[j] !== -1) { const i = slot(o1[j], o2[j]); K1[i] = o1[j]; K2[i] = o2[j]; V[i] = ov[j]; }
+    };
+    return {
+      get(a, b) { return V[slot(a, b)]; },
+      // מחזיר את הקיים, או מכניס את v ומחזיר -1
+      put(a, b, v) {
+        let i = slot(a, b);
+        if (V[i] !== -1) return V[i];
+        if (++n > size * 0.6) { grow(); i = slot(a, b); }
+        K1[i] = a; K2[i] = b; V[i] = v;
+        return -1;
+      },
+    };
+  }
+
+  /** fc – GeoJSON של המפה. מחזיר גרף (אובייקט עם מערכים מספריים + טבלת תכונות קטנה). */
+  function buildGraph(fc) {
+    // ---- 1. צמתים עדינים (כל נקודה של כל קו) וקטעים ----
+    let est = 0;
+    for (const f of fc.features) if (f.geometry.type === 'LineString') est += f.geometry.coordinates.length;
+    const ids = pairHash(est);
+    const fxA = new Float64Array(est), fyA = new Float64Array(est);
+    let nF = 0;
+    const node = (p) => {
+      const i = ids.put(Math.round(p[0] * 1e6), Math.round(p[1] * 1e6), nF);
+      if (i >= 0) return i;
+      fxA[nF] = p[0]; fyA[nF] = p[1];
+      return nF++;
+    };
+    // קטע: קצוות, מקדם הליכה/אופניים, התכונות שאיתן נוצר (SBase), ו-SF – התכונות הסופיות אם לא השתנו (-1: השתנו).
+    // צבע/צבעים – רק לקטעים שעובר בהם שביל מסומן (Map)
+    const SA = new Int32Array(est), SB = new Int32Array(est), SW = new Float64Array(est), SBk = new Float64Array(est);
+    const SBase = new Int32Array(est), SF = new Int32Array(est), SC = new Map(), SCS = new Map();
+    const skey = pairHash(est);
+    let nS = 0, featAttr = -1;
+    const addSeg = (a, b, fw, fb) => {
+      if (a === b) return -1;
+      const ex = skey.put(Math.min(a, b), Math.max(a, b), nS);
+      if (ex >= 0) {
+        if (fw < SW[ex] || fb < SBk[ex]) { SW[ex] = Math.min(SW[ex], fw); SBk[ex] = Math.min(SBk[ex], fb); SF[ex] = -1; }
+        return ex;
+      }
+      SA[nS] = a; SB[nS] = b; SW[nS] = fw; SBk[nS] = fb; SBase[nS] = featAttr; SF[nS] = featAttr;
+      return nS++;
     };
     const roads = [], trails = [];
     for (const f of fc.features) {
       if (f.geometry.type !== 'LineString') continue;
-      const p = f.properties;
-      if (p.k === 'road') roads.push(f);
-      else if (p.k === 'trail' || p.k === 'bike') trails.push(f);
+      const k = f.properties.k;
+      if (k === 'road') roads.push(f); else if (k === 'trail') trails.push(f);
     }
+    const attrs = [], akey = new Map();
+    const attrId = (fw, fb, c, cs, h) => {
+      const k = fw + '|' + fb + '|' + c + '|' + (cs ? cs.join(',') : '') + '|' + h;
+      let a = akey.get(k);
+      if (a === undefined) { a = attrs.length; akey.set(k, a); attrs.push({ fw, fb, c: c || null, cs, h: h || null }); }
+      return a;
+    };
     for (const f of roads) {
       const p = f.properties;
-      let fac = FACTOR[p.h] ?? 1.3;
-      if (p.fn) fac = Infinity;                       // foot=no
-      if (p.b || p.h === 'cycleway') fac = opts.bike ? 1 : Infinity;
-      if (opts.bike && p.h === 'steps') fac = Infinity;
-      if (!Number.isFinite(fac)) continue;
-      addLine(f.geometry.coordinates, fac, null, p.h);
-    }
-    // שבילים מסומנים: מעדכנים את הקטעים הקיימים (צבע + העדפה), ומוסיפים קטעים שאין להם דרך מתחת
-    for (const f of trails) {
-      const p = f.properties;
-      if (p.k === 'bike' && !opts.bike) continue;
+      let fw = FACTOR[p.h] ?? 1.3, fb = fw;
+      if (p.fn) fw = fb = Infinity;                                // foot=no
+      if (p.b || p.h === 'cycleway') { fw = Infinity; fb = 1; }    // לאופניים בלבד
+      if (p.h === 'steps') fb = Infinity;
+      if (fw === Infinity && fb === Infinity) continue;
+      featAttr = attrId(fw, fb, null, null, p.h);
       const c = f.geometry.coordinates;
+      let a = node(c[0]);
+      for (let i = 1; i < c.length; i++) { const b = node(c[i]); addSeg(a, b, fw, fb); a = b; }
+    }
+    // שבילים מסומנים: מעדכנים את הקטעים הקיימים (צבע + העדפה), ומוסיפים קטעים שאין להם דרך מתחת.
+    // דרך שאסורה במצב מסוים ועובר עליה שביל מסומן – מותרת בו (כמו שביל)
+    const pathAttr = attrId(TRAIL_FACTOR, TRAIL_FACTOR, null, null, 'path');
+    for (const f of trails) {
+      const p = f.properties, c = f.geometry.coordinates;
+      let a = node(c[0]);
       for (let i = 1; i < c.length; i++) {
-        const a = node(c[i - 1]), b = node(c[i]);
-        const e = ekey.get(a < b ? a + ':' + b : b + ':' + a);
-        if (e !== undefined) {
-          const ed = E[e];
-          if (p.k === 'trail' && !ed.c) ed.c = p.c;
-          // קטע של כמה שבילים מסומנים (למשל ירוק וכחול על אותה דרך) – שומרים את כל הצבעים
-          if (p.k === 'trail' && !(ed.cs ||= []).includes(p.c)) ed.cs.push(p.c);
-          if (p.k === 'trail') ed.f = Math.min(ed.f, TRAIL_FACTOR);
-        } else if (p.k === 'trail') { addEdge(a, b, TRAIL_FACTOR, p.c, 'path'); E[E.length - 1].cs = [p.c]; }
+        const b = node(c[i]);
+        if (a === b) continue;
+        let e = skey.get(Math.min(a, b), Math.max(a, b));
+        if (e < 0) { featAttr = pathAttr; e = addSeg(a, b, TRAIL_FACTOR, TRAIL_FACTOR); }
+        a = b;
+        SF[e] = -1;
+        if (!SC.get(e)) SC.set(e, p.c);
+        // קטע של כמה שבילים מסומנים (למשל ירוק וכחול על אותה דרך) – שומרים את כל הצבעים
+        const cs = SCS.get(e);
+        if (!cs) SCS.set(e, [p.c]); else if (!cs.includes(p.c)) cs.push(p.c);
+        SW[e] = Number.isFinite(SW[e]) ? Math.min(SW[e], TRAIL_FACTOR) : TRAIL_FACTOR;
+        SBk[e] = Number.isFinite(SBk[e]) ? Math.min(SBk[e], TRAIL_FACTOR) : TRAIL_FACTOR;
       }
     }
-    function addLine(c, fac, color, h) {
-      for (let i = 1; i < c.length; i++) addEdge(node(c[i - 1]), node(c[i]), fac, color, h);
+    const fx = fxA.slice(0, nF), fy = fyA.slice(0, nF);
+    // ---- 2. תכונות (טבלה קטנה) ----
+    const sAttr = new Int32Array(nS);
+    for (let i = 0; i < nS; i++) {
+      if (SF[i] >= 0) { sAttr[i] = SF[i]; continue; }
+      const cs = SCS.get(i);
+      sAttr[i] = attrId(SW[i], SBk[i], SC.get(i) || null, cs?.length > 1 ? cs : null, attrs[SBase[i]].h);
     }
-    function addEdge(a, b, f, c, h) {
-      if (a === b) return;
-      const k = a < b ? a + ':' + b : b + ':' + a;
-      const ex = ekey.get(k);
-      if (ex !== undefined) { E[ex].f = Math.min(E[ex].f, f); return; }
-      const len = Math.hypot((X[b] - X[a]) * KX(Y[a]), (Y[b] - Y[a]) * KY);
-      const idx = E.length;
-      E.push({ a, b, len, f, c, h });
-      ekey.set(k, idx);
-      adj[a].push(idx);
-      adj[b].push(idx);
-    }
-    // אינדקס מרחבי של הקטעים – להצמדת נקודות
-    const CELL = 0.001;
-    const grid = new Map();
-    const cell = (x, y) => Math.floor(x / CELL) * 100000 + Math.floor(y / CELL);
-    E.forEach((e, i) => {
-      const x0 = Math.min(X[e.a], X[e.b]), x1 = Math.max(X[e.a], X[e.b]);
-      const y0 = Math.min(Y[e.a], Y[e.b]), y1 = Math.max(Y[e.a], Y[e.b]);
-      for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
-        for (let cy = Math.floor(y0 / CELL); cy <= Math.floor(y1 / CELL); cy++) {
-          const k = cx * 100000 + cy;
-          let l = grid.get(k);
-          if (!l) grid.set(k, (l = []));
-          l.push(i);
+    const sa = SA.slice(0, nS), sb = SB.slice(0, nS);
+    const sLen = new Float64Array(nS);
+    for (let i = 0; i < nS; i++) sLen[i] = Math.hypot((fx[sb[i]] - fx[sa[i]]) * KX(fy[sa[i]]), (fy[sb[i]] - fy[sa[i]]) * KY);
+    // ---- 3. שכנות עדינה (CSR) ----
+    const fdeg = new Int32Array(nF + 1);
+    for (let i = 0; i < nS; i++) { fdeg[sa[i] + 1]++; fdeg[sb[i] + 1]++; }
+    for (let i = 0; i < nF; i++) fdeg[i + 1] += fdeg[i];
+    const fadj = new Int32Array(2 * nS), fill = fdeg.slice(0, nF);
+    for (let i = 0; i < nS; i++) { fadj[fill[sa[i]]++] = i; fadj[fill[sb[i]]++] = i; }
+    // ---- 4. צמתים בגרף המכווץ: כל נקודה שאינה "באמצע קו" (שני קטעים עם אותן תכונות) ----
+    const fineToCn = new Int32Array(nF).fill(-1), cnFine = [];
+    const isCn = (v) => {
+      const d = fdeg[v + 1] - fdeg[v];
+      return d !== 2 || sAttr[fadj[fdeg[v]]] !== sAttr[fadj[fdeg[v] + 1]];
+    };
+    for (let v = 0; v < nF; v++) if (fdeg[v + 1] > fdeg[v] && isCn(v)) { fineToCn[v] = cnFine.length; cnFine.push(v); }
+    // ---- 5. קשתות = שרשראות ----
+    const sCe = new Int32Array(nS).fill(-1), sPos = new Float64Array(nS), sDir = new Int8Array(nS);
+    const ceA = [], ceB = [], ceLen = [], ceAttr = [], chStart = [], chNodes = [], chCum = [];
+    const walk = (u, s0) => {
+      const ce = ceA.length;
+      chStart.push(chNodes.length);
+      chNodes.push(u); chCum.push(0);
+      let prev = u, s = s0, acc = 0;
+      for (;;) {
+        const v = sa[s] === prev ? sb[s] : sa[s];
+        sCe[s] = ce; sPos[s] = acc; sDir[s] = sa[s] === prev ? 1 : 0;
+        acc += sLen[s];
+        chNodes.push(v); chCum.push(acc);
+        if (fineToCn[v] >= 0) { ceA.push(fineToCn[u]); ceB.push(fineToCn[v]); ceLen.push(acc); ceAttr.push(sAttr[s0]); return; }
+        const s1 = fadj[fdeg[v]] === s ? fadj[fdeg[v] + 1] : fadj[fdeg[v]];
+        prev = v; s = s1;
+      }
+    };
+    for (const u of cnFine.slice()) for (let j = fdeg[u]; j < fdeg[u + 1]; j++) if (sCe[fadj[j]] < 0) walk(u, fadj[j]);
+    // מעגלים סגורים בלי הסתעפות – נקודה אחת בהם נהיית צומת
+    for (let s = 0; s < nS; s++) if (sCe[s] < 0) { const u = sa[s]; fineToCn[u] = cnFine.length; cnFine.push(u); walk(u, s); }
+    chStart.push(chNodes.length);
+    const nC = cnFine.length, nE = ceA.length;
+    const g = {
+      fx, fy, sa, sb, sLen, sCe, sPos, sDir, sAttr,
+      cnFine: Int32Array.from(cnFine), ceA: Int32Array.from(ceA), ceB: Int32Array.from(ceB), ceLen: Float64Array.from(ceLen),
+      ceAttr: Int32Array.from(ceAttr), chStart: Int32Array.from(chStart), chNodes: Int32Array.from(chNodes), chCum: Float64Array.from(chCum),
+      attrs,
+    };
+    // ---- 6. שכנות מכווצת (CSR) ----
+    const adjStart = new Int32Array(nC + 1);
+    for (let e = 0; e < nE; e++) { adjStart[g.ceA[e] + 1]++; adjStart[g.ceB[e] + 1]++; }
+    for (let i = 0; i < nC; i++) adjStart[i + 1] += adjStart[i];
+    const adj = new Int32Array(2 * nE), af = adjStart.slice(0, nC);
+    for (let e = 0; e < nE; e++) { adj[af[g.ceA[e]]++] = e; adj[af[g.ceB[e]]++] = e; }
+    g.adjStart = adjStart; g.adj = adj;
+    // ---- 7. איים (רכיבי קשירות) לכל מצב ----
+    for (const [m, key] of [['w', 'fw'], ['b', 'fb']]) {
+      const comp = new Int32Array(nC).fill(-1), sizes = [];
+      const stack = new Int32Array(nC);
+      for (let r = 0; r < nC; r++) {
+        if (comp[r] >= 0) continue;
+        const id = sizes.length;
+        let sp = 0, n = 0;
+        stack[sp++] = r; comp[r] = id;
+        while (sp) {
+          const u = stack[--sp]; n++;
+          for (let j = adjStart[u]; j < adjStart[u + 1]; j++) {
+            const e = adj[j];
+            if (!Number.isFinite(attrs[g.ceAttr[e]][key])) continue;
+            const v = g.ceA[e] === u ? g.ceB[e] : g.ceA[e];
+            if (comp[v] < 0) { comp[v] = id; stack[sp++] = v; }
+          }
         }
+        sizes.push(n);
       }
+      g['comp' + m] = comp;
+      g['main' + m] = sizes.indexOf(Math.max(0, ...sizes));
+    }
+    // ---- 8. אינדקס מרחבי לקטעים (CSR לפי משבצת, ממוין לפי מפתח המשבצת) ----
+    const cellH = pairHash(nS / 4), cellX = [], cellY = [], cnt = [];
+    const span = (i, fn) => {
+      const x0 = Math.floor(Math.min(fx[sa[i]], fx[sb[i]]) / CELL), x1 = Math.floor(Math.max(fx[sa[i]], fx[sb[i]]) / CELL);
+      const y0 = Math.floor(Math.min(fy[sa[i]], fy[sb[i]]) / CELL), y1 = Math.floor(Math.max(fy[sa[i]], fy[sb[i]]) / CELL);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) fn(cx, cy);
+    };
+    for (let i = 0; i < nS; i++) span(i, (cx, cy) => {
+      let c = cellH.put(cx, cy, cellX.length);
+      if (c < 0) { c = cellX.length; cellX.push(cx); cellY.push(cy); cnt.push(0); }
+      cnt[c]++;
     });
-    return { X, Y, adj, E, grid, CELL, cell, opts };
+    const nCell = cellX.length, order = new Int32Array(nCell);
+    for (let i = 0; i < nCell; i++) order[i] = i;
+    order.sort((a, b) => cellKey(cellX[a], cellY[a]) - cellKey(cellX[b], cellY[b]));
+    const keys = new Float64Array(nCell), gStart = new Int32Array(nCell + 1), pos = new Int32Array(nCell);
+    let tot = 0;
+    for (let r = 0; r < nCell; r++) { const c = order[r]; keys[r] = cellKey(cellX[c], cellY[c]); gStart[r] = tot; pos[c] = tot; tot += cnt[c]; }
+    gStart[nCell] = tot;
+    const gSegs = new Int32Array(tot);
+    for (let i = 0; i < nS; i++) span(i, (cx, cy) => { gSegs[pos[cellH.get(cx, cy)]++] = i; });
+    g.gKeys = keys; g.gStart = gStart; g.gSegs = gSegs;
+    return g;
   }
 
-  /** הצמדה לקטע הקרוב ביותר (עד maxDist מטרים). מחזיר { e, t, p:[lon,lat], d } */
-  function snap(g, p, maxDist = 150) {
-    const { X, Y, E, grid, CELL } = g;
+  /** המערכים של הגרף – להעברה מ-Worker בלי העתקה */
+  const transferables = (g) => Object.values(g).filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer);
+
+  const modeKey = (bike) => (bike ? 'fb' : 'fw');
+  const allowed = (g, s, bike) => Number.isFinite(g.attrs[g.sAttr[s]][modeKey(bike)]);
+  function cellSegs(g, k) {
+    const K = g.gKeys;
+    let lo = 0, hi = K.length - 1;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (K[m] === k) return [g.gStart[m], g.gStart[m + 1]];
+      if (K[m] < k) lo = m + 1; else hi = m - 1;
+    }
+    return null;
+  }
+  // האי של הקטע (במצב הנתון)
+  const compOfSeg = (g, s, bike) => (bike ? g.compb : g.compw)[g.ceA[g.sCe[s]]];
+
+  /**
+   * הצמדה לקטע הקרוב ביותר (עד maxDist מטרים). מחזיר { e (קטע), t, p:[lon,lat], d } או null.
+   * מעדיף שביל מסומן כששני קטעים כמעט באותו מרחק, ואת הרשת הראשית על פני "אי" קטן מנותק (עד 30 מ' יותר רחוק)
+   */
+  function snap(g, p, maxDist = 150, bike = false) {
+    const { fx, fy, sa, sb } = g;
     const kx = KX(p[1]);
     const r = Math.ceil(maxDist / 111000 / CELL) + 1;
     const cx0 = Math.floor(p[0] / CELL), cy0 = Math.floor(p[1] / CELL);
-    let best = null;
+    const main = bike ? g.mainb : g.mainw;
+    let best = null, bestMain = null;
     const seen = new Set();
     for (let cx = cx0 - r; cx <= cx0 + r; cx++) {
       for (let cy = cy0 - r; cy <= cy0 + r; cy++) {
-        for (const i of grid.get(cx * 100000 + cy) || []) {
+        const rg = cellSegs(g, cellKey(cx, cy));
+        if (!rg) continue;
+        for (let j = rg[0]; j < rg[1]; j++) {
+          const i = g.gSegs[j];
           if (seen.has(i)) continue;
           seen.add(i);
-          const e = E[i];
-          const ax = (X[e.a] - p[0]) * kx, ay = (Y[e.a] - p[1]) * KY;
-          const bx = (X[e.b] - p[0]) * kx, by = (Y[e.b] - p[1]) * KY;
+          if (!allowed(g, i, bike)) continue;
+          const ax = (fx[sa[i]] - p[0]) * kx, ay = (fy[sa[i]] - p[1]) * KY;
+          const bx = (fx[sb[i]] - p[0]) * kx, by = (fy[sb[i]] - p[1]) * KY;
           const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
           const t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
           const d = Math.hypot(ax + t * dx, ay + t * dy);
-          // העדפה קלה לשבילים מסומנים כששני קטעים כמעט באותו מרחק
-          const score = d - (e.c ? 3 : 0);
-          if (d <= maxDist && (!best || score < best.score)) best = { e: i, t, d, score };
+          if (d > maxDist) continue;
+          const score = d - (g.attrs[g.sAttr[i]].c ? 3 : 0);
+          const cand = { e: i, t, d, score };
+          if (!best || score < best.score) best = cand;
+          if (compOfSeg(g, i, bike) === main && (!bestMain || score < bestMain.score)) bestMain = cand;
         }
       }
     }
+    if (bestMain && best !== bestMain && bestMain.d <= best.d + 30) best = bestMain;
     if (!best) return null;
-    const e = E[best.e];
-    best.p = [X[e.a] + (X[e.b] - X[e.a]) * best.t, Y[e.a] + (Y[e.b] - Y[e.a]) * best.t];
+    const i = best.e;
+    best.p = [fx[sa[i]] + (fx[sb[i]] - fx[sa[i]]) * best.t, fy[sa[i]] + (fy[sb[i]] - fy[sa[i]]) * best.t];
     return best;
   }
 
@@ -161,71 +323,83 @@
     }
   }
 
-  /**
-   * מסלול בין שתי נקודות מוצמדות. מחזיר { coords, segs:[{coords, c, h}], len, edges } או null.
-   * avoid – קטעים (אינדקסים) שעדיף לא לעבור בהם (פי 5), למשל הדרך שבה באת.
-   */
-  function route(g, s, t, { avoid } = {}) {
-    const { X, Y, adj, E } = g;
-    const N = X.length;
-    const S = N, T = N + 1; // צמתים וירטואליים
-    const px = (i) => (i === S ? s.p[0] : i === T ? t.p[0] : X[i]);
-    const py = (i) => (i === S ? s.p[1] : i === T ? t.p[1] : Y[i]);
-    // קשתות וירטואליות: מהנקודה המוצמדת לשני קצות הקטע שלה
-    const vEdges = new Map(); // node -> [{to, len, f, c, h}]
-    const addV = (u, v, len, e) => {
-      if (!vEdges.has(u)) vEdges.set(u, []);
-      if (!vEdges.has(v)) vEdges.set(v, []);
-      vEdges.get(u).push({ to: v, len, f: e.f, c: e.c, h: e.h, cs: e.cs });
-      vEdges.get(v).push({ to: u, len, f: e.f, c: e.c, h: e.h, cs: e.cs });
-    };
-    const es = E[s.e], et = E[t.e];
-    addV(S, es.a, es.len * s.t, es); addV(S, es.b, es.len * (1 - s.t), es);
-    addV(T, et.a, et.len * t.t, et); addV(T, et.b, et.len * (1 - t.t), et);
-    if (s.e === t.e) addV(S, T, es.len * Math.abs(s.t - t.t), es);
+  // נקודות הקשת בין שני מרחקים לאורכה (o1 → o2, בכל כיוון)
+  function chainPart(g, e, o1, o2, pFrom, pTo) {
+    const st = g.chStart[e], en = g.chStart[e + 1];
+    const out = [pFrom];
+    if (o1 <= o2) { for (let j = st; j < en; j++) { const c = g.chCum[j]; if (c > o1 + 1e-9 && c < o2 - 1e-9) out.push([g.fx[g.chNodes[j]], g.fy[g.chNodes[j]]]); } }
+    else { for (let j = en - 1; j >= st; j--) { const c = g.chCum[j]; if (c < o1 - 1e-9 && c > o2 + 1e-9) out.push([g.fx[g.chNodes[j]], g.fy[g.chNodes[j]]]); } }
+    out.push(pTo);
+    return out;
+  }
+  const cnPt = (g, n) => [g.fx[g.cnFine[n]], g.fy[g.cnFine[n]]];
 
+  /**
+   * מסלול בין שתי נקודות מוצמדות. מחזיר { segs:[{coords, c, h, cs?}], len } או null.
+   * נקודות על שני "איים" שונים – null מיד, בלי לסרוק את כל הרשת.
+   */
+  function route(g, s, t, bike = false) {
+    const key = modeKey(bike);
+    if (compOfSeg(g, s.e, bike) !== compOfSeg(g, t.e, bike)) return null;
+    const nC = g.cnFine.length, S = nC, T = nC + 1;
+    const es = g.sCe[s.e], et = g.sCe[t.e];
+    const offOf = (sn) => g.sPos[sn.e] + (g.sDir[sn.e] ? sn.t : 1 - sn.t) * g.sLen[sn.e];
+    const os = offOf(s), ot = offOf(t);
+    const fS = g.attrs[g.ceAttr[es]][key], fT = g.attrs[g.ceAttr[et]][key];
+    const gs = new Float64Array(nC + 2).fill(Infinity);
+    // איך הגענו לכל צומת: הצומת הקודם, הקשת, ומאיזה מרחק לאיזה מרחק לאורכה
+    const prevE = new Int32Array(nC + 2).fill(-1), prevN = new Int32Array(nC + 2).fill(-1);
+    const prevO1 = new Float64Array(nC + 2), prevO2 = new Float64Array(nC + 2);
+    const done = new Uint8Array(nC + 2);
     const kx = KX(t.p[1]);
+    const px = (i) => (i === S ? s.p[0] : i === T ? t.p[0] : g.fx[g.cnFine[i]]);
+    const py = (i) => (i === S ? s.p[1] : i === T ? t.p[1] : g.fy[g.cnFine[i]]);
     const h = (i) => Math.hypot((px(i) - t.p[0]) * kx, (py(i) - t.p[1]) * KY) * TRAIL_FACTOR;
-    const gs = new Map([[S, 0]]);
-    const prev = new Map();
     const open = new Heap();
-    open.push(h(S), S);
-    const done = new Set();
+    const relax = (u, v, e, o1, o2, f) => {
+      const ng = gs[u] + Math.abs(o2 - o1) * f;
+      if (ng < gs[v]) { gs[v] = ng; prevE[v] = e; prevN[v] = u; prevO1[v] = o1; prevO2[v] = o2; open.push(ng + h(v), v); }
+    };
+    gs[S] = 0;
+    // מהנקודה לשני קצות הקשת שלה; ואם שתיהן על אותה קשת – גם ישירות
+    relax(S, g.ceA[es], es, os, 0, fS);
+    relax(S, g.ceB[es], es, os, g.ceLen[es], fS);
+    if (es === et) relax(S, T, es, os, ot, fS);
     while (open.size) {
       const u = open.pop();
-      if (done.has(u)) continue;
+      if (done[u]) continue;
       if (u === T) break;
-      done.add(u);
-      const gu = gs.get(u);
-      const relax = (v, len, f, c, hw, ei, cs) => {
-        const ng = gu + len * f * (ei != null && avoid?.has(ei) ? 5 : 1);
-        if (ng < (gs.get(v) ?? Infinity)) {
-          gs.set(v, ng);
-          prev.set(v, { u, c, hw, ei, cs });
-          open.push(ng + h(v), v);
-        }
-      };
-      if (u < N) for (const ei of adj[u]) { const e = E[ei]; relax(e.a === u ? e.b : e.a, e.len, e.f, e.c, e.h, ei, e.cs); }
-      for (const ve of vEdges.get(u) || []) relax(ve.to, ve.len, ve.f, ve.c, ve.hw ?? ve.h, null, ve.cs);
+      done[u] = 1;
+      if (u === S) continue;
+      // אל T – דרך הקשת שלה
+      if (u === g.ceA[et]) relax(u, T, et, 0, ot, fT);
+      if (u === g.ceB[et]) relax(u, T, et, g.ceLen[et], ot, fT);
+      for (let j = g.adjStart[u]; j < g.adjStart[u + 1]; j++) {
+        const e = g.adj[j], f = g.attrs[g.ceAttr[e]][key];
+        if (!Number.isFinite(f)) continue;
+        if (g.ceA[e] === u) relax(u, g.ceB[e], e, 0, g.ceLen[e], f);
+        else relax(u, g.ceA[e], e, g.ceLen[e], 0, f);
+      }
     }
-    if (!prev.has(T)) return null;
-    // שחזור המסלול
-    const nodes = [T], info = [];
-    for (let v = T; v !== S;) { const pr = prev.get(v); info.push(pr); v = pr.u; nodes.push(v); }
-    nodes.reverse(); info.reverse();
-    const coords = nodes.map((i) => [px(i), py(i)]);
+    if (prevN[T] < 0) return null;
+    const steps = [];
+    for (let v = T; v !== S; v = prevN[v]) {
+      const u = prevN[v];
+      steps.push({ e: prevE[v], o1: prevO1[v], o2: prevO2[v], pu: u === S ? s.p : cnPt(g, u), pv: v === T ? t.p : cnPt(g, v) });
+    }
+    steps.reverse();
     const segs = [];
     let len = 0;
-    for (let i = 0; i < info.length; i++) {
-      const a = coords[i], b = coords[i + 1];
-      len += Math.hypot((b[0] - a[0]) * KX(a[1]), (b[1] - a[1]) * KY);
-      const c = info[i].c || null, hw = info[i].hw || null, cs = info[i].cs?.length > 1 ? info[i].cs : null;
+    for (const st of steps) {
+      const a = g.attrs[g.ceAttr[st.e]];
+      const coords = chainPart(g, st.e, st.o1, st.o2, st.pu, st.pv);
+      for (let j = 1; j < coords.length; j++) len += Math.hypot((coords[j][0] - coords[j - 1][0]) * KX(coords[j][1]), (coords[j][1] - coords[j - 1][1]) * KY);
+      const c = a.c || null, hw = a.h || null, cs = a.cs?.length > 1 ? a.cs : null;
       const last = segs[segs.length - 1];
-      if (last && last.c === c && (c || last.h === hw) && String(last.cs || '') === String(cs || '')) last.coords.push(b);
-      else segs.push(cs ? { coords: [a, b], c, h: hw, cs } : { coords: [a, b], c, h: hw });
+      if (last && last.c === c && (c || last.h === hw) && String(last.cs || '') === String(cs || '')) last.coords.push(...coords.slice(1));
+      else segs.push(cs ? { coords, c, h: hw, cs } : { coords, c, h: hw });
     }
-    const edges = info.map((x) => x.ei).filter((x) => x != null).concat([s.e, t.e]);
-    return { coords, segs, len, edges };
+    return { segs, len };
   }
 
   /**
@@ -256,7 +430,7 @@
     return segs;
   }
 
-  const Router = { buildGraph, snap, route, pickColors };
+  const Router = { buildGraph, transferables, snap, route, pickColors };
   if (typeof module !== 'undefined' && module.exports) module.exports = Router;
   root.Router = Router;
 })(typeof self !== 'undefined' ? self : globalThis);
