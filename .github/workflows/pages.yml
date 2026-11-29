@@ -46,6 +46,12 @@ jobs:
           python3 tools/tiles_extract.py il.osm.pbf "$RUNNER_TEMP/all.jsonl"
           ls -la "$RUNNER_TEMP/all.jsonl"
           curl -sSfL -o "$RUNNER_TEMP/prev.json" https://spaceslinky.github.io/Shvilim/tiles/index.json || echo '{}' > "$RUNNER_TEMP/prev.json"
+          # גובה לכל משבצת (קובץ אחד דחוס): לא משתנה – לוקחים מה-release הקודם, ובונים רק מה שחסר
+          mkdir -p tiles "$RUNNER_TEMP/prev"
+          gh release download tiles -p tiles.tgz -D "$RUNNER_TEMP/prev" && tar xzf "$RUNNER_TEMP/prev/tiles.tgz" -C "$RUNNER_TEMP/prev" --wildcards '*.e.bin' && cp "$RUNNER_TEMP"/prev/tiles/*.e.bin tiles/ || echo "אין עדיין קובצי גובה"
+          rm -rf "$RUNNER_TEMP/prev"
+          pip install -q numpy pillow
+          python3 tools/elev_build.py tiles
           node --max-old-space-size=6000 tools/tiles_build.js "$RUNNER_TEMP/all.jsonl" tiles "$RUNNER_TEMP/prev.json"
           du -sh tiles
           tar czf "$RUNNER_TEMP/tiles.tgz" tiles

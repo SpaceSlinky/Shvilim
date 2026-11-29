@@ -89,7 +89,7 @@ async function main() {
     fs.writeFileSync(path.join(outDir, k + '.d.json'), JSON.stringify(OSM.encodeCompact(fc))); // דחוס – לגרסאות החדשות
     const h = crypto.createHash('sha1').update(txt).digest('hex').slice(0, 12);
     const p = prev[k];
-    index[k] = [p && p[2] === h ? p[0] : now, txt.length, h];
+    index[k] = [p && p[2] === h ? p[0] : now, txt.length, h, fs.existsSync(path.join(outDir, k + '.e.bin')) ? 1 : 0]; // 1 – יש קובץ גובה (tools/elev_build.py)
     total += txt.length;
   }
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ v: 1, d: 1, built: now, cells: index }));

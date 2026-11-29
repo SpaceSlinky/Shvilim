@@ -855,15 +855,30 @@
     for (const [k, fc] of rows) cellData.set(k.slice(5), { raw: fc });
     if (!cellData.size) return false;
     await mapReady;
-    const all = [];
-    for (const k of cellData.keys()) {
+    // האפליקציה נפתחת על כל הארץ – שם המפות המפורטות עוד לא נראות (מזום ~9). מעבדים כשהדף פנוי (או כשמתקרבים),
+    // ומה שעל המסך – קודם
+    await new Promise((res) => {
+      const go = () => { map.off('zoom', onZoom); res(); };
+      const onZoom = () => { if (map.getZoom() >= 8.5) go(); };
+      map.on('zoom', onZoom);
+      (window.requestIdleCallback || setTimeout)(go, { timeout: 1500 });
+    });
+    const c0 = map.getCenter(), dist = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - c0.lng, (b[1] + b[3]) / 2 - c0.lat); };
+    const v = map.getBounds(), inView = (k) => { const b = keyBox(k); return b[0] < v.getEast() && b[2] > v.getWest() && b[1] < v.getNorth() && b[3] > v.getSouth(); };
+    const keys = [...cellData.keys()].sort((a, b) => dist(a) - dist(b));
+    const nView = map.getZoom() >= 8.5 ? keys.filter(inView).length : 0;
+    let all = [], shown = false;
+    for (const [n, k] of keys.entries()) {
       processCell(k);
       const c = cellData.get(k);
       all.push(...c.disp);
       cellsChanged.shown.set(k, c.disp.map((f) => f.id));
+      // מה שעל המסך – מוצג מיד; השאר מתווסף בסוף
+      if (n + 1 === nView && n + 1 < keys.length) { map.getSource('osm').setData({ type: 'FeatureCollection', features: all }); all = []; shown = true; }
       await new Promise((r) => setTimeout(r, 0)); // נותנים לדף לנשום בין משבצות
     }
-    map.getSource('osm').setData({ type: 'FeatureCollection', features: all });
+    if (shown) map.getSource('osm').updateData({ add: all });
+    else map.getSource('osm').setData({ type: 'FeatureCollection', features: all });
     rebuildAll();
     return true;
   }
@@ -1282,7 +1297,7 @@
     for (const b of bs) for (const k of cellsOf(b)) {
       const cb = keyBox(k), part = inter(cb, b);
       const keepHere = rest.filter((a) => a.b[0] < cb[2] && a.b[2] > cb[0] && a.b[1] < cb[3] && a.b[3] > cb[1]);
-      if (covers(b, cb) && !keepHere.some((a) => covers(a.b, cb))) { cellData.delete(k); await db.del('cell:' + k).catch(() => {}); changed.add(k); continue; }
+      if (covers(b, cb) && !keepHere.some((a) => covers(a.b, cb))) { cellData.delete(k); await db.del('cell:' + k).catch(() => {}); Elev.dropCell(k); changed.add(k); continue; }
       const c = cellData.get(k);
       if (!c) continue;
       const cut = OSM.merge(c.raw, { type: 'FeatureCollection', features: [], bbox: part });
@@ -2737,7 +2752,7 @@
   });
 
   function startPlan(from) {
-    if (!mapFC) return toast('צריך להוריד מפה קודם');
+    if (!mapFC && !cellData.size) return toast('צריך להוריד מפה קודם'); // (נטענות עדיין – התכנון מחכה לרשת השבילים)
     closeSearch();
     setFollow(false);
     const wps = from?.wps ? from.wps.map((p) => [...p]) : [];
@@ -3476,7 +3491,12 @@
     gpsHeading = moving ? heading : null;
     updateMarkerHeading();
     el.classList.toggle('poor', accuracy > 50);
-    map.getSource('acc')?.setData({ type: 'Feature', geometry: Geo.circle(p, accuracy), properties: {} });
+    // עיגול הדיוק – רק כשהשתנה בצורה שרואים (כל עדכון מצייר את המפה מחדש)
+    const pa = onPosition.acc;
+    if (!pa || Geo.haversine(pa.p, p) > Math.max(2, accuracy / 5) || Math.abs(pa.a - accuracy) > accuracy * 0.2) {
+      onPosition.acc = { p, a: accuracy };
+      map.getSource('acc')?.setData({ type: 'Feature', geometry: Geo.circle(p, accuracy), properties: {} });
+    }
     if (follow && first) map.easeTo({ center: p, zoom: Math.max(map.getZoom(), 15.5), duration: 600 });
     else if (follow) startCamera();
     updateStatus();
@@ -3504,6 +3524,7 @@
     marker?.remove();
     marker = null;
     map.getSource('acc')?.setData(empty);
+    onPosition.acc = null;
     setFollow(false);
     $('btn-locate').classList.remove('gps-on');
     releaseWake();
@@ -3514,7 +3535,7 @@
   function setFollow(on) {
     follow = on;
     if (on) followedOnce = true;
-    if (on) startCamera();
+    if (on) { camChase = true; startCamera(); } // נכנסים למעקב – ממרכזים פעם אחת עד הסוף
     $('btn-locate').classList.toggle('active', on);
   }
 
@@ -3570,7 +3591,8 @@
     // החץ מראה לאן הטלפון מכוון (מצפן), ואם אין – את כיוון ההליכה
     const h = devHeading != null ? devHeading : gpsHeading;
     marker.getElement().classList.toggle('has-heading', h != null);
-    if (h != null) marker.setRotation(h);
+    // רק כשהכיוון השתנה באמת (פחות ציור)
+    if (h != null && !(Math.abs(angDiff(h, updateMarkerHeading.last ?? 999)) < 2)) { updateMarkerHeading.last = h; marker.setRotation(h); }
   }
   function updateCompassIcon() {
     for (const n of document.querySelectorAll('.needle')) n.style.transform = `rotate(${-map.getBearing()}deg)`;
@@ -3600,23 +3622,36 @@
   const mapEl = map.getContainer();
   mapEl.addEventListener('touchstart', () => (touching = true), { passive: true });
   mapEl.addEventListener('touchend', (e) => { if (!e.touches.length) touching = false; }, { passive: true });
-  function startCamera() { if (!camRaf) camRaf = requestAnimationFrame(cameraStep); }
+  // סוללה: כל תזוזה של המצלמה מציירת את כל המפה מחדש. לכן – רק כשיש סיבה, ולא יותר מ-30 פעמים בשנייה:
+  // סיבוב רק כשהכיוון סטה יותר מ-2° (רעידות המצפן לא מסובבות), ואז עד שמתיישר; מעקב – רק כשהנקודה התרחקה
+  // מהמרכז יותר מ-24 פיקסלים (בהליכה – פעם בחצי דקה בערך), ואז החלקה למרכז. כשאין מה להזיז – הלולאה נעצרת
+  // (וחוזרת באירוע הבא של המצפן/GPS). פעם: ציור מחדש בכל רעידה של 0.15° ובכל פריים אחרי כל נקודת GPS – כמעט רציף
+  const CAM_FRAME = 33, ROT_START = 2, ROT_STOP = 0.3, FOLLOW_START = 24;
+  let camLast = 0, camRot = false, camChase = false;
+  function startCamera() {
+    if (camRaf) return;
+    const wait = CAM_FRAME - (performance.now() - camLast);
+    camRaf = wait > 4 ? setTimeout(() => { camRaf = requestAnimationFrame(cameraStep); }, wait) : requestAnimationFrame(cameraStep);
+  }
   function cameraStep() {
     camRaf = 0;
-    if (touching || map.isEasing?.()) { if (compassMode || follow) startCamera(); return; }
+    if (touching || map.isEasing?.()) { if (compassMode || follow) { camLast = performance.now(); startCamera(); } return; }
     const opts = {};
     let moving = false;
     if (compassMode && devHeading != null) {
       const d = angDiff(devHeading, map.getBearing());
-      if (Math.abs(d) > 0.15) { opts.bearing = map.getBearing() + d * 0.12; moving = true; }
+      if (Math.abs(d) > ROT_START) camRot = true;
+      if (camRot && Math.abs(d) < ROT_STOP) camRot = false;
+      if (camRot) { opts.bearing = map.getBearing() + d * 0.2; moving = true; }
     }
     if (follow && lastPos) {
-      const c = map.getCenter();
-      const dx = lastPos.p[0] - c.lng, dy = lastPos.p[1] - c.lat;
-      if (Math.abs(dx) + Math.abs(dy) > 1e-7) { opts.center = [c.lng + dx * 0.15, c.lat + dy * 0.15]; moving = true; }
+      const c = map.getCenter(), q = map.project(lastPos.p), m = map.project(c);
+      const off = Math.hypot(q.x - m.x, q.y - m.y);
+      if (off > FOLLOW_START) camChase = true;
+      if (camChase && off < 0.5) camChase = false;
+      if (camChase) { const dx = lastPos.p[0] - c.lng, dy = lastPos.p[1] - c.lat; opts.center = [c.lng + dx * 0.2, c.lat + dy * 0.2]; moving = true; }
     }
-    if (moving) map.jumpTo(opts);
-    if (moving || compassMode) startCamera();
+    if (moving) { map.jumpTo(opts); camLast = performance.now(); startCamera(); }
   }
   // ---------- מסלול מוצג (תצוגה וניווט): המעטפת = כל המסלול ----------
   // בתוך המעטפת (מתקרבים, זזים לאורך המסלול) – אין חזרה. יוצאים ממנה (המרכז מחוץ למסלול,

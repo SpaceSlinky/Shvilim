@@ -11,13 +11,103 @@
     return ((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * n * 256;
   };
 
+  // ---------- גובה לפי משבצת (קובץ אחד דחוס לכל משבצת – tiles/<i>_<j>.e.bin, נבנה ב-tools/elev_build.py) ----------
+  // נשמר ב-IndexedDB (`elev:i_j`, דחוס כמו שירד) ומפוענח רק כשצריך. אריח z13 מורכב מהמשבצות השמורות;
+  // רק מה שלא מכוסה (מחוץ למשבצות שהורדו) – מאריחי Terrarium של AWS כמו פעם
+  const CELL = 0.1;
+  const idb = (mode, fn) => new Promise((res, rej) => {
+    const r = indexedDB.open('hike', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => {
+      const t = r.result.transaction('kv', mode), q = fn(t.objectStore('kv'));
+      t.oncomplete = () => { r.result.close(); res(q && q.result); };
+      t.onerror = () => { r.result.close(); rej(t.error); };
+    };
+    r.onerror = () => rej(r.error);
+  });
+  const grids = new Map(); // "i_j" -> Promise<{x0,y0,w,h,v:Float32Array}|null>
+  async function decodeCell(buf) {
+    const raw = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const hd = new DataView(raw.buffer, 0, 20);
+    if (hd.getInt32(0, true) !== 0x31454c45) return null;
+    const x0 = hd.getInt32(4, true), y0 = hd.getInt32(8, true), w = hd.getInt32(12, true), h = hd.getInt32(16, true);
+    const v = new Float32Array(w * h), q = new Int32Array(w * h);
+    let pos = 20;
+    for (let i = 0; i < w * h; i++) {
+      let z = 0, sh = 0, b;
+      do { b = raw[pos++]; z |= (b & 127) << sh; sh += 7; } while (b & 128);
+      const r = z & 1 ? -((z + 1) >> 1) : z >> 1;
+      const X = i % w, Y = (i - X) / w;
+      const p = Y === 0 ? (X === 0 ? 0 : q[i - 1]) : X === 0 ? q[i - w] : q[i - 1] + q[i - w] - q[i - w - 1];
+      q[i] = p + r;
+      v[i] = q[i] / 10;
+    }
+    return { x0, y0, w, h, v };
+  }
+  function cellGrid(k) {
+    if (!grids.has(k)) grids.set(k, idb('readonly', (st) => st.get('elev:' + k)).then((buf) => (buf ? decodeCell(buf) : null)).catch(() => null));
+    return grids.get(k);
+  }
+  const cellKey = (i, j) => i + '_' + j;
+  // יש קובץ גובה למשבצת? (לפי האינדקס של המשבצות המוכנות: [מתי, גודל, hash, 1 = יש גובה])
+  async function hasCellFile(k) {
+    const idx = await root.OSM?.tileIndex?.().catch(() => null);
+    return !!idx?.[k]?.[3];
+  }
+  // מוריד ושומר את קובץ הגובה של משבצת (אם עוד לא שמור). מחזיר true כשיש גובה מקומי למשבצת
+  async function prefetchCell(k) {
+    if (await idb('readonly', (st) => st.count('elev:' + k)).catch(() => 0)) return true;
+    if (!(await hasCellFile(k))) return false;
+    try {
+      const res = await fetch(new URL(`tiles/${k}.e.bin?v=1`, root.location?.href).href);
+      if (!res.ok) return false;
+      const buf = await res.arrayBuffer();
+      await idb('readwrite', (st) => st.put(buf, 'elev:' + k));
+      grids.delete(k);
+      tiles.clear(); // אריחים שהורכבו קודם בלי המשבצת הזו – יורכבו מחדש
+      return true;
+    } catch (e) { Elev.lastError = navigator.onLine ? 'אין חיבור לשרת' : 'אין אינטרנט'; return false; }
+  }
+  async function dropCell(k) {
+    grids.delete(k); tiles.clear();
+    await idb('readwrite', (st) => st.delete('elev:' + k)).catch(() => {});
+  }
+  // אריח z13 מהמשבצות השמורות: { v, full } – full כשכל הפיקסלים מכוסים
+  async function tileFromCells(x, y) {
+    const lon = (px) => (px / (n * 256)) * 360 - 180;
+    const lat = (py) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / (n * 256)))) * 180) / Math.PI;
+    const w = lon(x * 256), e = lon(x * 256 + 256), nn = lat(y * 256), s = lat(y * 256 + 256);
+    const keys = [];
+    for (let i = Math.floor(w / CELL); i <= Math.floor(e / CELL); i++) for (let j = Math.floor(s / CELL); j <= Math.floor(nn / CELL); j++) keys.push(cellKey(i, j));
+    const gs = (await Promise.all(keys.map(cellGrid))).filter(Boolean);
+    if (!gs.length) return null;
+    const v = new Float32Array(65536).fill(NaN);
+    let filled = 0;
+    for (const g of gs) {
+      for (let py = 0; py < 256; py++) {
+        const gy = y * 256 + py - g.y0;
+        if (gy < 0 || gy >= g.h) continue;
+        for (let px = 0; px < 256; px++) {
+          const gx = x * 256 + px - g.x0;
+          if (gx < 0 || gx >= g.w) continue;
+          const o = py * 256 + px;
+          if (Number.isNaN(v[o])) filled++;
+          v[o] = g.v[gy * g.w + gx];
+        }
+      }
+    }
+    return { v, full: filled === 65536 };
+  }
+
   function loadTile(x, y) {
     const k = x + '/' + y;
     if (!tiles.has(k)) {
       tiles.set(k, (async () => {
+        const local = await tileFromCells(x, y).catch(() => null);
+        if (local?.full) return local.v;
         try {
           const res = await fetch(URL_T.replace('{z}', Z).replace('{x}', x).replace('{y}', y));
-          if (!res.ok) { Elev.lastError = 'השרת החזיר ' + res.status; return null; }
+          if (!res.ok) { if (local) return local.v; Elev.lastError = 'השרת החזיר ' + res.status; return null; }
           const bmp = await createImageBitmap(await res.blob());
           const c = document.createElement('canvas');
           c.width = c.height = 256;
@@ -27,7 +117,10 @@
           const out = new Float32Array(256 * 256);
           for (let i = 0; i < out.length; i++) out[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
           return out;
-        } catch (e) { Elev.lastError = navigator.onLine ? 'אין חיבור לשרת הגובה' : 'אין אינטרנט'; console.warn('elev tile', x, y, e); return null; }
+        } catch (e) {
+          if (local) return local.v; // בלי רשת – מה שיש מהמשבצות (בשולי האזור – חלקי)
+          Elev.lastError = navigator.onLine ? 'אין חיבור לשרת הגובה' : 'אין אינטרנט'; console.warn('elev tile', x, y, e); return null;
+        }
       })().then((t) => { if (!t) tiles.delete(k); return t; })); // כישלון (למשל בלי אינטרנט) – לא נזכר; ינסו שוב בפעם הבאה
     }
     return tiles.get(k);
@@ -52,6 +145,11 @@
   }
   async function prefetch(bbox, onStep) { // onStep(חלק שהסתיים, 0–1) – להתקדמות בהורדה
     const [w, s, e, nn] = bbox;
+    // משבצת שלמה עם קובץ גובה – בקשה אחת במקום ~25 אריחים
+    if (Math.abs(e - w - CELL) < 1e-6 && Math.abs(nn - s - CELL) < 1e-6) {
+      const k = cellKey(Math.round(w / CELL), Math.round(s / CELL));
+      if (await prefetchCell(k)) { onStep?.(1); return 1; }
+    }
     const x0 = Math.floor(worldX(w) / 256), x1 = Math.floor(worldX(e) / 256);
     const y0 = Math.floor(worldY(nn) / 256), y1 = Math.floor(worldY(s) / 256);
     const jobs = [];
@@ -139,6 +237,6 @@
     return { dist, ele, gain, loss, min: Math.min(...ele), max: Math.max(...ele), total };
   }
 
-  const Elev = { prefetch, prefetchUrls, profile, tileUrls, Z, lastError: '' };
+  const Elev = { prefetch, prefetchUrls, profile, tileUrls, dropCell, Z, lastError: '' };
   root.Elev = Elev;
 })(typeof self !== 'undefined' ? self : globalThis);
