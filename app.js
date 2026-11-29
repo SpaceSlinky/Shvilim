@@ -664,7 +664,7 @@
         fetch(GLYPHS.replace('{fontstack}', encodeURIComponent(FONT[0])).replace('{range}', r)).catch(() => null))), 30000);
       say('שומר נתוני גובה…', 60000);
       await withTimeout(Elev.prefetch(bbox, batch ? (f) => progress('elev', f) : null).catch(() => 0), 60000);
-      if (navigator.storage?.persist) navigator.storage.persist();
+      Platform.persistStorage();
       const trails = fresh.features.filter((f) => f.properties.k === 'trail').length;
       for (const c of cells || [bbox]) markArea(c); // הורדה בריבועים – כל ריבוע נרשם לבד
       areasChanged();
@@ -797,21 +797,81 @@
     }
     return keys;
   }
-  // עיבוד משבצת לתצוגה: צבעים משותפים, "לאופניים בלבד" על שביל מסומן, עיגול וחידוד; לכל קו id (לעדכון חלקי במפה)
-  function processCell(k) {
+  // הכנה קלה לכל משבצת (גם כשלא מוצגת – הניתוב, החיפוש וההזזה של המסלול צריכים): צבעים משותפים, "לאופניים בלבד"
+  // על שביל מסומן, וקצוות הקווים (לעיגול המסלול)
+  function prepCell(k) {
     const c = cellData.get(k), fc = c.raw;
     const trailGeoms = markShared(fc);
     // דרך שעובר עליה שביל הליכה מסומן – לא "לאופניים בלבד" (ב-OSM סימנו שבילים משותפים כ-bicycle=designated)
     for (const f of fc.features) if (f.properties.b && f.properties.k === 'road' && trailGeoms.has(JSON.stringify(f.geometry.coordinates))) delete f.properties.b;
+    c.ends = new Set();
+    for (const f of fc.features) if (f.geometry.type === 'LineString') { const q = f.geometry.coordinates; c.ends.add(q[0][0] + ',' + q[0][1]); c.ends.add(q[q.length - 1][0] + ',' + q[q.length - 1][1]); }
+    c.disp = null;
+    return trailGeoms;
+  }
+  // עיבוד לתצוגה (עיגול וחידוד; לכל קו id לעדכון חלקי) – רק למשבצות שליד המסך, כשנכנסות לאזור
+  function processCell(k) {
+    const c = cellData.get(k), fc = c.raw;
+    const trailGeoms = c.ends ? markShared(fc) : prepCell(k);
     const lvl = smoothLevel();
     // מעגלים רק שבילים, דרכי עפר ונחלים (ודרך שעובר עליה שביל מסומן – אחרת היא מבצבצת לצדו)
     const disp = taperTrails(lvl ? Geo.smoothFC(fc, lvl, (f) => f.properties.k !== 'road' || f.properties.r === 'path' || f.properties.r === 'track'
       || trailGeoms.has(JSON.stringify(f.geometry.coordinates))) : fc).features;
     const base = cellIdx(k) * 1e6;
     c.disp = disp.map((f, n) => ({ type: 'Feature', id: base + n, geometry: f.geometry, properties: f.properties }));
-    c.ends = new Set();
-    for (const f of fc.features) if (f.geometry.type === 'LineString') { const q = f.geometry.coordinates; c.ends.add(q[0][0] + ',' + q[0][1]); c.ends.add(q[q.length - 1][0] + ',' + q[q.length - 1][1]); }
   }
+  // ---------- למפה – רק המשבצות שבאזור (המסך וחצי מסך מכל צד) ----------
+  // מנוע הציור מקבל ומעבד רק אותן; זזים – משבצות נכנסות ויוצאות (updateData). כך הפתיחה מהירה (פעם: כל המפות
+  // לבת אחת, ~3 שנ' רק להעביר אותן), הזיכרון קטן, ובניווט – רק מה שסביבך. מתחת לזום 8.8 – כלום (המפות המפורטות
+  // עוד לא נראות). משבצות שיצאו שומרות את העיבוד שלהן (עד 24 אחרונות), כדי שחזרה לאזור תהיה מיידית
+  const shown = new Map(); // משבצת → ה-id של הקווים שלה במפה
+  const SHOW_Z = 8.8, KEEP_DISP = 24;
+  const dispOrder = [];
+  function wantedCells() {
+    if (!cellData.size || map.getZoom() < SHOW_Z) return [];
+    const v = map.getBounds(), w = v.getWest(), e = v.getEast(), so = v.getSouth(), n = v.getNorth();
+    const mx = (e - w) / 2, my = (n - so) / 2, box = [w - mx, so - my, e + mx, n + my];
+    const c = map.getCenter(), dist = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - c.lng, (b[1] + b[3]) / 2 - c.lat); };
+    return cellsOf(box).filter((k) => cellData.has(k)).sort((a, b) => dist(a) - dist(b)); // הקרובות למרכז – קודם
+  }
+  let syncing = null;
+  async function syncShown(force = []) {
+    if (syncing) { syncShown.again = true; return syncing; }
+    syncing = (async () => {
+      do {
+        syncShown.again = false;
+        const want = new Set(wantedCells()), src = map.getSource('osm');
+        const remove = [], add = [];
+        for (const k of [...shown.keys()]) if (!want.has(k) || force.includes(k)) { remove.push(...shown.get(k)); shown.delete(k); }
+        force = [];
+        let t0 = performance.now();
+        for (const k of want) {
+          if (shown.has(k)) continue;
+          const c = cellData.get(k);
+          if (!c.disp) {
+            processCell(k);
+            dispOrder.push(k);
+            // מה שעובד – נשלח למפה בכל ~80 מ"ש, כדי שהדף לא ייתקע ומה שבמרכז יופיע קודם
+            if (performance.now() - t0 > 80) {
+              src.updateData({ remove: remove.splice(0), add: add.splice(0) });
+              await new Promise((r) => setTimeout(r, 0));
+              t0 = performance.now();
+              if (syncShown.again) break;
+            }
+          }
+          if (!cellData.has(k)) continue;
+          add.push(...c.disp);
+          shown.set(k, c.disp.map((f) => f.id));
+        }
+        if (remove.length || add.length) src.updateData({ remove, add });
+        // עיבוד של משבצות רחוקות – משתחרר (זיכרון), חוץ מהאחרונות
+        while (dispOrder.length > KEEP_DISP) { const k = dispOrder.shift(); if (!shown.has(k) && !dispOrder.includes(k)) { const c = cellData.get(k); if (c) c.disp = null; } }
+      } while (syncShown.again);
+    })().finally(() => { syncing = null; });
+    return syncing;
+  }
+  let syncT = 0;
+  mapReady.then(() => map.on('moveend', () => { clearTimeout(syncT); syncT = setTimeout(syncShown, 120); }));
   // אחרי שינוי במשבצות: התמונה הכוללת בזיכרון, ומה שצריך להתעדכן ממנה
   function rebuildAll() {
     const feats = [];
@@ -832,22 +892,12 @@
     graphStale();
   }
   let mapVer = 0; // עולה בכל שינוי בנתונים – רשת השבילים נבנית מחדש
-  // משבצות שהשתנו (ירדו / נמחקו): מעבדים רק אותן, והמפה מקבלת רק את ההפרש
+  // משבצות שהשתנו (ירדו / נמחקו): הכנה קלה, והמפה מקבלת רק את ההפרש (אם הן באזור)
   async function cellsChanged(keys) {
-    const src = map.getSource('osm'), remove = [], add = [];
-    for (const k of keys) {
-      const c = cellData.get(k);
-      const old = cellsChanged.shown.get(k);
-      if (old) { remove.push(...old); cellsChanged.shown.delete(k); }
-      if (!c) continue;
-      processCell(k);
-      add.push(...c.disp);
-      cellsChanged.shown.set(k, c.disp.map((f) => f.id));
-    }
-    src.updateData({ remove, add });
+    for (const k of keys) if (cellData.has(k)) prepCell(k);
     rebuildAll();
+    await syncShown(keys);
   }
-  cellsChanged.shown = new Map(); // משבצת → ה-id של הקווים שלה במפה
   // פתיחה: כל המשבצות מהזיכרון של הטלפון, מעובדות אחת-אחת (בלי לתקוע את הדף), ואז למפה בבת אחת
   async function loadCells() {
     let rows = await db.range('cell:').catch(() => []);
@@ -855,31 +905,14 @@
     for (const [k, fc] of rows) cellData.set(k.slice(5), { raw: fc });
     if (!cellData.size) return false;
     await mapReady;
-    // האפליקציה נפתחת על כל הארץ – שם המפות המפורטות עוד לא נראות (מזום ~9). מעבדים כשהדף פנוי (או כשמתקרבים),
-    // ומה שעל המסך – קודם
-    await new Promise((res) => {
-      const go = () => { map.off('zoom', onZoom); res(); };
-      const onZoom = () => { if (map.getZoom() >= 8.5) go(); };
-      map.on('zoom', onZoom);
-      (window.requestIdleCallback || setTimeout)(go, { timeout: 1500 });
-    });
-    const c0 = map.getCenter(), dist = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - c0.lng, (b[1] + b[3]) / 2 - c0.lat); };
-    const v = map.getBounds(), inView = (k) => { const b = keyBox(k); return b[0] < v.getEast() && b[2] > v.getWest() && b[1] < v.getNorth() && b[3] > v.getSouth(); };
-    const keys = [...cellData.keys()].sort((a, b) => dist(a) - dist(b));
-    const nView = map.getZoom() >= 8.5 ? keys.filter(inView).length : 0;
-    let all = [], shown = false;
-    for (const [n, k] of keys.entries()) {
-      processCell(k);
-      const c = cellData.get(k);
-      all.push(...c.disp);
-      cellsChanged.shown.set(k, c.disp.map((f) => f.id));
-      // מה שעל המסך – מוצג מיד; השאר מתווסף בסוף
-      if (n + 1 === nView && n + 1 < keys.length) { map.getSource('osm').setData({ type: 'FeatureCollection', features: all }); all = []; shown = true; }
-      await new Promise((r) => setTimeout(r, 0)); // נותנים לדף לנשום בין משבצות
+    // הכנה קלה לכולן (בלי לתקוע – כמה בכל פעם); לתצוגה – רק מה שבאזור (בפתיחה על כל הארץ – כלום)
+    let t0 = performance.now();
+    for (const k of cellData.keys()) {
+      prepCell(k);
+      if (performance.now() - t0 > 40) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
     }
-    if (shown) map.getSource('osm').updateData({ add: all });
-    else map.getSource('osm').setData({ type: 'FeatureCollection', features: all });
     rebuildAll();
+    syncShown();
     return true;
   }
   // מעבר חד-פעמי מהשמירה הישנה (כל המפות ב-`mapdata`) לשמירה לפי משבצת
@@ -1129,8 +1162,9 @@
   let batchQ = null, hiddenAt = 0, dlWake = null;
   async function holdScreen(on) {
     if (!on) { dlWake?.release(); dlWake = null; return; }
-    if (dlWake || document.hidden || !('wakeLock' in navigator)) return;
-    try { dlWake = await navigator.wakeLock.request('screen'); dlWake.addEventListener('release', () => (dlWake = null)); } catch { /* לא נתמך */ }
+    if (dlWake || document.hidden) return;
+    dlWake = await Platform.keepAwake();
+    dlWake?.addEventListener('release', () => (dlWake = null));
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = Date.now();
@@ -1141,10 +1175,10 @@
   // מהאפליקציה – כרום השהה אותה עד שחוזרים: "נראה כאילו מוריד ברקע", אבל לא). הדף לוקח כל משבצת מהרשומה שלה ברגע
   // שהיא מוכנה; כשיוצאים – ההורדה ממשיכה במערכת (התראה), וה-SW שומר את התשובות (sw.js) לעיבוד כשחוזרים.
   // משבצת שהשרת דחה ברקע / ההורדה ברקע תקועה (75 שנ' בלי בית אחד כשהאפליקציה פתוחה) – יורדת כרגיל, עם החלפת שרתים
-  const swReg = () => navigator.serviceWorker?.getRegistration().catch(() => null) ?? Promise.resolve(null);
+  const bgFetch = () => Platform.backgroundFetch();
   async function startBg(q) {
-    const reg = await swReg();
-    if (!reg?.backgroundFetch || q.cancel || q.done >= q.cells.length) return;
+    const bf = await bgFetch();
+    if (!bf || q.cancel || q.done >= q.cells.length) return;
     // רק משבצות בלי קובץ מוכן (Overpass – דקה ויותר). משבצת עם קובץ יורדת ישר בדף, בשנייה: ההורדה ברקע של אנדרואיד
     // מתחילה לאט ומורידה אחד-אחד (גם את אריחי הגובה), והדף חיכה לה – "מפה בהורדה…" נתקע על ~30% הרבה זמן
     await OSM.tileIndex();
@@ -1157,7 +1191,7 @@
     try {
       q.srv = OSM.goodSrv(); // אותו שרת גם כשמחפשים את התשובות (במטמון / ברשומות)
       q.urls = Object.fromEntries(cells.map((c) => [c.join(), OSM.bgUrl(c, q.srv)])); // הכתובת נשמרת – גם אחרי פתיחה מחדש
-      await reg.backgroundFetch.fetch(id, [...Object.values(q.urls), ...tiles], {
+      await bf.fetch(id, [...Object.values(q.urls), ...tiles], {
         title: cells.length > 1 ? `מוריד מפות של ${cells.length} משבצות` : 'מוריד את מפות האזור',
         icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
       });
@@ -1168,7 +1202,7 @@
   const bgLog = (why, x) => { try { localStorage.setItem('bgFail', JSON.stringify({ why, x, t: Date.now() })); } catch { /* ignore */ } };
   async function endBg(q, abort) {
     if (!q.bg) return;
-    if (abort) (await (await swReg())?.backgroundFetch?.get(q.bg).catch(() => null))?.abort();
+    if (abort) (await (await bgFetch())?.get(q.bg).catch(() => null))?.abort();
     delete q.bg;
     saveQueue(q);
   }
@@ -1177,7 +1211,7 @@
     // משבצת עם קובץ מוכן – יורדת ישר בדף, גם אם נרשמה ברקע בגרסה קודמת (הורדה שנתקעה אצל המשתמש משתחררת)
     const bu = q.urls?.[c.join()];
     if (q.urls && (!bu || bu.includes('/tiles/'))) return null;
-    const f = await (await swReg())?.backgroundFetch?.get(q.bg).catch(() => null);
+    const f = await (await bgFetch())?.get(q.bg).catch(() => null);
     if (!f) { await endBg(q); return null; } // נגמרה (ה-SW שמר במטמון – takeBg)
     const rec = await f.match(q.urls?.[c.join()] || OSM.bgUrl(c, q.srv)).catch(() => null);
     if (!rec) return null;
@@ -3509,16 +3543,16 @@
   }
 
   function startGps() {
-    if (!('geolocation' in navigator)) return toast('המכשיר אינו תומך ב-GPS');
+    if (!Platform.hasGeo()) return toast('המכשיר אינו תומך ב-GPS');
     if (watchId != null) return;
-    watchId = navigator.geolocation.watchPosition(onPosition, onGeoError,
+    watchId = Platform.watchPosition(onPosition, onGeoError,
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
     $('btn-locate').classList.add('gps-on');
     requestWake();
   }
 
   function stopGps() {
-    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    if (watchId != null) Platform.clearWatch(watchId);
     watchId = null;
     lastPos = null;
     marker?.remove();
@@ -3550,11 +3584,9 @@
   map.on('dragstart', () => follow && setFollow(false));
 
   async function requestWake() {
-    if (!('wakeLock' in navigator) || wakeLock || watchId == null) return; // תמיד דולק כש-GPS פועל
-    try {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => (wakeLock = null));
-    } catch { /* לא נתמך / נדחה */ }
+    if (wakeLock || watchId == null) return; // תמיד דולק כש-GPS פועל
+    wakeLock = await Platform.keepAwake();
+    wakeLock?.addEventListener('release', () => (wakeLock = null));
   }
   function releaseWake() { wakeLock?.release(); wakeLock = null; }
   document.addEventListener('visibilitychange', () => {
@@ -4308,5 +4340,5 @@
     if (a) setActive(a, { save: false });
     else if (t) showGpx(t, false);
   }).catch(console.error);
-  if (navigator.storage?.persist) navigator.storage.persist();
+  Platform.persistStorage();
 })();
