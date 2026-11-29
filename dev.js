@@ -4,6 +4,8 @@
    נטען בראש הדף (לפני הציור) כדי שהזכוכית תופיע בלי הבהוב; הלוח עצמו נבנה כשהדף מוכן. */
 (function () {
   const KEY = 'devGlass';
+  // הנקודה הכתומה שפותחת את הלוח – מוסתרת עד שהמשתמש יבקש להחזיר (הזכוכית עצמה ממשיכה לעבוד בערכים שנבחרו)
+  const SHOW_DOT = false;
   const html = document.documentElement;
 
   // ---------- המשתנים ----------
@@ -133,6 +135,7 @@
     dot.id = 'dev-dot'; dot.title = 'פיתוח'; dot.setAttribute('aria-label', 'פיתוח');
     const panel = document.createElement('div');
     panel.id = 'dev-panel'; panel.hidden = true;
+    dot.hidden = !SHOW_DOT;
     document.body.append(dot, panel);
 
     const rows = {};
