@@ -624,46 +624,22 @@ body.night .dl-here.dl-busy { color: #e6e6e6; }
 body.night .dl-here.dl-go { color: #81c784; }
 body.night .dl-here.dl-go.dl-del { color: #ef5350; }
 
-/* ===== ניסוי: גרסת "זכוכית" לתפריטים (‎?glass בכתובת; ‎?glass=0 מבטל) – אותו מתכון כמו הדוק ב-ezpz (יומן יום):
-   משטח דק מאוד (בהיר: לבן-כחלחל ב-38%; כהה: בלי צבע משלו – רק הטשטוש) עם שטיפה עדינה של הצבע הראשי (10%),
-   "אור מלמעלה" – רצועה כחלחלה דקה בראש המשטח, טשטוש חזק עם רוויה, קו מתאר רק למעלה (נעלם בפינות המעוגלות),
-   וצל רך וארוך (רק בבהיר). הכפתורים בפנים – תאים שקופים (שחור 7% / כחלחל 50%) עם רווח של פיקסל ביניהם.
-   מוגדר על body: משתנה שמורכב ממשתנים מחושב איפה שהוא מוגדר – וכך גם הערכים של הלילה נכנסים. */
-html.glass body {
-  --gl-base: color-mix(in oklab, white 90%, oklch(.94 .02 235) 10%);
-  --gl-alpha: 38%;
-  --gl-tint-c: oklch(from color-mix(in oklch, white, var(--green) 40%) l c calc(h + 14));
-  --gl-panel: color-mix(in oklab, var(--gl-tint-c) 10%, color-mix(in oklab, var(--gl-base) var(--gl-alpha), transparent));
-  --gl-light: linear-gradient(to bottom, color-mix(in oklab, oklch(.7 .1 244) 6%, transparent), transparent 80%);
-  --gl-edge: rgb(0 0 0 / 7%);
-  --gl-filter: blur(20px) saturate(1.7);
-  --gl-lift: inset 0 1px 0 var(--gl-edge), inset 0 2px 0 #fff, 6px 13px 34px -9px rgb(20 32 52 / .14), 17px 38px 68px -17px rgb(20 32 52 / .1);
-  --gl-cell: oklch(0 0 235 / 7%);
-  --gl-cell-rim: transparent;
-  --gl-div: rgb(0 0 0 / 7%);
-}
-html.glass body.night {
-  --gl-alpha: 0%;
-  --gl-tint-c: oklch(from color-mix(in oklch, #15191e, #81c784 40%) l c calc(h + 14));
-  --gl-edge: rgb(255 255 255 / 20%);
-  --gl-filter: blur(24px) saturate(1.2);
-  --gl-lift: inset 0 1px 0 var(--gl-edge);
-  --gl-cell: oklch(.42 .046 235 / 50%);
-  --gl-cell-rim: rgb(255 255 255 / 7%);
-  --gl-div: rgb(255 255 255 / 20%);
-}
+/* ===== ניסוי: גרסת "זכוכית" לתפריטים (‎?glass בכתובת; ‎?glass=0 מבטל) – משטחים שקופים למחצה עם טשטוש של המפה מאחור ===== */
+html.glass { --gl-bg: rgba(255,255,255,.52); --gl-bg-strong: rgba(255,255,255,.66); --gl-in: rgba(255,255,255,.34); --gl-line: rgba(255,255,255,.55);
+  --gl-sep: rgba(0,0,0,.08); --gl-shadow: 0 6px 22px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.7); --gl-blur: blur(18px) saturate(175%); }
+html.glass body.night { --gl-bg: rgba(28,33,39,.48); --gl-bg-strong: rgba(28,33,39,.62); --gl-in: rgba(255,255,255,.05); --gl-line: rgba(255,255,255,.12);
+  --gl-sep: rgba(255,255,255,.08); --gl-shadow: 0 6px 22px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08); }
 html.glass #search-form, html.glass #controls button:not(.kmenu):not(.pressed):not(.active):not(.gps-on), html.glass #toast,
-html.glass .dl-here:not(.arm), html.glass #search-results, html.glass .maplibregl-popup-content, html.glass #dock, html.glass .wp-grp {
-  /* האור מלמעלה – ברצועה בגובה של עד 80 פיקסלים, גם במשטח גבוה (אחרת הרשימה הפתוחה כולה נראית כחלחלה) */
-  background: var(--gl-light) top / 100% min(100%, 80px) no-repeat, var(--gl-panel) !important;
-  -webkit-backdrop-filter: var(--gl-filter); backdrop-filter: var(--gl-filter);
-  border-color: transparent; box-shadow: var(--gl-lift) !important; }
-html.glass .maplibregl-popup-tip { border-top-color: var(--gl-panel) !important; border-bottom-color: var(--gl-panel) !important; }
-/* בפנים: תאים שקופים ברווח של פיקסל (המשטח נראה ביניהם), חוצצים דקים */
-html.glass .tgrp { background: transparent; border-color: transparent; }
-html.glass .tgrp button:not(.primary):not(.armed) { background: var(--gl-cell); box-shadow: inset 0 0 0 1px var(--gl-cell-rim); }
-html.glass .wp-grp { gap: 0; }
-html.glass .wp-grp button:not(.on) { background: transparent; }
-html.glass .wp-grp button + button { box-shadow: inset 0 1px 0 var(--gl-div); }
-html.glass .lib-row, html.glass .cat-head { border-color: var(--gl-div); }
-html.glass .pace { background: var(--gl-cell); }
+html.glass .dl-here:not(.arm), html.glass #search-results, html.glass .maplibregl-popup-content {
+  background: var(--gl-bg) !important; -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur);
+  border: 1px solid var(--gl-line); box-shadow: var(--gl-shadow) !important; }
+html.glass #dock { background: var(--gl-bg-strong) !important; -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur);
+  border: 1px solid var(--gl-line); box-shadow: var(--gl-shadow) !important; }
+html.glass .maplibregl-popup-tip { border-top-color: var(--gl-bg) !important; border-bottom-color: var(--gl-bg) !important; }
+/* בתוך המשטחים: קבוצות הכפתורים – שכבה שקופה נוספת, חוצצים עדינים */
+html.glass .tgrp { background: var(--gl-sep); border-color: var(--gl-line); }
+html.glass .tgrp button:not(.primary):not(.armed) { background: var(--gl-in); }
+html.glass .wp-grp { background: var(--gl-sep); -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur); border: 1px solid var(--gl-line); box-shadow: var(--gl-shadow); }
+html.glass .wp-grp button:not(.on) { background: var(--gl-bg-strong); }
+html.glass .lib-row, html.glass .cat-head { border-color: var(--gl-sep); }
+html.glass .pace { background: var(--gl-in); }
