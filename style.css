@@ -47,7 +47,7 @@ button, input, select, textarea { font-family: inherit; }
 #map { position: fixed; inset: 0; }
 
 /* כפתורים צפים */
-#controls svg { width: 24px; height: 24px; stroke: #333; stroke-width: 2; fill: #333; stroke-linecap: round; stroke-linejoin: round; }
+#controls svg { width: 24px; height: 24px; stroke: #333; stroke-width: 1.4; fill: #333; stroke-linecap: round; stroke-linejoin: round; }
 #controls svg path, #controls svg circle[fill="none"] { fill: none; }
 
 
@@ -85,7 +85,7 @@ button.primary { background: var(--green); color: #fff; border-color: var(--gree
 /* החלון עצמו משמאל-לימין: אחרת ב-RTL המשולש עובר לצד הלא נכון ומצביע הפוך */
 .maplibregl-popup { direction: ltr; }
 .info-photos { display: inline-block; width: 26px; height: 26px; margin-inline-start: 10px; vertical-align: middle; color: #333; }
-.info-photos svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.info-photos svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 body.night .info-photos { color: #ddd; }
 
 /* חיפוש */
@@ -292,7 +292,7 @@ body.night .r-edit { color: #81c784; }
 /* שורה לכל אפשרות: השם (ואייקון) מימין, המחיר משמאל */
 .wp-grp button { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; background: #fff; color: var(--green);
   font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; white-space: nowrap; text-align: start; }
-.wp-grp button svg { width: 18px; height: 18px; flex: none; margin-inline-start: auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wp-grp button svg { width: 18px; height: 18px; flex: none; margin-inline-start: auto; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .wp-grp .wd { margin-inline-start: auto; padding-inline-start: 12px; font-size: 13px; font-weight: 400; color: #6b7177; }
 .wp-grp button.on { background: var(--green); color: #fff; }
 .wp-grp button.danger { color: #c62828; }
@@ -440,7 +440,7 @@ body.night .dt-modes, body.night .dt-modes button + button:not([hidden]), body.n
 #controls button { width: var(--kb); height: var(--kb); border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center;
   background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.22); }
 #controls button:active { filter: brightness(.94); }
-#controls svg { width: 24px; height: 24px; stroke: #333; stroke-width: 2; fill: #333; stroke-linecap: round; stroke-linejoin: round; }
+#controls svg { width: 24px; height: 24px; stroke: #333; stroke-width: 1.4; fill: #333; stroke-linecap: round; stroke-linejoin: round; }
 #controls svg path, #controls svg circle[fill="none"] { fill: none; }
 /* ☰ – חלק משורת החיפוש: אותו רקע, בלי צל משלו (הצל של השורה; במסלול השורה מכונסת מתחתיו) */
 #controls .kmenu { position: relative; z-index: 2; box-shadow: none; background: transparent; }
@@ -590,7 +590,7 @@ body.night #dock .lib-body .credits { color: #999; }
 #photo-cap { margin: 0; padding: 10px 12px 0; text-align: center; font-size: 14px; color: #eee; pointer-events: none; }
 .ph-nav { display: none; position: fixed; top: calc(50% - 22px); width: 44px; height: 44px; border: 0; border-radius: 999px; padding: 0;
   background: rgba(0,0,0,.45); color: #fff; z-index: 2; }
-.ph-nav svg { display: block; width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ph-nav svg { display: block; width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #photo-dlg.many .ph-nav { display: block; }
 .ph-nav[data-d="prev"] { right: 8px; }
 .ph-nav[data-d="next"] { left: 8px; }
@@ -599,7 +599,7 @@ body.night #dock .lib-body .credits { color: #999; }
 
 /* מתגי בידוד בסרגל הכלים: דלוק – רקע כחול מלא (כמו GPS); בשבילים מסומנים – שלושה קווים צבעוניים מקבילים (אדום, לבן, כחול) */
 #controls .mk svg .c1 { stroke: #e0262b; }
-#controls .mk svg .c2e { stroke: #6b6f74; stroke-width: 3.4; }
+#controls .mk svg .c2e { stroke: #6b6f74; stroke-width: 2.7; }
 #controls .mk svg .c2 { stroke: #fff; }
 #controls .mk svg .c3 { stroke: #1f5bd8; }
 #controls .mk.pressed svg .c1, body.night #controls .mk svg .c1 { stroke: #ff5a5a; }
@@ -617,7 +617,7 @@ body.night .dl-here { background: #262c32; color: #ef5350; }
 body.night .dl-here.dl-busy { color: #e6e6e6; }
 /* "הורדה" על המשבצת שנבחרה אחרונה – ירוק עם אייקון */
 .dl-here.dl-go { color: var(--green); }
-.dl-here.dl-go svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dl-here.dl-go svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dl-here.dl-go:disabled { color: #777; }
 .dl-here.dl-go.dl-del { color: #c62828; }
 .dl-here.dl-go.dl-del.arm, body.night .dl-here.dl-go.dl-del.arm { background: #c62828; color: #fff; } /* "למחוק? נגיעה נוספת" */
