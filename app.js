@@ -2738,14 +2738,14 @@
     for (const it of items) {
       const b = el('button', (it.on ? 'on' : '') + (it.danger ? ' danger' : ''));
       b.type = 'button';
-      if (it.html) b.insertAdjacentHTML('beforeend', it.html);
       b.appendChild(el('span', 'wl', it.label));
+      if (it.html) b.insertAdjacentHTML('beforeend', it.html); // האייקון בצד של המחיר – השמות מיושרים בקו אחד
       if (!it.plain) b.appendChild(el('span', 'wd', it.on || !it.make ? ' ' : '…'));
       b.addEventListener('click', () => { if (it.make) setS(it.make()); else closeWpMenu(); });
       it.btn = b;
       grp.appendChild(b);
     }
-    const pt = map.project(S.wps[i]), up = pt.y > 150;
+    const pt = map.project(S.wps[i]), up = pt.y > items.length * 40 + 70; // מעל הנקודה; אין מקום – מתחתיה
     const m = new maplibregl.Marker({ element: box, anchor: up ? 'bottom' : 'top', offset: [0, up ? -20 : 20] }).setLngLat(S.wps[i]).addTo(map);
     wpMenu = { m, i };
     syncBack();

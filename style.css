@@ -286,15 +286,14 @@ body.night .r-exit { color: #ef5350; }
 body.night .r-edit { color: #81c784; }
 /* נגיעה בנקודה בתכנון: האפשרויות שלה, צמודות אליה; מתחת לכל סוג – כמה הוא מוסיף/חוסך */
 .wp-menu { z-index: 3; }
-.wp-grp { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; border-radius: 999px; overflow: hidden;
+.wp-grp { display: flex; flex-direction: column; gap: 1px; min-width: 156px; border-radius: 20px; overflow: hidden;
   background: #ddd; box-shadow: 0 1px 8px rgba(0,0,0,.25); animation: wpin .15s ease-out; }
 @keyframes wpin { from { opacity: 0; transform: scale(.92); } }
-.wp-grp button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 62px; padding: 6px 10px 5px;
-  border: 0; background: #fff; color: var(--green); font: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
-.wp-grp button:first-child { padding-inline-start: 14px; }
-.wp-grp button:last-child { padding-inline-end: 14px; }
-.wp-grp button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.wp-grp .wd { font-size: 12px; font-weight: 400; color: #6b7177; }
+/* שורה לכל אפשרות: השם (ואייקון) מימין, המחיר משמאל */
+.wp-grp button { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; background: #fff; color: var(--green);
+  font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; white-space: nowrap; text-align: start; }
+.wp-grp button svg { width: 18px; height: 18px; flex: none; margin-inline-start: auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wp-grp .wd { margin-inline-start: auto; padding-inline-start: 12px; font-size: 13px; font-weight: 400; color: #6b7177; }
 .wp-grp button.on { background: var(--green); color: #fff; }
 .wp-grp button.danger { color: #c62828; }
 .wp-grp button:active { background: #e7efe9; }
