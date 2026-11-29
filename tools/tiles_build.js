@@ -1,6 +1,6 @@
 // חלוקה למשבצות: קורא את מה ש-tools/tiles_extract.py שלף מכל הארץ, ולכל משבצת יבשה (land.json) בונה את אותו GeoJSON
 // שהאפליקציה הייתה מקבלת מ-Overpass – עם אותו קוד בדיוק (osm.js: convert + חיתוך לריבוע). כותב tiles/<i>_<j>.json
-// ו-tiles/index.json: לכל משבצת [מתי השתנתה, גודל, hash] – מתי = מהאינדקס הקודם אם התוכן לא השתנה.
+// (וגם <i>_<j>.d.json – אותו תוכן בפורמט דחוס, osm.js encodeCompact) ו-tiles/index.json: לכל משבצת [מתי השתנתה, גודל, hash] – מתי = מהאינדקס הקודם אם התוכן לא השתנה.
 // שימוש: node tools/tiles_build.js all.jsonl <תיקיית יעד> [index.json קודם]
 const fs = require('fs');
 const path = require('path');
@@ -86,12 +86,13 @@ async function main() {
     const fc = OSM.fromJson({ elements: els }, box);
     const txt = JSON.stringify(fc);
     fs.writeFileSync(path.join(outDir, k + '.json'), txt);
+    fs.writeFileSync(path.join(outDir, k + '.d.json'), JSON.stringify(OSM.encodeCompact(fc))); // דחוס – לגרסאות החדשות
     const h = crypto.createHash('sha1').update(txt).digest('hex').slice(0, 12);
     const p = prev[k];
     index[k] = [p && p[2] === h ? p[0] : now, txt.length, h];
     total += txt.length;
   }
-  fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ v: 1, built: now, cells: index }));
+  fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ v: 1, d: 1, built: now, cells: index }));
   console.log('tiles', land.length, 'MB', (total / 1e6).toFixed(1));
 }
 main().catch((e) => { console.error(e); process.exit(1); });

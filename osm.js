@@ -205,7 +205,28 @@ out center tags;`;
     try { await fetch(url + '?data=' + encodeURIComponent('[out:json];out count;'), { mode: 'no-cors', signal: AbortSignal.timeout(8000) }); return 'דחה (עמוס?)'; }
     catch { return navigator.onLine ? 'לא נגיש' : 'אין רשת'; }
   }
+  // משבצת מוכנה בפורמט דחוס (v2): נקודות כמספרים שלמים (מיליוניות מעלה – אותו דיוק כמו r6), כל אחת כהפרש מהקודמת,
+  // ומאפיינים בנפרד. ~44% פחות להורדה (gzip) מ-GeoJSON. g[i] באורך 2 – נקודה, אחרת קו
+  function encodeCompact(fc) {
+    let px = 0, py = 0;
+    const g = fc.features.map((f) => {
+      const cs = f.geometry.type === 'Point' ? [f.geometry.coordinates] : f.geometry.coordinates, o = [];
+      for (const c of cs) { const x = Math.round(c[0] * 1e6), y = Math.round(c[1] * 1e6); o.push(x - px, y - py); px = x; py = y; }
+      return o;
+    });
+    return { v: 2, p: fc.features.map((f) => f.properties), g };
+  }
+  function decodeCompact(json) {
+    let px = 0, py = 0;
+    const features = json.g.map((o, i) => {
+      const cs = [];
+      for (let j = 0; j < o.length; j += 2) { px += o[j]; py += o[j + 1]; cs.push([px / 1e6, py / 1e6]); }
+      return { type: 'Feature', geometry: o.length === 2 ? { type: 'Point', coordinates: cs[0] } : { type: 'LineString', coordinates: cs }, properties: json.p[i] };
+    });
+    return { type: 'FeatureCollection', features };
+  }
   function fromJson(json, bbox) {
+    if (json.v === 2) return { ...decodeCompact(json), bbox }; // משבצת מוכנה, דחוסה
     if (json.type === 'FeatureCollection') return { ...json, bbox }; // משבצת מוכנה (tiles/) – כבר מומרת וחתוכה
     if (/error/i.test(json.remark || '')) throw new Error('השרת לא סיים');
     const fc = clipToBox(convert(json), bbox);
@@ -223,11 +244,13 @@ out center tags;`;
     if (tileIdx && Date.now() - tileIdxAt < 3600e3) return tileIdx;
     try {
       const res = await fetch('tiles/index.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
-      if (res.ok) { tileIdx = (await res.json()).cells || null; tileIdxAt = Date.now(); }
+      if (res.ok) { const j = await res.json(); tileIdx = j.cells || null; tileD = !!j.d; tileIdxAt = Date.now(); }
     } catch { /* בלי אינדקס – Overpass */ }
     return tileIdx;
   }
-  const tileUrl = (b) => { const k = tileKey(b); return k && tileIdx?.[k] ? new URL(`tiles/${k}.json?h=${tileIdx[k][2]}`, root.location?.href).href : null; };
+  // d – יש גם קבצים דחוסים (<k>.d.json). הקבצים הרגילים נשארים לגרסאות ישנות של האפליקציה
+  let tileD = false;
+  const tileUrl = (b) => { const k = tileKey(b); return k && tileIdx?.[k] ? new URL(`tiles/${k}${tileD ? '.d' : ''}.json?h=${tileIdx[k][2]}`, root.location?.href).href : null; };
   async function fromTile(bbox, signal) {
     await tileIndex();
     const u = tileUrl(bbox);
@@ -343,7 +366,7 @@ out center tags;`;
     return best;
   }
 
-  const OSM = { query, convert, fromJson, bgUrl, tileIndex, goodSrv, glyphRanges, download, fromTile, trailColor, merge, canonColor, changedSince, clipToBox };
+  const OSM = { query, convert, fromJson, bgUrl, tileIndex, goodSrv, glyphRanges, download, fromTile, trailColor, merge, canonColor, changedSince, clipToBox, encodeCompact, decodeCompact };
   if (typeof module !== 'undefined' && module.exports) module.exports = OSM;
   root.OSM = OSM;
 })(typeof self !== 'undefined' ? self : globalThis);
