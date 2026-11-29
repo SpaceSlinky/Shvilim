@@ -48,6 +48,7 @@
       get: (k) => tx('readonly', (s) => s.get(k)),
       set: (k, v) => tx('readwrite', (s) => s.put(v, k)),
       del: (k) => tx('readwrite', (s) => s.delete(k)),
+      keys: (prefix) => tx('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff'))),
       // כל המפתחות שמתחילים ב-prefix, עם הערכים (בטרנזקציה אחת)
       range: async (prefix) => {
         const d = await open();
@@ -296,6 +297,9 @@
   // האזורים השמורים (overview-hi, `updateOverviewHi`) – שם יש מפה מפורטת, וכבישים מפושטים היו מצוירים כפולים לידה
   style.sources['overview-hi'] = { type: 'geojson', data: empty };
   style.sources['ov-cities'] = { type: 'geojson', data: empty };
+  // המפות שהורדו – אריחים וקטוריים שנבנו בטלפון (vt-worker.js) ונשמרו; המפה מבקשת svt://z/x/y (למטה)
+  style.sources.osm = { type: 'vector', tiles: ['svt://{z}/{x}/{y}'], minzoom: 9, maxzoom: 14, attribution: '© OpenStreetMap' };
+  for (const l of style.layers) if (l.source === 'osm') l['source-layer'] = 'osm';
   for (const l of style.layers) {
     const f = FADES[l.id];
     if (!f) continue;
@@ -419,6 +423,139 @@
       (l.paint ||= {})[prop] = nightV;
     }
     for (const l of style.layers) if (l.id === 'base-sat' || l.id === 'sat-top') (l.paint ||= {})['raster-brightness-max'] = 0.7;
+  }
+  // ---------- אריחים וקטוריים של המפות שהורדו (נבנים בטלפון פעם אחת אחרי כל הורדה – vt-worker.js) ----------
+  // לכל משבצת: `vt<גרסה>:i_j` = { idx: {"z/x/y": [offset, length]}, buf }. המפה מבקשת svt://z/x/y; אריח שחוצה כמה
+  // משבצות – החלקים מאוחדים (mergeTiles, ברמת ה-protobuf, בלי לפענח גאומטריה). פעם: GeoJSON שהמפה עיבדה וחתכה בעצמה
+  // בכל כניסה לאזור – שניות בטלפון; עכשיו האריחים מוכנים. (הנתונים הגולמיים `cell:` נשארים – ניתוב, חיפוש, מידע.)
+  const VT_KEY = Display.VT_KEY;
+  const vtKnown = new Set(); // משבצות שיש להן אריחים
+  const vtCells = new Map(); // משבצת → Promise<{idx, buf}> – נטען בבקשה הראשונה, ושומרים עד 40 אחרונות
+  let vtReadyRes;
+  const vtReady = new Promise((r) => (vtReadyRes = r));
+  function vtLoad(k) {
+    if (vtCells.has(k)) { const p = vtCells.get(k); vtCells.delete(k); vtCells.set(k, p); return p; } // אחרון בשימוש – לסוף
+    const p = db.get(VT_KEY + k).catch(() => null);
+    vtCells.set(k, p);
+    while (vtCells.size > 40) vtCells.delete(vtCells.keys().next().value);
+    return p;
+  }
+  // איחוד אריחי pbf עם שכבה באותו שם: המפתחות והערכים של כל חלק נוספים לסוף, וה-tags של הישויות מוזזים בהתאם
+  function mergeTiles(bufs) {
+    if (bufs.length === 1) return bufs[0];
+    let pos = 0, u8;
+    const varint = () => { let v = 0, sh = 0, b; do { b = u8[pos++]; v += (b & 0x7f) * 2 ** sh; sh += 7; } while (b & 0x80); return v; };
+    const skip = (w) => { if (w === 0) varint(); else if (w === 2) pos += varint(); else if (w === 5) pos += 4; else pos += 8; };
+    const wv = (arr, v) => { while (v > 0x7f) { arr.push((v & 0x7f) | 0x80); v = Math.floor(v / 128); } arr.push(v); };
+    const layers = new Map();
+    for (const buf of bufs) {
+      u8 = buf; pos = 0;
+      while (pos < u8.length) {
+        const tag = varint();
+        if (tag >> 3 !== 3) { skip(tag & 7); continue; }
+        const end = varint() + pos;
+        const L = { name: '', keys: [], vals: [], feats: [], extent: 4096, version: 2 };
+        while (pos < end) {
+          const t = varint(), f = t >> 3;
+          if (f === 1) { const n = varint(); L.name = new TextDecoder().decode(u8.subarray(pos, pos + n)); pos += n; }
+          else if (f === 2) { const n = varint(); L.feats.push(u8.subarray(pos, pos + n)); pos += n; }
+          else if (f === 3) { const n = varint(); L.keys.push(u8.subarray(pos, pos + n)); pos += n; }
+          else if (f === 4) { const n = varint(); L.vals.push(u8.subarray(pos, pos + n)); pos += n; }
+          else if (f === 5) L.extent = varint();
+          else if (f === 15) L.version = varint();
+          else skip(t & 7);
+        }
+        let M = layers.get(L.name);
+        if (!M) layers.set(L.name, (M = { name: L.name, keys: [], vals: [], feats: [], extent: L.extent, version: L.version }));
+        const ko = M.keys.length, vo = M.vals.length;
+        M.keys.push(...L.keys); M.vals.push(...L.vals);
+        for (const fb of L.feats) {
+          if (!ko && !vo) { M.feats.push(fb); continue; }
+          const save = [u8, pos]; u8 = fb; pos = 0;
+          const nf = [];
+          while (pos < u8.length) {
+            const t = varint(), f = t >> 3, w = t & 7;
+            if (f === 2 && w === 2) { // tags: זוגות [מפתח, ערך]
+              const e = varint() + pos, tags = [];
+              let n = 0;
+              while (pos < e) tags.push(varint() + (n++ % 2 ? vo : ko));
+              const tb = []; for (const v of tags) wv(tb, v);
+              wv(nf, t); wv(nf, tb.length); nf.push(...tb);
+            } else {
+              const st = pos;
+              skip(w);
+              wv(nf, t); for (let i = st; i < pos; i++) nf.push(u8[i]);
+            }
+          }
+          M.feats.push(Uint8Array.from(nf));
+          [u8, pos] = save;
+        }
+      }
+    }
+    const enc = new TextEncoder(), out = [];
+    const bytes = (arr, field, b) => { wv(arr, (field << 3) | 2); wv(arr, b.length); for (let i = 0; i < b.length; i++) arr.push(b[i]); };
+    for (const M of layers.values()) {
+      const l = [];
+      wv(l, 15 << 3); wv(l, M.version);
+      bytes(l, 1, enc.encode(M.name));
+      for (const f of M.feats) bytes(l, 2, f);
+      for (const k of M.keys) bytes(l, 3, k);
+      for (const v of M.vals) bytes(l, 4, v);
+      wv(l, 5 << 3); wv(l, M.extent);
+      bytes(out, 3, l);
+    }
+    return Uint8Array.from(out);
+  }
+  maplibregl.addProtocol('svt', async (params) => {
+    const [z, x, y] = params.url.slice(6).split('?')[0].split('/').map(Number);
+    await vtReady;
+    // המלבן של האריח, עם השוליים – משבצת שרק השוליים שלה נוגעים באריח גם תורמת
+    const n = 2 ** z, pad = (0.0625 / n) * 360;
+    const lon = (xx) => (xx / n) * 360 - 180, lat = (yy) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * yy) / n))) * 180) / Math.PI;
+    const b = [lon(x) - pad, lat(y + 1) - pad, lon(x + 1) + pad, lat(y) + pad];
+    const keys = [];
+    for (let i = Math.floor(b[0] / 0.1); i <= Math.floor(b[2] / 0.1); i++) for (let j = Math.floor(b[1] / 0.1); j <= Math.floor(b[3] / 0.1); j++) if (vtKnown.has(i + '_' + j)) keys.push(i + '_' + j);
+    const id = `${z}/${x}/${y}`, parts = [];
+    for (const r of await Promise.all(keys.map(vtLoad))) {
+      const e = r?.idx[id];
+      if (e) parts.push(new Uint8Array(r.buf, e[0], e[1]));
+    }
+    // עותק: מבט לתוך המאגר של המשבצת היה מועבר ל-Worker של המפה כולו (ונתלש מכאן)
+    return { data: parts.length === 1 ? parts[0].slice().buffer : parts.length ? mergeTiles(parts).buffer : new ArrayBuffer(0) };
+  });
+  // בנייה ב-Worker – משבצת אחת בכל פעם (תור); כשמוכנה – האריחים שלה במפה מתרעננים
+  let vtWorker = null, vtSeq = 0;
+  const vtJobs = new Map(); // משבצת → Promise (בנייה שכבר בתור – לא כפולה)
+  let vtChain = Promise.resolve();
+  function vtBuild(k) {
+    if (vtJobs.has(k)) return vtJobs.get(k);
+    const p = (vtChain = vtChain.then(() => new Promise((res) => {
+      vtWorker ||= new Worker('vt-worker.js');
+      const id = ++vtSeq;
+      const done = (e) => {
+        if (e.data?.id !== id) return;
+        vtWorker.removeEventListener('message', done);
+        if (e.data.ok) { vtKnown.add(k); vtCells.delete(k); vtRefresh(); }
+        else if (e.data.error) console.warn('vt', k, e.data.error);
+        res(e.data);
+      };
+      vtWorker.addEventListener('message', done);
+      vtWorker.postMessage({ key: k, id });
+    }))).finally(() => vtJobs.delete(k));
+    vtJobs.set(k, p);
+    return p;
+  }
+  async function vtDrop(k) {
+    vtKnown.delete(k); vtCells.delete(k);
+    await db.del(VT_KEY + k).catch(() => {});
+    vtRefresh();
+  }
+  // אחרי בנייה/מחיקה – האריחים שעל המסך נטענים מחדש (בלי הבהוב: הישנים נשארים עד שהחדשים מוכנים), ומה שנשמר
+  // מחוץ למסך – נזרק. כמה בניות ברצף – רענון אחד
+  let vtRefT = 0;
+  function vtRefresh() {
+    clearTimeout(vtRefT);
+    vtRefT = setTimeout(() => { if (map.getSource('osm')) map.refreshTiles('osm'); }, 150);
   }
   const map = new maplibregl.Map({
     container: 'map',
@@ -687,84 +824,10 @@
   let searchIndex = null;
   // הגרסה המוחלקת מחושבת פעם אחת ונשמרת, כדי שהפתיחה תהיה מהירה
   // העיגול מחושב בזיכרון בכל פתיחה ולא נשמר – כך הוא לא תופס נפח בטלפון.
-  let smoothCache = null;
   let smoother = null;
   db.del('mapsmooth').catch(() => {}); // ניקוי העותק השמור מגרסאות קודמות
-  // שבילים מסומנים שעוברים על אותה דרך (אותה גאומטריה): לכל צבע מספר קו (si) ומספר הקווים (sn)
-  // מחזיר את הגאומטריות שעליהן עובר שביל מסומן (כדי לעגל גם את הדרך שמתחת – אחרת היא מבצבצת לצדו)
-  // חלוקת קו כך שההזזה הצידה עולה בהדרגה בהתחלה (t0) ו/או יורדת בסוף (t1): 4 חלקים לאורך ~20 מ' בכל קצה,
-  // tf = 0, ¼, ½, ¾ – בקצה עצמו ההזזה 0, כמו הקו שממשיך ממנו
-  const TAPER_M = 20, TAPER_N = 4;
-  function taperSplit(coords, t0, t1) {
-    if (!t0 && !t1) return [{ coords, tf: 1 }];
-    const cum = [0];
-    for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + Geo.haversine(coords[i - 1], coords[i]));
-    const L = cum[cum.length - 1];
-    if (L < 1) return [{ coords, tf: 1 }];
-    const tl = Math.min(TAPER_M, L / ((t0 ? 1 : 0) + (t1 ? 1 : 0)) * 0.8);
-    const at = (d) => {
-      let j = 1;
-      while (j < cum.length - 1 && cum[j] < d) j++;
-      const seg = cum[j] - cum[j - 1], t = seg ? (d - cum[j - 1]) / seg : 0;
-      return [coords[j - 1][0] + (coords[j][0] - coords[j - 1][0]) * t, coords[j - 1][1] + (coords[j][1] - coords[j - 1][1]) * t];
-    };
-    const cut = (a, b) => {
-      const line = [at(a)];
-      for (let j = 0; j < coords.length; j++) if (cum[j] > a && cum[j] < b) line.push(coords[j]);
-      line.push(at(b));
-      return line;
-    };
-    const parts = [];
-    const step = tl / TAPER_N;
-    if (t0) for (let j = 0; j < TAPER_N; j++) parts.push([j * step, (j + 1) * step, j / TAPER_N]);
-    parts.push([t0 ? tl : 0, t1 ? L - tl : L, 1]);
-    if (t1) for (let j = TAPER_N - 1; j >= 0; j--) parts.push([L - (j + 1) * step, L - j * step, j / TAPER_N]);
-    return parts.filter(([a, b]) => b - a > 0.01).map(([a, b, tf]) => ({ coords: cut(a, b), tf }));
-  }
-  const sharedV = (p) => (p.sn > 1 ? p.si - (p.sn - 1) / 2 : 0);
-  // שבילים מסומנים במפה: קטע משותף שממשיך לקו בהזזה אחרת (שביל רגיל, או קטע משותף שההזזה שלו לצד השני) – מחודד בקצה
-  function taperTrails(fc) {
-    const ends = new Map(); // נקודת קצה + צבע → [{v, start}]
-    const key = (p, c) => p[0].toFixed(7) + ',' + p[1].toFixed(7) + c;
-    for (const f of fc.features) {
-      if (f.properties.k !== 'trail' || f.geometry.type !== 'LineString') continue;
-      const c = f.geometry.coordinates, v = sharedV(f.properties);
-      for (const [p, start] of [[c[0], true], [c[c.length - 1], false]]) {
-        const kk = key(p, f.properties.c);
-        if (!ends.has(kk)) ends.set(kk, []);
-        ends.get(kk).push({ f, v, start });
-      }
-    }
-    const out = [];
-    for (const f of fc.features) {
-      const v = f.properties.k === 'trail' && f.geometry.type === 'LineString' ? sharedV(f.properties) : 0;
-      if (!v) { out.push(f); continue; }
-      const c = f.geometry.coordinates;
-      // ממשיך בלי מדרגה: שכן באותו צבע שההזזה שלו – בכיוון של הקו הזה – זהה
-      const smooth = (p, atStart) => (ends.get(key(p, f.properties.c)) || []).some((n) => n.f !== f && (n.start === atStart ? -n.v : n.v) === v);
-      const t0 = !smooth(c[0], true), t1 = !smooth(c[c.length - 1], false);
-      for (const x of taperSplit(c, t0, t1)) out.push({ type: 'Feature', properties: x.tf === 1 ? f.properties : { ...f.properties, tf: x.tf }, geometry: { type: 'LineString', coordinates: x.coords } });
-    }
-    return { ...fc, features: out };
-  }
-  function markShared(fc) {
-    const groups = new Map();
-    for (const f of fc.features) {
-      if (f.properties.k !== 'trail') continue;
-      delete f.properties.si; delete f.properties.sn;
-      f.properties.c = OSM.canonColor(f.properties.c); // גוני אדום שונים לאותו שביל – צבע אחד (לא שני קווים)
-      const key = JSON.stringify(f.geometry.coordinates);
-      let g = groups.get(key);
-      if (!g) groups.set(key, (g = []));
-      g.push(f);
-    }
-    for (const g of groups.values()) {
-      const colors = [...new Set(g.map((f) => f.properties.c))].sort();
-      if (colors.length < 2) continue;
-      for (const f of g) { f.properties.sn = Math.min(colors.length, 3); f.properties.si = Math.min(colors.indexOf(f.properties.c), 2); }
-    }
-    return groups;
-  }
+  // העיבוד לתצוגה (צבעים משותפים, חידוד הקצוות, עיגול) – ב-display.js, משותף לדף ול-Worker שבונה את האריחים
+  const { taperSplit, sharedV, taperTrails, markShared } = Display;
   // ---------- אחסון ועיבוד לפי משבצת ----------
   // כל משבצת (0.1°) נשמרת לחוד ב-IndexedDB (`cell:i_j`) ומעובדת לחוד לתצוגה (צבעים משותפים, עיגול, חידוד);
   // המפה מקבלת רק את מה שהשתנה (updateData). mapFC – כל המשבצות יחד בזיכרון, לשאר האפליקציה (חיפוש, מידע, ניתוב).
@@ -806,75 +869,8 @@
     for (const f of fc.features) if (f.properties.b && f.properties.k === 'road' && trailGeoms.has(JSON.stringify(f.geometry.coordinates))) delete f.properties.b;
     c.ends = new Set();
     for (const f of fc.features) if (f.geometry.type === 'LineString') { const q = f.geometry.coordinates; c.ends.add(q[0][0] + ',' + q[0][1]); c.ends.add(q[q.length - 1][0] + ',' + q[q.length - 1][1]); }
-    c.disp = null;
     return trailGeoms;
   }
-  // עיבוד לתצוגה (עיגול וחידוד; לכל קו id לעדכון חלקי) – רק למשבצות שליד המסך, כשנכנסות לאזור
-  function processCell(k) {
-    const c = cellData.get(k), fc = c.raw;
-    const trailGeoms = c.ends ? markShared(fc) : prepCell(k);
-    const lvl = smoothLevel();
-    // מעגלים רק שבילים, דרכי עפר ונחלים (ודרך שעובר עליה שביל מסומן – אחרת היא מבצבצת לצדו)
-    const disp = taperTrails(lvl ? Geo.smoothFC(fc, lvl, (f) => f.properties.k !== 'road' || f.properties.r === 'path' || f.properties.r === 'track'
-      || trailGeoms.has(JSON.stringify(f.geometry.coordinates))) : fc).features;
-    const base = cellIdx(k) * 1e6;
-    c.disp = disp.map((f, n) => ({ type: 'Feature', id: base + n, geometry: f.geometry, properties: f.properties }));
-  }
-  // ---------- למפה – רק המשבצות שבאזור (המסך וחצי מסך מכל צד) ----------
-  // מנוע הציור מקבל ומעבד רק אותן; זזים – משבצות נכנסות ויוצאות (updateData). כך הפתיחה מהירה (פעם: כל המפות
-  // לבת אחת, ~3 שנ' רק להעביר אותן), הזיכרון קטן, ובניווט – רק מה שסביבך. מתחת לזום 8.8 – כלום (המפות המפורטות
-  // עוד לא נראות). משבצות שיצאו שומרות את העיבוד שלהן (עד 24 אחרונות), כדי שחזרה לאזור תהיה מיידית
-  const shown = new Map(); // משבצת → ה-id של הקווים שלה במפה
-  const SHOW_Z = 8.8, KEEP_DISP = 24;
-  const dispOrder = [];
-  function wantedCells() {
-    if (!cellData.size || map.getZoom() < SHOW_Z) return [];
-    const v = map.getBounds(), w = v.getWest(), e = v.getEast(), so = v.getSouth(), n = v.getNorth();
-    const mx = (e - w) / 2, my = (n - so) / 2, box = [w - mx, so - my, e + mx, n + my];
-    const c = map.getCenter(), dist = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - c.lng, (b[1] + b[3]) / 2 - c.lat); };
-    return cellsOf(box).filter((k) => cellData.has(k)).sort((a, b) => dist(a) - dist(b)); // הקרובות למרכז – קודם
-  }
-  let syncing = null;
-  async function syncShown(force = []) {
-    if (syncing) { syncShown.again = true; return syncing; }
-    syncing = (async () => {
-      do {
-        syncShown.again = false;
-        const want = new Set(wantedCells()), src = map.getSource('osm');
-        const remove = [], add = [];
-        for (const k of [...shown.keys()]) if (!want.has(k) || force.includes(k)) { remove.push(...shown.get(k)); shown.delete(k); }
-        force = [];
-        // משלוחים שגדלים פי 2 (1, 2, 4, 8… משבצות, מהמרכז החוצה): מה שבמרכז מופיע מהר, וכל משלוח גורם למנוע הציור
-        // לעבד מחדש את כל מה שאצלו – כך סך העבודה רק ~פי 2. (פעם נשלח בכל ~80 מ"ש – בזום לאזור של 16 משבצות
-        // הכול עובד 8 פעמים ברצף; ומשלוח אחד בסוף – שום דבר לא הופיע עד שהכול מוכן)
-        const todo = [...want].filter((k) => !shown.has(k)), batches = [];
-        for (let i = 0, n = 1; i < todo.length; i += n, n *= 2) batches.push(todo.slice(i, i + n));
-        let t0 = performance.now();
-        for (const batch of batches) {
-          for (const k of batch) {
-            const c = cellData.get(k);
-            if (!c) continue;
-            if (!c.disp) {
-              processCell(k);
-              dispOrder.push(k);
-              if (performance.now() - t0 > 60) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); } // הדף נושם
-              if (!cellData.has(k)) continue;
-            }
-            add.push(...c.disp);
-            shown.set(k, c.disp.map((f) => f.id));
-          }
-          if (syncShown.again) break;
-          if (remove.length || add.length) src.updateData({ remove: remove.splice(0), add: add.splice(0) });
-        }
-        if (remove.length || add.length) src.updateData({ remove, add });
-        // עיבוד של משבצות רחוקות – משתחרר (זיכרון), חוץ מהאחרונות
-        while (dispOrder.length > KEEP_DISP) { const k = dispOrder.shift(); if (!shown.has(k) && !dispOrder.includes(k)) { const c = cellData.get(k); if (c) c.disp = null; } }
-      } while (syncShown.again);
-    })().finally(() => { syncing = null; });
-    return syncing;
-  }
-  let syncT = 0;
-  mapReady.then(() => map.on('moveend', () => { clearTimeout(syncT); syncT = setTimeout(syncShown, 120); }));
   // אחרי שינוי במשבצות: התמונה הכוללת בזיכרון, ומה שצריך להתעדכן ממנה
   function rebuildAll() {
     const feats = [];
@@ -895,14 +891,17 @@
     graphStale();
   }
   let mapVer = 0; // עולה בכל שינוי בנתונים – רשת השבילים נבנית מחדש
-  // משבצות שהשתנו (ירדו / נמחקו): הכנה קלה, והמפה מקבלת רק את ההפרש (אם הן באזור)
+  // משבצות שהשתנו (ירדו / נמחקו): הכנה קלה, האריחים הווקטוריים שלהן נבנים מחדש (או נמחקים), והמפה מתרעננת שם
   async function cellsChanged(keys) {
     for (const k of keys) if (cellData.has(k)) prepCell(k);
     rebuildAll();
-    await syncShown(keys);
+    await Promise.all(keys.map((k) => (cellData.has(k) ? vtBuild(k) : vtDrop(k))));
   }
   // פתיחה: כל המשבצות מהזיכרון של הטלפון, מעובדות אחת-אחת (בלי לתקוע את הדף), ואז למפה בבת אחת
   async function loadCells() {
+    // אילו משבצות כבר יש להן אריחים (רק המפתחות – האריחים עצמם נטענים כשהמפה מבקשת)
+    for (const k of await db.keys(VT_KEY).catch(() => [])) vtKnown.add(k.slice(VT_KEY.length));
+    vtReadyRes();
     let rows = await db.range('cell:').catch(() => []);
     if (!rows.length) rows = await migrateMapdata();
     for (const [k, fc] of rows) cellData.set(k.slice(5), { raw: fc });
@@ -915,7 +914,10 @@
       if (performance.now() - t0 > 40) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
     }
     rebuildAll();
-    syncShown();
+    // משבצות בלי אריחים וקטוריים (שמורות מגרסה קודמת) – נבנים ברקע, הקרובות למרכז קודם
+    const c0 = map.getCenter(), dist = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - c0.lng, (b[1] + b[3]) / 2 - c0.lat); };
+    const missing = [...cellData.keys()].filter((k) => !vtKnown.has(k)).sort((a, b) => dist(a) - dist(b));
+    if (missing.length) { toast('מכין את המפות לתצוגה מהירה…', 3000); for (const k of missing) vtBuild(k); }
     return true;
   }
   // מעבר חד-פעמי מהשמירה הישנה (כל המפות ב-`mapdata`) לשמירה לפי משבצת
