@@ -57,8 +57,8 @@
     'ההחלטה (29.11)': {
       light: { L: 1, C: 0, H: 0, a: 68, grad: 0, dock: 14, blur: 18, sat: 1.75, bri: 0.96, rw: 1, ra: 55, rs: 1, rf: 0.15, hi: 70,
         la: 25.5, lL: 1, lC: 0.02, lH: 244, lr: 80, lb: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0 },
-      dark: { L: 0.51, C: 0.04, H: 243, a: 21, grad: 0, dock: 14, blur: 18, sat: 1.55, bri: 1, rw: 1, ra: 22, rs: 1, rf: 0.6, hi: 9,
-        la: 20, lL: 0.7, lC: 0.035, lH: 244, lr: 74, lb: 230, sa: 60, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1 },
+      dark: { L: 0.39, C: 0.04, H: 243, a: 21, grad: 0, dock: 14, blur: 18, sat: 1.55, bri: 1, rw: 1, ra: 22, rs: 1, rf: 0.6, hi: 9,
+        la: 13.5, lL: 0.7, lC: 0.035, lH: 244, lr: 74, lb: 230, sa: 30, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1 },
     },
     'שבילים (קודם)': {
       light: { L: 1, C: 0, H: 0, a: 52, grad: 0, dock: 14, blur: 18, sat: 1.75, bri: 1, rw: 1, ra: 55, rs: 1, rf: 0, hi: 70,
