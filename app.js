@@ -3468,6 +3468,7 @@
       if (r) {
         if (!(await confirmDlg(`למחוק את "${r.name}"?`, 'המסלול יימחק מהטלפון, ואי אפשר יהיה לשחזר אותו.'))) return;
         await db.set('library', (await libLoad()).filter((x) => x.id !== r.id));
+        if (r.story) storyGc().catch(() => {});
         toast(`"${r.name}" נמחק`);
       }
       if (c) {
@@ -3666,7 +3667,8 @@
       return { ...p, at };
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
-    story = { pts, sel: -1, seen: new Set() };
+    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v };
+    if (navigator.onLine) prepStory(sp, a.story.v);
     drawStory(); renderStoryBtn();
   }
   const storyDone = (i) => !!(story && (story.seen.has(i) || (active?.nav && prevAlong != null && story.pts[i].at < prevAlong - 40)));
@@ -3707,17 +3709,107 @@
   });
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
-  const storyPhotoCache = new Map();
-  function storyPhotos(p) {
-    const key = p.coord.join();
-    if (!storyPhotoCache.has(key)) storyPhotoCache.set(key, (async () => {
-      let list = [];
-      if (p.ph) try { list = await photoUrls(p.ph); } catch { /* ignore */ }
-      if (list.length < 3 && navigator.onLine) try { list = [...list, ...(await nearbyPhotos({ lng: p.coord[0], lat: p.coord[1] }))]; } catch { /* ignore */ }
-      const seen = new Set();
-      return list.filter((u) => u && !u.startsWith('video:') && !seen.has(photoKey(u)) && seen.add(photoKey(u))).slice(0, 8);
-    })());
-    return storyPhotoCache.get(key);
+  // המועמדות: התגית של הנקודה, ואם מעט – מהסביבה בוויקישיתוף
+  async function storyPhotos(p) {
+    let list = [];
+    if (p.ph) try { list = await photoUrls(p.ph); } catch { /* ignore */ }
+    if (list.length < 3) try { list = [...list, ...(await nearbyPhotos({ lng: p.coord[0], lat: p.coord[1] }))]; } catch { /* ignore */ }
+    const seen = new Set();
+    return list.filter((u) => u && !u.startsWith('video:') && !seen.has(photoKey(u)) && seen.add(photoKey(u))).slice(0, 14);
+  }
+  // ---------- תמונות הסיפור: יורדות מראש ונשמרות בטלפון (אופליין) ----------
+  // כל הסיפור בבת אחת, כשיש רשת – בפתיחת המסלול, וגם ברקע לכל מסלול סיפור ברשימה. IndexedDB: sph:<מפתח> =
+  // { pts: { <נקודה>: { hs, blobs } } }. כפולות – לפי התוכן ולא לפי שם הקובץ (אותה תמונה מועלית לוויקישיתוף בכמה שמות):
+  // sha1 זהה, או טביעה חזותית (dHash) קרובה – גם לתמונות של נקודות קודמות בסיפור
+  const PH_W = 1024, PH_MAX = 6, PH_NEAR = 10;
+  const strHash = (t) => { let h = 2166136261; for (let k = 0; k < t.length; k++) h = Math.imul(h ^ t.charCodeAt(k), 16777619); return (h >>> 0).toString(36); };
+  const storyKey = (sp, v) => `sph:${v || 1}:${strHash(sp.map((p) => p.name + p.coord.join()).join('|'))}`;
+  const ptKey = (p) => p.name + '|' + p.coord.join();
+  const normT = (t) => t.replace(/^(File|קובץ):/i, '').replace(/_/g, ' ').toLowerCase();
+  // קובץ בוויקישיתוף מתוך הכתובת (Special:FilePath או upload…/commons/…); אחרת – הכתובת עצמה
+  function commonsTitle(u) {
+    let m = /commons\.wikimedia\.org\/wiki\/Special:FilePath\/([^?#]+)/i.exec(u);
+    if (!m) m = /upload\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/?#]+)/i.exec(u);
+    return m ? decodeURIComponent(m[1]).replace(/_/g, ' ') : null;
+  }
+  async function dHash(blob) {
+    const bm = await createImageBitmap(blob, { resizeWidth: 9, resizeHeight: 8, resizeQuality: 'high' });
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(9, 8) : Object.assign(document.createElement('canvas'), { width: 9, height: 8 });
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(bm, 0, 0); bm.close?.();
+    const d = x.getImageData(0, 0, 9, 8).data, L = (i) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    let h = '';
+    for (let y = 0; y < 8; y++) for (let k = 0; k < 8; k++) h += L((y * 9 + k) * 4) > L((y * 9 + k + 1) * 4) ? '1' : '0';
+    return h;
+  }
+  const ham = (a, b) => { let n = 0; for (let k = 0; k < a.length; k++) n += a[k] !== b[k]; return n; };
+  async function fetchPics(p, prevHs, prevSh) {
+    const cand = await storyPhotos(p);
+    const titles = [...new Set(cand.map(commonsTitle).filter(Boolean))];
+    const info = new Map();
+    if (titles.length) {
+      const j = await getJson('https://commons.wikimedia.org/w/api.php?action=query&prop=imageinfo&iiprop=url|sha1&format=json&origin=*'
+        + `&iiurlwidth=${PH_W}&titles=` + encodeURIComponent(titles.map((t) => 'File:' + t).join('|')));
+      for (const pg of Object.values(j.query?.pages || {})) if (pg.imageinfo?.[0]) info.set(normT(pg.title), pg.imageinfo[0]);
+    }
+    const items = cand.map((u) => { const t = commonsTitle(u), ii = t && info.get(normT(t)); return t ? ii && { u: ii.thumburl || ii.url, sha: ii.sha1 } : { u }; }).filter(Boolean);
+    const out = { hs: [], sh: [], blobs: [] };
+    let got = 0;
+    for (const it of items) {
+      if (out.blobs.length >= PH_MAX) break;
+      if (it.sha && (prevSh.has(it.sha) || out.sh.includes(it.sha))) continue; // כבר יש – בלי להוריד שוב
+      try {
+        const r = await fetch(it.u);
+        if (!r.ok) continue;
+        const blob = await r.blob();
+        got++;
+        if (!/^image\//.test(blob.type)) continue;
+        const h = await dHash(blob);
+        if (prevHs.some((x) => ham(x, h) <= PH_NEAR) || out.hs.some((x) => ham(x, h) <= PH_NEAR)) continue;
+        if (it.sha) out.sh.push(it.sha);
+        out.hs.push(h); out.blobs.push(blob);
+      } catch { /* תמונה שלא ירדה – מדלגים */ }
+    }
+    if (!got && items.some((it) => !it.sha || !prevSh.has(it.sha))) throw new Error('no photos'); // שום הורדה לא הצליחה – לא נשמר ריק, ננסה שוב
+    return out;
+  }
+  // לכל סיפור: הבטחה לכל נקודה (רשימת כתובות blob:), לפי הסדר – הכפולות נבדקות מול הנקודות שלפניה
+  const picsState = new Map();
+  function prepStory(sp, v) {
+    const key = storyKey(sp, v);
+    let st = picsState.get(key);
+    if (st && !(st.missing && st.done && navigator.onLine)) return st;
+    const res = new Map(sp.map((p) => { let ok; const pr = new Promise((r) => (ok = r)); return [ptKey(p), { pr, ok }]; }));
+    st = { key, pr: new Map([...res].map(([k, x]) => [k, x.pr])), missing: false, done: false };
+    picsState.set(key, st);
+    (async () => {
+      const rec = (await db.get(key).catch(() => null)) || { pts: {} };
+      const hs = [], sh = new Set();
+      for (const p of sp) {
+        const k = ptKey(p);
+        let e = rec.pts[k];
+        if (!e && navigator.onLine) {
+          e = await fetchPics(p, hs, sh).catch(() => null);
+          if (e) { rec.pts[k] = e; await db.set(key, rec).catch(() => {}); }
+        }
+        if (!e) st.missing = true; else { hs.push(...e.hs); (e.sh || []).forEach((x) => sh.add(x)); }
+        res.get(k).ok(e ? e.blobs.map((b) => URL.createObjectURL(b)) : []);
+      }
+      st.done = true;
+    })();
+    return st;
+  }
+  const storyPics = (p) => prepStory(story.sp, story.v).pr.get(ptKey(p)) || Promise.resolve([]);
+  // תמונות של סיפורים שכבר לא ברשימה – נמחקות
+  async function storyGc() {
+    const keep = new Set((await libLoad()).filter((r) => r.story?.points?.length).map((r) => storyKey(r.story.points, r.story.v)));
+    if (active?.story?.points?.length) keep.add(storyKey(active.story.points, active.story.v));
+    for (const k of await db.keys('sph:')) if (!keep.has(k)) db.del(k).catch(() => {});
+  }
+  // ברקע, כשיש רשת: כל מסלולי הסיפור שברשימה (כך שהתמונות כבר בטלפון לפני שיוצאים)
+  async function prefetchStories() {
+    if (!navigator.onLine || navigator.connection?.saveData) return;
+    for (const r of await libLoad()) if (r.story?.points?.length) prepStory(r.story.points, r.story.v);
   }
   // עלייה/ירידה וגובה – מהפרופיל של המסלול (כשיש)
   const profD = (at) => (prof && route?.total ? (at * prof.total) / route.total : null);
@@ -3753,7 +3845,7 @@
   function loadHero(ch) {
     const i = +ch.dataset.i, p = story?.pts[i];
     if (!p) return;
-    storyPhotos(p).then((list) => {
+    storyPics(p).then((list) => {
       if (!list.length || !ch.isConnected) return;
       const hero = ch.querySelector('.ss-hero'), gal = hero.querySelector('.ss-gal'), dots = hero.querySelector('.ss-dots');
       const first = new Image();
@@ -3963,6 +4055,8 @@
   }
   // הדגמה: מסלול סיפור בכרמל – נכנס לרשימת המסלולים פעם אחת (מחיקה – לא חוזר); גרסה חדשה של הסיפור מחליפה את הישנה
   // במסלול ששמור (אותו id) – בלי לגעת בקטגוריה ובסדר
+  setTimeout(() => { storyGc().catch(() => {}); prefetchStories().catch(() => {}); }, 6000);
+  addEventListener('online', () => setTimeout(() => prefetchStories().catch(() => {}), 3000));
   (async () => {
     const seeded = localStorage.getItem('storyDemo1');
     try {
