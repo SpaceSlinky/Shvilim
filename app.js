@@ -7,7 +7,8 @@
   const GLYPHS = 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf';
   const RTL_PLUGIN = 'https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js';
 
-  if ('serviceWorker' in navigator) {
+  const TRY = /\/try\//.test(location.pathname); // גרסת ניסיון (ענף layout-top): בלי Service Worker – תמיד מהרשת
+  if ('serviceWorker' in navigator && !TRY) {
     // עדכון אוטומטי: כשגרסה חדשה של האפליקציה מותקנת ברקע – טוענים אותה מחדש
     const hadController = !!navigator.serviceWorker.controller;
     // גרסה חדשה – נטענת מחדש רק כשהאפליקציה ברקע (או מיד, אם כבר ברקע), כדי שחזרה אליה לא תיתקע בטעינה מחדש
@@ -1989,7 +1990,9 @@
     const src = plan?.wps.length > 1 ? plan : active; // בתכנון – המסלול שמתכננים
     if (!src) return;
     const all = (src.segs || []).flatMap((sg) => sg.coords).concat((src.waypoints || []).map((w) => w.coord));
-    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top: 40, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
+    // ניסיון: במסלול השורה העליונה היא הכותרת – המסלול מתחתיה
+    const top = src === active && !plan ? $('search-form').getBoundingClientRect().bottom + 16 : 40;
+    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
   }
 
   async function showGpx(text, fit, save = true) {
@@ -3296,9 +3299,10 @@
     const list = $('lib-list'), sec = list.closest('section');
     if (!sec || sec.hidden) return;
     const mh = (e) => { if (!e) return 0; const s = getComputedStyle(e); return e.offsetHeight + parseFloat(s.marginTop) + parseFloat(s.marginBottom); };
-    const ls = getComputedStyle(list), gap = innerHeight - dockEl.getBoundingClientRect().bottom;
+    const ls = getComputedStyle(list);
     const other = mh($('lib-head')) + mh($('lib-tools')) + mh(sec.querySelector('.credits')) + parseFloat(ls.marginTop) + parseFloat(ls.marginBottom);
-    list.style.maxHeight = Math.max(120, (innerHeight * 2) / 3 - gap - other) + 'px';
+    // ניסיון: הרשימה יורדת מלמעלה – עד ~72% מגובה המסך (מתחת נשארת מפה)
+    list.style.maxHeight = Math.max(120, innerHeight * 0.72 - dockEl.getBoundingClientRect().top - other) + 'px';
   }
   addEventListener('resize', fitLibList);
 
@@ -4571,14 +4575,19 @@
   function renderDock() {
     const m = dockMode();
     const modeChanged = !!lastMode && lastMode !== m;
-    if (modeChanged) { dockEl.classList.add('morph'); clearTimeout(renderDock.t); renderDock.t = setTimeout(() => dockEl.classList.remove('morph'), 400); }
+    // ניסיון: הרשימה למעלה, מסלול/תכנון למטה – במעבר ביניהם הדוק נכנס מהכיוון שלו (בלי הנפשת גובה מהמקום הקודם)
+    const flip = modeChanged && (lastMode === 'lib') !== (m === 'lib');
+    if (flip) { dockEl.classList.remove('swap-up', 'swap-down', 'morph'); void dockEl.offsetWidth; dockEl.classList.add(m === 'lib' ? 'swap-down' : 'swap-up'); }
+    else if (modeChanged) { dockEl.classList.add('morph'); clearTimeout(renderDock.t); renderDock.t = setTimeout(() => dockEl.classList.remove('morph'), 400); }
     lastMode = m;
     for (const sec of $('dock-in').querySelectorAll(':scope > section')) sec.hidden = sec.dataset.mode !== m;
     dockEl.dataset.mode = m;
     $('btn-fit').hidden = !(active || plan?.wps.length > 1); // מרכוז על כל המסלול – רק כשיש מסלול
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
-    $('search').classList.toggle('collapsed', m !== 'lib');
+    // ניסיון: במסלול השורה נשארת ומתחלפת לכותרת שלו (שם, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
+    $('search').classList.toggle('collapsed', m !== 'lib' && m !== 'route');
+    $('search').classList.toggle('route', m === 'route');
     layoutTools();
     if (m !== 'lib') closeSearch();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
@@ -4588,6 +4597,9 @@
     const ls = document.querySelector('#dock section[data-mode="lib"]');
     ls.classList.toggle('open', dock.libOpen);
     $('lib-head').setAttribute('aria-expanded', dock.libOpen);
+    $('btn-routes').classList.toggle('on', m === 'lib' && dock.libOpen);
+    $('btn-routes').setAttribute('aria-expanded', m === 'lib' && dock.libOpen);
+    syncDockVars();
     if (m === 'lib') renderLibrary();
     if (typeof syncBack === 'function') setTimeout(syncBack);
   }
@@ -4610,6 +4622,21 @@
     more.addEventListener('transitionend', done);
     setTimeout(done, 400);
   }
+  // ניסיון: הרשימה למעלה – מה שצמוד לתחתית (מיקום, קנה מידה) לא צריך לפנות לה מקום
+  function syncDockVars() {
+    const top = dockEl.dataset.mode === 'lib', r = document.documentElement.style;
+    r.setProperty('--dock-h', (top ? 0 : dockIn.offsetHeight) + 'px');
+    r.setProperty('--dock-now', (top ? 0 : dockEl.offsetHeight) + 'px');
+  }
+  // "מסלולים" – העיגול בקצה השמאלי של השורה העליונה: הרשימה יורדת ממנו ונסגרת אליו
+  $('btn-routes').addEventListener('click', () => { closeSearch(); if (!dock.libOpen) setKnife(false); setLibOpen(!dock.libOpen); }); // כמו בחיפוש – הכלים נסגרים
+  $('search-input').addEventListener('focus', () => { if (dock.libOpen && dockMode() === 'lib') setLibOpen(false); });
+  // נגיעה במפה כשהרשימה פתוחה – רק סוגרת אותה (לא בוחרת משבצת ולא פותחת מידע)
+  $('map').addEventListener('pointerdown', () => {
+    if (dockMode() !== 'lib' || !dock.libOpen) return;
+    longPressAt = Date.now(); // אותה נגיעה לא נחשבת "נגיעה במפה"
+    setLibOpen(false);
+  }, true);
   // ראשי = המסלולים: פתוח/סגור במקום. בפתיחה – הקטגוריות תמיד סגורות
   function setLibOpen(on) {
     if (on && !dock.libOpen) libOpen.clear();
@@ -4757,19 +4784,18 @@
   }
   attachDockDrag($('r-grip'));
   attachDockDrag($('ri-stats'));
-  attachDockDrag(document.querySelector('#dock .r-head'));
 
   // גובה הדוק נקבע לפי התוכן ועובר ברכות (בזמן גרירת פרטי המסלול – צמוד, בלי השהיה).
   // גם משתנה CSS, כדי שקנה המידה וזכויות היוצרים יישבו מעליו
   const dockIn = $('dock-in');
   new ResizeObserver(() => {
-    const h = dockIn.offsetHeight;
-    dockEl.style.height = h + 'px';
-    document.documentElement.style.setProperty('--dock-h', h + 'px');
+    dockEl.style.height = dockIn.offsetHeight + 'px';
+    syncDockVars();
   }).observe(dockIn);
   // מיקום/מצפן צמודים לדוק – לפי הגובה בפועל בכל פריים (גם בזמן הנפשה וגרירה), בלי השהיה
-  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-now', dockEl.offsetHeight + 'px')).observe(dockEl);
+  new ResizeObserver(syncDockVars).observe(dockEl);
   renderDock();
+  if (TRY) setTimeout(() => toast('גרסת ניסיון · המסלולים – בעיגול משמאל למעלה', 4500), 2500);
 
   // ---------- כלים: עיגול ☰ בקצה הימני של שורת החיפוש (וכשאין חיפוש – באותו מקום) ----------
   // נגיעה פותחת: הכלים צומחים ממנו כעיגולים במרחקים שווים (--i = המקום בעמודה, לעיכוב ולמרחק).
@@ -4821,8 +4847,8 @@
     // בהיר/כהה ישב מתחת למצפן, והנגיעה נתפסה בו)
     const fr = $('fabs').getBoundingClientRect(), kr = document.querySelector('#controls .ktools').getBoundingClientRect();
     const kBottom = kr.top + col.offsetHeight + 10 + 172 + 10 + 46; // העמודה כשפתוחה: כפתורים, סליידר, בהיר/כהה
-    $('fabs').classList.toggle('away', ($('dock')?.offsetHeight || 0) > innerHeight * 0.55 || (open && kBottom > fr.top - 8)
-      || (dockMode() === 'lib' && dock.libOpen)); // רשימת המסלולים פתוחה – בלי מיקום/מצפן
+    $('fabs').classList.toggle('away', (dockMode() !== 'lib' && ($('dock')?.offsetHeight || 0) > innerHeight * 0.55) || (open && kBottom > fr.top - 8));
+    // (ניסיון: הרשימה למעלה – המיקום למטה לא מפריע לה)
   }
   function setKnife(on) {
     knifeOpen = on;

@@ -760,3 +760,33 @@ body.night .ss-src a { color: #7db7ec; }
   font: inherit; font-size: 13.5px; text-align: start; color: #6b737a; cursor: pointer; }
 .ss-next.end { cursor: default; }
 body.night .ss-next { color: #a3abb2; }
+
+/* ===== ניסיון (ענף layout-top): המסלולים יורדים מלמעלה; הדוק למטה רק כשיש מסלול / תכנון ===== */
+#btn-routes { position: absolute; left: 0; top: 0; width: var(--kb); height: var(--kb); border: 0; background: none; border-radius: 50%; padding: 0;
+  display: flex; align-items: center; justify-content: center; color: #555; cursor: pointer; transition: opacity .12s; }
+#btn-routes svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+#btn-routes.on { color: var(--green); }
+body.night #btn-routes { color: #ddd; }
+body.night #btn-routes.on { color: #81c784; }
+#search.collapsed #btn-routes, #search.route #btn-routes { opacity: 0; pointer-events: none; }
+/* הרשימה: אותו משטח, מתחת לשורה העליונה ונפתח כלפי מטה; סגור – לא רואים אותו בכלל ("מסלולים" – בעיגול שבשורה) */
+#dock[data-mode="lib"] { top: calc(var(--safe-t, 0px) + 8px + var(--kb) + 6px); bottom: auto; justify-content: flex-start; }
+#dock[data-mode="lib"]:not(:has(section.open)) { box-shadow: none !important; }
+#dock[data-mode="lib"] .lib-head { display: none; }
+#dock[data-mode="lib"] .lib-body .credits { margin-bottom: 10px; }
+/* מעבר בין למעלה (רשימה) ולמטה (מסלול/תכנון): הדוק נכנס מהכיוון שלו */
+#dock.swap-up { animation: dockFromBottom .3s cubic-bezier(.22,1,.36,1); }
+#dock.swap-down { animation: dockFromTop .26s cubic-bezier(.22,1,.36,1); }
+@keyframes dockFromBottom { from { transform: translateY(24px); opacity: 0; } }
+@keyframes dockFromTop { from { transform: translateY(-14px); opacity: 0; } }
+/* במסלול: השורה לא מתכנסת – "חיפוש מקום" נעלם והכותרת של המסלול מופיעה במקומו */
+#search.route #search-input { opacity: 0; transform: scale(.85); transition-duration: .08s; transition-delay: 0s; pointer-events: none; }
+#search.route #search-results { display: none; }
+#rbar { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; padding: 0 calc(var(--kb) + 4px) 0 10px;
+  opacity: 0; visibility: hidden; transition: opacity .08s, visibility 0s .08s; }
+#search.route #rbar { opacity: 1; visibility: visible; transition: opacity .14s ease-out .14s; }
+#rbar .r-title { color: #222; }
+body.night #rbar .r-title { color: #f2f2f2; }
+body.night #rbar .r-title.story { color: #a5d6a7; }
+#rbar .r-title.here { color: #fff; }
+#rbar .r-edit, #rbar .r-exit { padding: 6px 6px; }

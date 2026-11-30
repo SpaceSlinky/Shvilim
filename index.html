@@ -85,12 +85,6 @@
     <!-- מסלול: תצוגה מקדימה (לפני היציאה) או ניווט. שורת מספרים אחת שמשמעותה משתנה לפי המצב ולפי האצבע על הגרף -->
     <section data-mode="route" hidden>
       <button class="grip" id="r-grip" aria-label="גרף"></button>
-      <!-- שם המסלול מימין (במסלול סיפור – כפתור הסיפור ✦; בניווט – הנקודה הבאה), "עריכה" ו"יציאה" משמאל -->
-      <div class="dock-head r-head">
-        <button type="button" id="r-title" class="r-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><b id="ri-name"></b></button>
-        <button type="button" id="r-edit" class="r-edit">עריכה</button>
-        <button type="button" id="r-exit" class="r-exit">יציאה</button>
-      </div>
       <div id="ri-stats" class="stats">
         <div><span id="st-l1" class="lbl"></span><span id="st-v1" class="v"></span></div>
         <div><span id="st-l2" class="lbl"></span><span id="st-v2" class="v"></span></div>
@@ -157,6 +151,14 @@
     <form id="search-form" action="#">
       <input id="search-input" type="search" enterkeyhint="search" placeholder="חיפוש מקום" autocomplete="off">
       <button type="button" id="search-close" aria-label="ניקוי" hidden>✕</button>
+      <!-- ניסיון: "מסלולים" – עיגול בקצה השמאלי של השורה (כמו ☰ מימין); הרשימה יורדת ממנו -->
+      <button type="button" id="btn-routes" aria-label="מסלולים" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="5.5" r="2.2"/><path d="M8.2 18.5h7.3a3.25 3.25 0 0 0 0-6.5h-7a3.25 3.25 0 0 1 0-6.5h7.3"/></svg></button>
+      <!-- במסלול: אותה שורה היא הכותרת – שם המסלול (במסלול סיפור: כפתור הסיפור ✦; בניווט – הנקודה הבאה), עריכה, יציאה -->
+      <div id="rbar" class="r-head">
+        <button type="button" id="r-title" class="r-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><b id="ri-name"></b></button>
+        <button type="button" id="r-edit" class="r-edit">עריכה</button>
+        <button type="button" id="r-exit" class="r-exit">יציאה</button>
+      </div>
     </form>
     <ul id="search-results"></ul>
   </div>

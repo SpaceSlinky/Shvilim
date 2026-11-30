@@ -59,7 +59,7 @@
     if (await idb('readonly', (st) => st.count('elev:' + k)).catch(() => 0)) return true;
     if (!(await hasCellFile(k))) return false;
     try {
-      const res = await fetch(new URL(`tiles/${k}.e.bin?v=1`, root.location?.href).href);
+      const res = await fetch(new URL(`${/\/try\//.test(root.location?.pathname || '') ? '../' : ''}tiles/${k}.e.bin?v=1`, root.location?.href).href);
       if (!res.ok) return false;
       const buf = await res.arrayBuffer();
       await idb('readwrite', (st) => st.put(buf, 'elev:' + k));

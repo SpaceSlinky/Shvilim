@@ -240,17 +240,19 @@ out center tags;`;
   const tileKey = (b) => (Math.abs(b[2] - b[0] - CELL) < 1e-6 && Math.abs(b[3] - b[1] - CELL) < 1e-6
     ? Math.round(b[0] / CELL) + '_' + Math.round(b[1] / CELL) : null);
   let tileIdx = null, tileIdxAt = 0;
+  const TB = /\/try\//.test(root.location?.pathname || '') ? '../' : '';
   async function tileIndex() {
     if (tileIdx && Date.now() - tileIdxAt < 3600e3) return tileIdx;
     try {
-      const res = await fetch('tiles/index.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      const res = await fetch(TB + 'tiles/index.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
       if (res.ok) { const j = await res.json(); tileIdx = j.cells || null; tileD = !!j.d; tileIdxAt = Date.now(); }
     } catch { /* בלי אינדקס – Overpass */ }
     return tileIdx;
   }
   // d – יש גם קבצים דחוסים (<k>.d.json). הקבצים הרגילים נשארים לגרסאות ישנות של האפליקציה
   let tileD = false;
-  const tileUrl = (b) => { const k = tileKey(b); return k && tileIdx?.[k] ? new URL(`tiles/${k}${tileD ? '.d' : ''}.json?h=${tileIdx[k][2]}`, root.location?.href).href : null; };
+  // גרסת ניסיון (/try/) – המפות מהאתר הראשי
+  const tileUrl = (b) => { const k = tileKey(b); return k && tileIdx?.[k] ? new URL(`${TB}tiles/${k}${tileD ? '.d' : ''}.json?h=${tileIdx[k][2]}`, root.location?.href).href : null; };
   async function fromTile(bbox, signal) {
     await tileIndex();
     const u = tileUrl(bbox);
