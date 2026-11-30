@@ -116,6 +116,7 @@
       dim: { type: 'geojson', data: { type: 'Feature', properties: {},
         geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } },
       wpts: { type: 'geojson', data: empty },
+      story: { type: 'geojson', data: empty },
       acc: { type: 'geojson', data: empty },
       // רקעים אונליין (דורשים אינטרנט)
       // תצלום אוויר: דרך esrifb:// – איפה שיש רזולוציה גבוהה מציגים אותה; איפה ש-Esri מחזיר תמונת
@@ -277,6 +278,14 @@
           'circle-color': ['match', ['get', 'kind'], 'start', '#1a9b3c', '#c62828'] } },
       { id: 'wpts', type: 'circle', source: 'wpts',
         paint: { 'circle-radius': 6, 'circle-color': '#f39c12', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } },
+      // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה)
+      { id: 'story-pt', type: 'circle', source: 'story',
+        paint: { 'circle-radius': ['case', ['get', 'sel'], 13, 10], 'circle-color': ['case', ['get', 'sel'], '#e65100', '#1f5f3a'],
+          'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' } },
+      { id: 'story-num', type: 'symbol', source: 'story',
+        layout: { 'text-field': ['to-string', ['get', 'n']], 'text-font': FONT, 'text-size': ['case', ['get', 'sel'], 13, 11.5],
+          'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'text-color': '#ffffff' } },
       // האצבע על הגרף: הקטע המסומן – רצועה מלאה בצבע השביל לכל הרוחב (בלי מסגרת לבנה; שביל לבן – לבן עם קו מתאר כהה דק),
       // ושאר המסלול דוהה בינתיים (SCRUB_FADE);
       // אצבע אחת – שברון לבן בקצה שזז עם האצבע, בכיוון ההליכה; שתי אצבעות – שני קווים לבנים ניצבים בקצוות הטווח
@@ -1535,6 +1544,7 @@
   const INFO_LAYERS = ['trail', 'bike', 'path-bike', 'path', 'track', 'minor', 'medium', 'major', 'water', 'poi-icon', 'peak'];
   map.on('click', (e) => {
     if (e.shvSel || inMaps() || plan || Date.now() - longPressAt < 800) return;
+    if (storyHit(e.point)) return; // נקודה של מסלול סיפור – הכרטיס שלה ולא המידע
     // חלון פתוח – נגיעה (בכל מקום) רק סוגרת אותו
     if (infoPop) { infoPop.remove(); infoPop = null; return; }
     if (Date.now() - infoClosedAt < 700) return;
@@ -1941,6 +1951,7 @@
     map.getSource('route').setData(routeFeatures(a.segs));
     map.getSource('wpts').setData({ type: 'FeatureCollection',
       features: (a.waypoints || []).map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: { name: w.name } })) });
+    setStory(a);
     walkedAt = -1;
     applyLayers();
     renderDock();
@@ -1989,6 +2000,7 @@
     syncRotate();
     map.getSource('route').setData(empty);
     map.getSource('wpts').setData(empty);
+    setStory(null);
     setWalked(null);
     clearScrub();
     applyLayers();
@@ -3118,6 +3130,7 @@
       waypoints: a.waypoints,
       len: segsToLines(a.segs).reduce((s2, l) => s2 + l.reduce((acc, p, j) => (j ? acc + Geo.haversine(l[j - 1], p) : 0), 0), 0),
       gain: a.gain, loss: a.loss, updated: Date.now() };
+    if (a.story) entry.story = a.story; // מסלול סיפור – הנקודות נשמרות איתו (בלי לדרוס כשאין)
     const i = lib.findIndex((r) => r.id === entry.id);
     if (i >= 0) lib[i] = { ...lib[i], ...entry, gain: entry.gain ?? lib[i].gain, loss: entry.loss ?? lib[i].loss };
     else lib.push({ ...entry, created: Date.now() });
@@ -3181,6 +3194,7 @@
     // שורה אחת: מימין שם המסלול, משמאל האורך בק"מ
     const name = sel && lsel.editing ? editField(r.name, (v) => renameRoute(r.id, v)) : el('div', 'c-name', r.name);
     row.append(g, name, el('span', 'c-len', (r.len / 1000).toFixed(1) + ' ק"מ'));
+    if (r.story?.points?.length && !(sel && lsel.editing)) { const b = el('span', 'c-story'); b.innerHTML = STORY_SVG; b.title = 'מסלול סיפור'; name.append(b); }
     row.addEventListener('click', () => { if (dragJustEnded) return; if (!(sel && lsel.editing)) libSelect(r.id); });
     row.addEventListener('dblclick', () => { if (!lsel.editing) openFromLib(r.id); }); // נגיעה כפולה – פותחת
     g.addEventListener('pointerdown', (e) => startDrag(e, row, 'route', r.id, true));
@@ -3615,6 +3629,153 @@
     else if (!active?.nav && watchId != null) stopGps(); // לא בניווט – לא צורכים סוללה ברקע
   });
 
+  // ---------- מסלול סיפור: נקודות ממוספרות לאורך המסלול, כל אחת עם סיפור, תמונות ונתונים ----------
+  // רשימה בדוק (מספר · שם · מרחק מההתחלה); נגיעה בשורה או בנקודה במפה – המפה עפה אליה ונפתח כרטיס חלקי בתחתית המסך
+  // (כמו חלון התמונות), ונגיעה בכרטיס – מסך מלא לקריאה. "חזור" – מסך מלא → חלקי → סגור. בניווט – הכרטיס נפתח לבד
+  // כשמגיעים לנקודה. לא בכל נקודה יש הכול: סיפור, "מעניין לדעת", היסטוריה, מעשי – רק מה שיש.
+  const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z"/><path d="M12 6v13.5"/></svg>';
+  let story = null; // { pts: [{ name, coord, at, n, … }], sel }
+  function setStory(a) {
+    const sp = a?.story?.points;
+    if (!sp?.length || !route) { story = null; drawStory(); renderStoryList(); if ($('story-dlg').open) closeStoryAll(); return; }
+    // המקום של כל נקודה על המסלול – לפי הנקודה הקרובה בקו (גם אחרי עריכה של המסלול)
+    const pts = sp.map((p) => {
+      let b = Infinity, at = 0;
+      route.pts.forEach((q, j) => { const d = Geo.haversine(p.coord, q); if (d < b) { b = d; at = route.cum[j]; } });
+      return { ...p, at };
+    }).sort((x, y) => x.at - y.at);
+    pts.forEach((p, i) => (p.n = i + 1));
+    story = { pts, sel: -1, seen: new Set() };
+    drawStory(); renderStoryList();
+  }
+  function drawStory() {
+    map.getSource('story')?.setData(!story ? empty : { type: 'FeatureCollection', features: story.pts.map((p, i) => ({ type: 'Feature',
+      geometry: { type: 'Point', coordinates: p.coord }, properties: { n: p.n, i, sel: i === story.sel } })) });
+  }
+  function renderStoryList() {
+    const box = $('ri-story');
+    box.hidden = !story;
+    if (!story) return box.replaceChildren();
+    box.replaceChildren(...story.pts.map((p, i) => {
+      const b = el('button', 'st-row' + (i === story.sel ? ' sel' : ''));
+      b.append(el('span', 'st-n', String(p.n)), el('span', 'st-rname', p.name), el('span', 'st-at', p.at < 50 ? 'התחלה' : Geo.fmtDist(p.at)));
+      b.addEventListener('click', () => openStory(i));
+      return b;
+    }));
+  }
+  // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
+  const storyPhotoCache = new Map();
+  function storyPhotos(p) {
+    const key = p.coord.join();
+    if (!storyPhotoCache.has(key)) storyPhotoCache.set(key, (async () => {
+      let list = [];
+      if (p.ph) try { list = await photoUrls(p.ph); } catch { /* ignore */ }
+      if (list.length < 3 && navigator.onLine) try { list = [...list, ...(await nearbyPhotos({ lng: p.coord[0], lat: p.coord[1] }))]; } catch { /* ignore */ }
+      const seen = new Set();
+      return list.filter((u) => u && !u.startsWith('video:') && !seen.has(photoKey(u)) && seen.add(photoKey(u))).slice(0, 8);
+    })());
+    return storyPhotoCache.get(key);
+  }
+  // גובה הנקודה – מהפרופיל של המסלול (כשיש)
+  function storyEle(p) {
+    if (!prof || !route?.total) return null;
+    const d = (p.at * prof.total) / route.total;
+    let k = 0;
+    while (k < prof.dist.length - 1 && prof.dist[k] < d) k++;
+    return Math.round(prof.ele[k]);
+  }
+  const sec = (title, inner) => `<section><h4>${title}</h4>${inner}</section>`;
+  async function openStory(i, { fly = true } = {}) {
+    if (!story) return;
+    const dlg = $('story-dlg');
+    story.sel = i; drawStory(); renderStoryList();
+    const p = story.pts[i];
+    dlg.querySelector('.st-n').textContent = p.n;
+    dlg.querySelector('.st-name').textContent = p.name;
+    const facts = [...(p.facts || [])];
+    const ele = storyEle(p);
+    const where = [p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
+    dlg.querySelector('.st-where').textContent = where;
+    dlg.querySelector('.st-body').innerHTML =
+      (p.teaser ? `<p class="st-teaser">${esc(p.teaser)}</p>` : '') +
+      (p.story ? `<p>${esc(p.story)}</p>` : '') +
+      (facts.length ? sec('מעניין לדעת', '<ul>' + facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : '') +
+      (p.history ? sec('היסטוריה', `<p>${esc(p.history)}</p>`) : '') +
+      (p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : '');
+    dlg.querySelector('.st-scroll').scrollTop = 0;
+    // תמונות: הראשונה גדולה, השאר – פס קטן (במסך מלא); נגיעה – חלון התמונות
+    const hero = dlg.querySelector('.st-hero'), thumbs = dlg.querySelector('.st-thumbs');
+    hero.hidden = true; thumbs.replaceChildren(); hero.querySelector('img').removeAttribute('src');
+    storyPhotos(p).then((list) => {
+      if (story?.sel !== i || !list.length) return;
+      const img = hero.querySelector('img');
+      img.onload = () => { if (story?.sel === i) hero.hidden = false; };
+      img.src = list[0];
+      img.onclick = (e) => { e.stopPropagation(); showPhoto(null, p.name, list); };
+      thumbs.replaceChildren(...list.slice(1).map((u, k) => {
+        const t = el('img'); t.loading = 'lazy'; t.src = u; t.alt = '';
+        t.onclick = (e) => { e.stopPropagation(); showPhoto(null, p.name, [...list.slice(k + 1), ...list.slice(0, k + 1)]); };
+        return t;
+      }));
+    });
+    if (!dlg.open) { dlg.classList.remove('full'); dlg.showModal(); }
+    // המפה – אל הנקודה, מעל הכרטיס (offset ולא padding – כדי שלא יישאר ריפוד במפה)
+    if (fly) requestAnimationFrame(() => {
+      const card = dlg.querySelector('.st-card').getBoundingClientRect();
+      const free = Math.max(120, card.top); // החלק הפנוי מעל הכרטיס
+      map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 15), offset: [0, free / 2 - innerHeight / 2], duration: 700, easing: SOFT });
+    });
+  }
+  function closeStoryAll() {
+    const dlg = $('story-dlg');
+    dlg.classList.remove('full');
+    if (dlg.open) HTMLDialogElement.prototype.close.call(dlg);
+  }
+  { const dlg = $('story-dlg');
+    // "חזור" / Esc: מסך מלא → כרטיס חלקי → סגור
+    dlg.close = function () { if (this.classList.contains('full')) { this.classList.remove('full'); setTimeout(syncBack); return; } closeStoryAll(); };
+    dlg.addEventListener('cancel', (e) => { if (dlg.classList.contains('full')) { e.preventDefault(); dlg.classList.remove('full'); } });
+    dlg.addEventListener('close', () => { if (story) { story.sel = -1; drawStory(); renderStoryList(); } });
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg) return closeStoryAll(); // מחוץ לכרטיס – סוגר
+      if (e.target.closest('.st-x')) return closeStoryAll();
+      const nav = e.target.closest('.st-prev, .st-next');
+      if (nav) { const d = nav.classList.contains('st-next') ? 1 : -1; return openStory((story.sel + d + story.pts.length) % story.pts.length); }
+      if (!dlg.classList.contains('full')) { dlg.classList.add('full'); setTimeout(syncBack); } // נגיעה בכרטיס – מסך מלא
+    });
+  }
+  // נגיעה בנקודה במפה (אזור נגיעה רחב – ~14 פיקסלים מכל צד)
+  map.on('click', (e) => {
+    if (!story || plan || !map.getLayer('story-pt')) return;
+    const { x, y } = e.point;
+    const f = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ['story-pt'] })[0];
+    if (f) openStory(f.properties.i);
+  });
+  const storyHit = (pt) => !!(story && map.getLayer('story-pt') && map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['story-pt'] }).length);
+  // בניווט: מגיעים לנקודה (עד 40 מ') – הכרטיס שלה נפתח לבד, פעם אחת לכל נקודה
+  function storyArrive(pos) {
+    if (!story || !active?.nav || document.querySelector('dialog[open]')) return;
+    const i = story.pts.findIndex((p, k) => !story.seen.has(k) && Geo.haversine(p.coord, pos) < 40);
+    if (i < 0) return;
+    story.seen.add(i);
+    openStory(i, { fly: false });
+  }
+  // הדגמה: מסלול סיפור בכרמל (דמה) – נכנס לרשימת המסלולים פעם אחת; מחיקה שלו – לא חוזר
+  (async () => {
+    if (localStorage.getItem('storyDemo1')) return;
+    try {
+      const j = await (await fetch('stories/carmel-kelah.json')).json();
+      const lib = await libLoad();
+      if (!lib.some((r) => r.id === j.id)) {
+        const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
+        lib.push({ ...j, len, created: Date.now(), updated: Date.now() });
+        await db.set('library', lib);
+      }
+      localStorage.setItem('storyDemo1', '1');
+      if (dockMode() === 'lib') renderLibrary();
+    } catch { /* ננסה בפתיחה הבאה */ }
+  })();
+
   // ---------- מיקום ביחס למסלול ----------
   function updateStatus() {
     if (!route || route.pts.length < 2) return;
@@ -3624,6 +3785,7 @@
       prevAlong = r.along;
       setWalked(r.along);
       logPace(r.along);
+      storyArrive(lastPos.p);
     }
     renderRouteInfo();
   }
@@ -3796,7 +3958,7 @@
     bike: ['bike', 'path-bike'],
     places: ['place-minor', 'place-major', 'ov-city', 'ovh-place'],
     parking: ['parking-icon', 'parking-label'],
-    route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts'],
+    route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts', 'story-pt', 'story-num'],
   };
   const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'parking-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
   const layerPrefs = Object.assign(
