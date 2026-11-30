@@ -738,3 +738,6 @@ body.night .st-body h4 { color: #81c784; }
 #story-dlg.full .st-thumbs:not(:empty) { display: flex; gap: 8px; overflow-x: auto; margin-top: 14px; padding-bottom: 4px; }
 .st-thumbs img { flex: none; width: 92px; height: 70px; object-fit: cover; border-radius: 10px; cursor: zoom-in; }
 #story-dlg:not(.full) .st-card { cursor: pointer; }
+.st-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
+body.night .st-src a { color: #7db7ec; }
+#story-dlg:not(.full) .st-src { display: none; }

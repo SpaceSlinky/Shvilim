@@ -3701,7 +3701,8 @@
       (p.story ? `<p>${esc(p.story)}</p>` : '') +
       (facts.length ? sec('מעניין לדעת', '<ul>' + facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : '') +
       (p.history ? sec('היסטוריה', `<p>${esc(p.history)}</p>`) : '') +
-      (p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : '');
+      (p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : '') +
+      (p.src?.length ? `<section class="st-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : '');
     dlg.querySelector('.st-scroll').scrollTop = 0;
     // תמונות: הראשונה גדולה, השאר – פס קטן (במסך מלא); נגיעה – חלון התמונות
     const hero = dlg.querySelector('.st-hero'), thumbs = dlg.querySelector('.st-thumbs');
@@ -3760,17 +3761,22 @@
     story.seen.add(i);
     openStory(i, { fly: false });
   }
-  // הדגמה: מסלול סיפור בכרמל (דמה) – נכנס לרשימת המסלולים פעם אחת; מחיקה שלו – לא חוזר
+  // הדגמה: מסלול סיפור בכרמל – נכנס לרשימת המסלולים פעם אחת (מחיקה – לא חוזר); גרסה חדשה של הסיפור מחליפה את הישנה
+  // במסלול ששמור (אותו id) – בלי לגעת בקטגוריה ובסדר
   (async () => {
-    if (localStorage.getItem('storyDemo1')) return;
+    const seeded = localStorage.getItem('storyDemo1');
     try {
       const j = await (await fetch('stories/carmel-kelah.json')).json();
       const lib = await libLoad();
-      if (!lib.some((r) => r.id === j.id)) {
+      const old = lib.find((r) => r.id === j.id);
+      if (old) {
+        if ((old.story?.v || 1) >= j.story.v) return;
+        Object.assign(old, { story: j.story, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
+      } else if (!seeded) {
         const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
         lib.push({ ...j, len, created: Date.now(), updated: Date.now() });
-        await db.set('library', lib);
-      }
+      } else return;
+      await db.set('library', lib);
       localStorage.setItem('storyDemo1', '1');
       if (dockMode() === 'lib') renderLibrary();
     } catch { /* ננסה בפתיחה הבאה */ }
