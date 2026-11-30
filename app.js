@@ -1989,7 +1989,9 @@
     const src = plan?.wps.length > 1 ? plan : active; // בתכנון – המסלול שמתכננים
     if (!src) return;
     const all = (src.segs || []).flatMap((sg) => sg.coords).concat((src.waypoints || []).map((w) => w.coord));
-    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top: 40, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
+    // במסלול השורה העליונה היא הכותרת – המסלול מתחתיה
+    const top = src === active && !plan ? $('search-form').getBoundingClientRect().bottom + 16 : 40;
+    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
   }
 
   async function showGpx(text, fit, save = true) {
@@ -2446,7 +2448,6 @@
     const total = route.total;
     const bike = !!active.opts?.bike;
     const nav = !!active.nav;
-    $('ri-name').textContent = active.name || 'מסלול';
     // התקדמות על הגרף (רק בניווט)
     const atP = nav && prevAlong != null && prof ? (prevAlong * prof.total) / (total || 1) : null;
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
@@ -2504,28 +2505,44 @@
     const t0 = Date.now();
     const iv = setInterval(() => { if (lastPos || watchId == null || Date.now() - t0 > ms) { clearInterval(iv); res(lastPos); } }, 250);
   });
+  // ניסיון לצאת לדרך: GPS עד שיש מיקום; ליד המסלול – הניווט מתחיל, רחוק – ה-GPS נכבה שוב (אם לא היה דלוק)
+  // quiet – מהסיפור: בלי הודעות על הכפתור, והמפה לא זזה מתחת לספר
+  let starting = false;
+  const farMsg = (off) => `הניווט מתחיל ליד המסלול · ${Geo.fmtDist(off)} ממך`;
+  async function tryStart(quiet = false) {
+    if (!active || active.nav || starting) return { busy: true };
+    starting = true;
+    try {
+      const hadGps = watchId != null;
+      startGps();
+      if (!lastPos && !quiet) goSay('מחפש מיקום…', true);
+      const pos = await waitFix(20000);
+      if (!active || active.nav) return { busy: true };
+      const r = pos && Geo.locate(route, pos.p, null);
+      const lim = Math.max(NEAR_ROUTE, pos?.accuracy || 0);
+      if (!r || r.off > lim) {
+        if (!hadGps) stopGps();
+        return { pos, off: r?.off };
+      }
+      if (!quiet) goSay('');
+      active.nav = true; prevAlong = null; paceLog = null;
+      syncRotate();
+      db.set('active', active);
+      startGps();
+      // מתחת לספר: המפה קופצת אליך בלי הנפשה, והמעקב מתחיל כשהספר נסגר (בזמן הקריאה – בלי ציור)
+      if (quiet && sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
+      else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
+      if (!compassMode && (await enableOrientation())) { compassMode = true; updateCompassIcon(); }
+      setDockOpen(false);
+      updateStatus();
+      return { ok: true };
+    } finally { starting = false; }
+  }
   $('ri-go').addEventListener('click', async () => {
     if (!active || goWait) return;
-    const hadGps = watchId != null;
-    startGps();
-    if (!lastPos) goSay('מחפש מיקום…', true);
-    const pos = await waitFix(20000);
-    if (!active) return;
-    const r = pos && Geo.locate(route, pos.p, null);
-    const lim = Math.max(NEAR_ROUTE, pos?.accuracy || 0);
-    if (!r || r.off > lim) {
-      if (!hadGps) stopGps();
-      return goSay(!pos ? 'לא נמצא מיקום · נסו שוב' : `רחוק מהמסלול (${Geo.fmtDist(r.off)}) · יוצאים לדרך רק ממנו`);
-    }
-    goSay('');
-    active.nav = true; prevAlong = null; paceLog = null;
-    syncRotate();
-    db.set('active', active);
-    startGps(); setFollow(true);
-    if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) });
-    if (!compassMode && (await enableOrientation())) { compassMode = true; updateCompassIcon(); }
-    setDockOpen(false);
-    updateStatus();
+    const r = await tryStart();
+    if (r.ok || r.busy) return;
+    goSay(!r.pos ? 'לא נמצא מיקום · נסו שוב' : farMsg(r.off));
   });
   // ---------- כיול אישי: זמן התנועה בפועל (בלי עצירות) מול ההערכה, על הקטע שהלכת ----------
   let paceLog = null; // { from, along, moving(ms), t, p }
@@ -3684,14 +3701,15 @@
     const i = story.pts.findIndex((p) => p.at >= prevAlong - 40);
     return i < 0 ? null : { i, d: Math.max(0, story.pts[i].at - prevAlong) };
   }
+  // הכותרת למעלה: שם המסלול; במסלול סיפור – כפתור הסיפור (✦), ובניווט – הנקודה הבאה ועוד כמה מטרים
   function renderStoryBtn() {
-    const b = $('ri-story');
-    b.hidden = !story;
-    if (!story) return;
-    const nx = storyNext();
-    const here = nx && nx.d <= 40;
-    b.classList.toggle('here', !!here);
-    b.querySelector('span').textContent = nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : `סיפור הדרך · ${story.pts.length} נקודות`;
+    const b = $('r-title');
+    b.classList.toggle('story', !!story);
+    const nx = story && storyNext();
+    const here = !!(nx && nx.d <= 40);
+    b.classList.toggle('here', here);
+    $('ri-name').textContent = nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : (active?.name || 'מסלול');
+    if (story) b.setAttribute('aria-label', 'סיפור הדרך: ' + $('ri-name').textContent); else b.removeAttribute('aria-label');
   }
   // בניווט: הגעת לנקודה (עד 40 מ') – רטט קצר, והכפתור מודגש (לא נפתח שום דבר מעל הניווט)
   function storyArrive(pos) {
@@ -3702,10 +3720,16 @@
     try { navigator.vibrate?.(60); } catch { /* ignore */ }
     drawStory();
   }
-  $('ri-story').addEventListener('click', () => {
+  // נגיעה בכותרת: הספר נפתח מיד; ליד המסלול – גם הניווט מתחיל מתחתיו, ורחוק – שורה קטנה בראש הספר
+  $('r-title').addEventListener('click', async () => {
     if (!story) return;
     const nx = storyNext();
     openSheet(nx ? nx.i : Math.max(0, story.sel));
+    if (active?.nav) return;
+    const r = await tryStart(true);
+    if (r.ok || r.busy || !sheetOpen()) return;
+    sNote.textContent = !r.pos ? 'לא נמצא מיקום · הניווט לא התחיל' : farMsg(r.off);
+    sNote.hidden = false;
   });
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
@@ -3816,7 +3840,7 @@
   function storyEle(p) { const d = profD(p.at); return d == null ? null : Math.round(eleAt(prof, d)); }
 
   // ---------- הגיליון: עמוד לכל נקודה, דפדוף בהחלקה ----------
-  const sheet = $('story-sheet'), sPages = sheet.querySelector('.ss-pages');
+  const sheet = $('story-sheet'), sPages = sheet.querySelector('.ss-pages'), sNote = sheet.querySelector('.ss-note');
   const sheetOpen = () => !sheet.hidden;
   let sheetFollow = false; // בניווט: המעקב אחרי המיקום מושהה בזמן הקריאה, וחוזר בסגירה
   let pageI = -1;
@@ -3961,7 +3985,7 @@
     if (!sheetOpen()) return;
     stopTts();
     const done = () => {
-      sheet.hidden = true; sPages.replaceChildren(); pageI = -1;
+      sheet.hidden = true; sPages.replaceChildren(); pageI = -1; sNote.hidden = true;
       sheet.style.transform = '';
       document.body.classList.remove('story-open');
       if (story) { story.sel = -1; drawStory(); renderRouteInfo(); }
@@ -4555,7 +4579,9 @@
     dockEl.dataset.mode = m;
     $('btn-fit').hidden = !(active || plan?.wps.length > 1); // מרכוז על כל המסלול – רק כשיש מסלול
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
-    $('search').classList.toggle('collapsed', m !== 'lib');
+    // במסלול השורה נשארת ומתחלפת לכותרת שלו (שם, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
+    $('search').classList.toggle('collapsed', m !== 'lib' && m !== 'route');
+    $('search').classList.toggle('route', m === 'route');
     layoutTools();
     if (m !== 'lib') closeSearch();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
@@ -4733,7 +4759,6 @@
     el.addEventListener('pointercancel', end);
   }
   attachDockDrag($('r-grip'));
-  attachDockDrag(document.querySelector('#dock .r-title'));
   attachDockDrag($('ri-stats'));
 
   // גובה הדוק נקבע לפי התוכן ועובר ברכות (בזמן גרירת פרטי המסלול – צמוד, בלי השהיה).

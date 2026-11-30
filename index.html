@@ -85,20 +85,12 @@
     <!-- מסלול: תצוגה מקדימה (לפני היציאה) או ניווט. שורת מספרים אחת שמשמעותה משתנה לפי המצב ולפי האצבע על הגרף -->
     <section data-mode="route" hidden>
       <button class="grip" id="r-grip" aria-label="גרף"></button>
-      <!-- שם המסלול מימין, "יציאה" משמאל (בניווט – עוצרת את הניווט) -->
-      <div class="dock-head r-head">
-        <div class="r-title d-title"><b id="ri-name"></b></div>
-        <button id="r-edit" class="r-edit">עריכה</button>
-        <button id="r-exit" class="r-exit">יציאה</button>
-      </div>
       <div id="ri-stats" class="stats">
         <div><span id="st-l1" class="lbl"></span><span id="st-v1" class="v"></span></div>
         <div><span id="st-l2" class="lbl"></span><span id="st-v2" class="v"></span></div>
         <div><span id="st-l3" class="lbl"></span><span id="st-v3" class="v"></span></div>
         <div><span id="st-l4" class="lbl"></span><span id="st-v4" class="v"></span><button id="ri-pace" class="pace" hidden></button></div>
       </div>
-      <!-- מסלול סיפור: כפתור אחד (בניווט – הנקודה הבאה ועוד כמה מטרים); נגיעה – גיליון הסיפור -->
-      <button id="ri-story" class="st-btn" hidden><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><span></span></button>
       <div class="r-more">
         <canvas id="ri-profile" class="profile"></canvas>
       </div>
@@ -159,13 +151,19 @@
     <form id="search-form" action="#">
       <input id="search-input" type="search" enterkeyhint="search" placeholder="חיפוש מקום" autocomplete="off">
       <button type="button" id="search-close" aria-label="ניקוי" hidden>✕</button>
+      <!-- במסלול: אותה שורה היא הכותרת – שם המסלול (במסלול סיפור: כפתור הסיפור ✦; בניווט – הנקודה הבאה), עריכה, יציאה -->
+      <div id="rbar">
+        <button type="button" id="r-title" class="r-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><b id="ri-name"></b></button>
+        <button type="button" id="r-edit" class="r-edit">עריכה</button>
+        <button type="button" id="r-exit" class="r-exit">יציאה</button>
+      </div>
     </form>
     <ul id="search-results"></ul>
   </div>
 
   <!-- תמונה של מקום (מהתגיות שלו ב-OSM); נגיעה סוגרת -->
   <!-- גיליון סיפור הדרך: הדוק מתארך עד ראש המסך; עמוד לכל נקודה, דפדוף בהחלקה -->
-  <section id="story-sheet" hidden><div class="ss-grip" aria-label="חזרה לניווט"></div><div class="ss-pages"></div></section>
+  <section id="story-sheet" hidden><div class="ss-grip" aria-label="חזרה לניווט"></div><div class="ss-note" hidden></div><div class="ss-pages"></div></section>
   <dialog id="photo-dlg"><img id="photo-img" alt=""><video id="photo-vid" controls playsinline preload="metadata" hidden></video><button class="ph-nav" data-d="prev" aria-label="הקודמת"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button class="ph-nav" data-d="next" aria-label="הבאה"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><p id="photo-cap"></p></dialog>
 
   <!-- אישור מחיקה: מה יקרה, ביטול / מחיקה -->
