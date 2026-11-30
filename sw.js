@@ -1,7 +1,7 @@
 /* Service Worker: שומר את האפליקציה, הספריות והגופנים לשימוש אופליין.
    נתוני המפה עצמם נשמרים ב-IndexedDB (ראו app.js).
    קבצי האפליקציה: מוגשים מהמטמון ומתעדכנים ברקע. ספריות וגופנים מ-CDN: מהמטמון בלבד אחרי הפעם הראשונה. */
-const CACHE = 'shvilim-v262';
+const CACHE = 'shvilim-v263';
 const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'display.js', 'platform.js', 'dev.js', 'stories/carmel-kelah.json', 'router.js', 'router-worker.js', 'vt-worker.js', 'lib/geojson-vt.js', 'elev.js', 'app.js', 'land.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/noto-sans-hebrew-hebrew.woff2', 'fonts/noto-sans-hebrew-latin.woff2', 'fonts/noto-sans-hebrew-latin-ext.woff2'];
@@ -69,6 +69,7 @@ self.addEventListener('fetch', (e) => {
   const sameOrigin = url.origin === location.origin;
   if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) return;
   if (sameOrigin && url.pathname.includes('/tiles/')) return; // מפות המשבצות – תמיד מהרשת (נשמרות ב-IndexedDB)
+  if (sameOrigin && url.pathname.includes('/try/')) return; // גרסת ניסיון (מענף אחר) – תמיד מהרשת, לא במטמון של האפליקציה
 
   e.respondWith((async () => {
     const cache = await caches.open(sameOrigin ? CACHE : DATA);
