@@ -3877,29 +3877,42 @@
       setTimeout(syncBack);
     };
     if (now) return done();
-    const r = dockEl.getBoundingClientRect();
+    // מתכווץ חזרה לדוק מהמקום שבו הוא עכשיו (גם באמצע משיכה) – בלי קפיצה
+    const cur = sheet.getBoundingClientRect(), r = dockEl.getBoundingClientRect();
+    sheet.classList.remove('dragging');
+    Object.assign(sheet.style, { transition: 'none', top: cur.top + 'px', left: cur.left + 'px', right: innerWidth - cur.right + 'px', bottom: innerHeight - cur.bottom + 'px', transform: '' });
+    void sheet.offsetHeight;
+    sheet.style.transition = '';
     sheet.classList.add('closing');
-    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px', transform: '' });
-    setTimeout(() => { sheet.classList.remove('closing'); done(); }, 270);
+    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px' });
+    setTimeout(() => { sheet.classList.remove('closing'); done(); }, 280);
   }
-  // משיכה למטה מהידית – הגיליון זז עם האצבע; מספיק רחוק – חזרה לניווט
-  { let y0 = null, moved = false;
+  // משיכה למטה מהידית – הראש של הגיליון יורד עם האצבע (הדוק "מתקצר" חזרה); מספיק רחוק או מהר – חזרה לניווט
+  { let y0 = null, moved = false, top0 = 0, lastY = 0, lastT = 0, v = 0;
     const grip = sheet.querySelector('.ss-grip');
-    grip.addEventListener('pointerdown', (e) => { y0 = e.clientY; moved = false; try { grip.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+    grip.addEventListener('pointerdown', (e) => {
+      y0 = lastY = e.clientY; lastT = e.timeStamp; v = 0; moved = false;
+      try { grip.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
     grip.addEventListener('pointermove', (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
-      moved = true;
-      sheet.style.transition = 'none';
-      sheet.style.transform = `translateY(${Math.max(0, dy)}px)`;
+      if (!moved) { moved = true; top0 = sheet.getBoundingClientRect().top; sheet.classList.add('dragging'); sheet.style.transition = 'none'; }
+      const dt = e.timeStamp - lastT;
+      if (dt > 0) v = 0.7 * v + 0.3 * ((e.clientY - lastY) / dt);
+      lastY = e.clientY; lastT = e.timeStamp;
+      const maxTop = dockEl.getBoundingClientRect().top;
+      sheet.style.top = Math.min(maxTop, top0 + Math.max(0, dy)) + 'px';
     });
     const end = (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0; y0 = null;
+      if (!moved) return closeSheet();
+      if (dy > 70 || v > 0.5) return closeSheet();
+      sheet.classList.remove('dragging');
       sheet.style.transition = '';
-      if (!moved || dy > 70) return closeSheet();
-      sheet.style.transform = '';
+      sheet.style.top = '';
     };
     grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
   }

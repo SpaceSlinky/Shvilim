@@ -705,7 +705,9 @@ body.night .st-btn { background: rgba(129,199,132,.12); color: #a5d6a7; }
   background: #fff; color: #222; box-shadow: 0 2px 14px rgba(0,0,0,.25);
   transition: top .34s cubic-bezier(.22,1,.36,1), left .34s cubic-bezier(.22,1,.36,1), right .34s cubic-bezier(.22,1,.36,1), bottom .34s cubic-bezier(.22,1,.36,1), transform .2s; }
 #story-sheet[hidden] { display: none; }
-#story-sheet.closing { transition: top .26s ease-in, left .26s ease-in, right .26s ease-in, bottom .26s ease-in; }
+#story-sheet.closing { transition: top .28s cubic-bezier(.3,.6,.35,1), left .28s cubic-bezier(.3,.6,.35,1), right .28s cubic-bezier(.3,.6,.35,1), bottom .28s cubic-bezier(.3,.6,.35,1); }
+/* בסגירה התוכן דוהה בזמן שהגיליון מתכווץ – הוא "נוחת" כדוק ולא מתחלף בבת אחת */
+#story-sheet.closing .ss-pages, #story-sheet.closing .ss-grip { opacity: 0; transition: opacity .2s; }
 body.night #story-sheet { background: #262c32; color: #e9ecef; }
 html.glass.g-dock #story-sheet { background: var(--g-bg-dock) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow) !important; }
 body.story-open #fabs { opacity: 0; pointer-events: none; }
