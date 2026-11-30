@@ -1989,9 +1989,7 @@
     const src = plan?.wps.length > 1 ? plan : active; // בתכנון – המסלול שמתכננים
     if (!src) return;
     const all = (src.segs || []).flatMap((sg) => sg.coords).concat((src.waypoints || []).map((w) => w.coord));
-    // במסלול השורה העליונה היא הכותרת – המסלול מתחתיה
-    const top = src === active && !plan ? $('search-form').getBoundingClientRect().bottom + 16 : 40;
-    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
+    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top: 40, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
   }
 
   async function showGpx(text, fit, save = true) {
@@ -4579,9 +4577,8 @@
     dockEl.dataset.mode = m;
     $('btn-fit').hidden = !(active || plan?.wps.length > 1); // מרכוז על כל המסלול – רק כשיש מסלול
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
-    // במסלול השורה נשארת ומתחלפת לכותרת שלו (שם, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
-    $('search').classList.toggle('collapsed', m !== 'lib' && m !== 'route');
-    $('search').classList.toggle('route', m === 'route');
+    // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
+    $('search').classList.toggle('collapsed', m !== 'lib');
     layoutTools();
     if (m !== 'lib') closeSearch();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
@@ -4730,7 +4727,7 @@
   function attachDockDrag(el) {
     let y0 = null, h0 = 0, full = 0, moved = false, track = [];
     el.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('input, button:not(.grip)')) return;
+      if (e.target.closest('input, button:not(.grip):not(.r-title), .r-title.story')) return;
       y0 = e.clientY; moved = false; track = [[e.clientY, e.timeStamp]];
       h0 = more.offsetHeight;
       full = more.scrollHeight;
@@ -4760,6 +4757,7 @@
   }
   attachDockDrag($('r-grip'));
   attachDockDrag($('ri-stats'));
+  attachDockDrag(document.querySelector('#dock .r-head'));
 
   // גובה הדוק נקבע לפי התוכן ועובר ברכות (בזמן גרירת פרטי המסלול – צמוד, בלי השהיה).
   // גם משתנה CSS, כדי שקנה המידה וזכויות היוצרים יישבו מעליו
