@@ -97,8 +97,8 @@
         <div><span id="st-l3" class="lbl"></span><span id="st-v3" class="v"></span></div>
         <div><span id="st-l4" class="lbl"></span><span id="st-v4" class="v"></span><button id="ri-pace" class="pace" hidden></button></div>
       </div>
-      <!-- מסלול סיפור: הנקודות לפי הסדר; נגיעה – המפה עפה אליה ונפתח הכרטיס שלה -->
-      <div id="ri-story" class="st-list" hidden></div>
+      <!-- מסלול סיפור: כפתור אחד (בניווט – הנקודה הבאה ועוד כמה מטרים); נגיעה – גיליון הסיפור -->
+      <button id="ri-story" class="st-btn" hidden><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><span></span></button>
       <div class="r-more">
         <canvas id="ri-profile" class="profile"></canvas>
       </div>
@@ -164,11 +164,8 @@
   </div>
 
   <!-- תמונה של מקום (מהתגיות שלו ב-OSM); נגיעה סוגרת -->
-  <dialog id="story-dlg"><div class="st-card">
-    <div class="st-hero" hidden><img alt=""></div>
-    <div class="st-head"><button class="st-prev" aria-label="הקודמת"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><span class="st-n"></span><div class="st-tt"><h3 class="st-name"></h3><div class="st-where"></div></div><button class="st-next" aria-label="הבאה"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="st-x" aria-label="סגירה">✕</button></div>
-    <div class="st-scroll"><div class="st-body"></div><div class="st-thumbs"></div></div>
-  </div></dialog>
+  <!-- גיליון סיפור הדרך: נפתח מהדוק ומתארך; כל הנקודות בגלילה אחת, המפה ברצועה למעלה עוקבת -->
+  <section id="story-sheet" hidden><div class="ss-grip" aria-label="חזרה לניווט"></div><div class="ss-scroll"></div></section>
   <dialog id="photo-dlg"><img id="photo-img" alt=""><video id="photo-vid" controls playsinline preload="metadata" hidden></video><button class="ph-nav" data-d="prev" aria-label="הקודמת"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><button class="ph-nav" data-d="next" aria-label="הבאה"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><p id="photo-cap"></p></dialog>
 
   <!-- אישור מחיקה: מה יקרה, ביטול / מחיקה -->

@@ -116,7 +116,9 @@
       dim: { type: 'geojson', data: { type: 'Feature', properties: {},
         geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } },
       wpts: { type: 'geojson', data: empty },
-      story: { type: 'geojson', data: empty },
+      // נקודות צמודות מתאחדות לעיגול אחד ("2–3"); s – נבחרת, d – כבר עברת (בניווט)
+      story: { type: 'geojson', data: empty, cluster: true, clusterRadius: 18, clusterMaxZoom: 17,
+        clusterProperties: { lo: ['min', ['get', 'n']], hi: ['max', ['get', 'n']], sel: ['max', ['get', 's']], done: ['min', ['get', 'd']] } },
       acc: { type: 'geojson', data: empty },
       // רקעים אונליין (דורשים אינטרנט)
       // תצלום אוויר: דרך esrifb:// – איפה שיש רזולוציה גבוהה מציגים אותה; איפה ש-Esri מחזיר תמונת
@@ -279,12 +281,17 @@
       { id: 'wpts', type: 'circle', source: 'wpts',
         paint: { 'circle-radius': 6, 'circle-color': '#f39c12', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } },
       // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה)
+      // מרחוק – נקודות קטנות בלי מספר; מקרוב (13+) – עם המספר
       { id: 'story-pt', type: 'circle', source: 'story',
-        paint: { 'circle-radius': ['case', ['get', 'sel'], 13, 10], 'circle-color': ['case', ['get', 'sel'], '#e65100', '#1f5f3a'],
-          'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' } },
-      { id: 'story-num', type: 'symbol', source: 'story',
-        layout: { 'text-field': ['to-string', ['get', 'n']], 'text-font': FONT, 'text-size': ['case', ['get', 'sel'], 13, 11.5],
-          'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], 6, 4],
+            13, ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], 13, ['has', 'point_count'], 12, 10]],
+          'circle-color': ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], '#e65100', '#1f5f3a'],
+          'circle-opacity': ['case', ['==', ['coalesce', ['get', 'done'], ['get', 'd']], 1], 0.45, 1],
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 13, 2], 'circle-stroke-color': '#ffffff',
+          'circle-stroke-opacity': ['case', ['==', ['coalesce', ['get', 'done'], ['get', 'd']], 1], 0.45, 1] } },
+      { id: 'story-num', type: 'symbol', source: 'story', minzoom: 13,
+        layout: { 'text-field': ['case', ['has', 'point_count'], ['concat', ['to-string', ['get', 'lo']], '–', ['to-string', ['get', 'hi']]], ['to-string', ['get', 'n']]],
+          'text-font': FONT, 'text-size': ['case', ['has', 'point_count'], 10.5, 11.5], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#ffffff' } },
       // האצבע על הגרף: הקטע המסומן – רצועה מלאה בצבע השביל לכל הרוחב (בלי מסגרת לבנה; שביל לבן – לבן עם קו מתאר כהה דק),
       // ושאר המסלול דוהה בינתיים (SCRUB_FADE);
@@ -2150,6 +2157,16 @@
       g.fillStyle = color; g.strokeStyle = night ? '#1d2227' : '#fff'; g.lineWidth = 2;
       g.beginPath(); g.arc(X(d), Y(eleAt(p, clampD(d))), 5, 0, 7); g.fill(); g.stroke();
     };
+    // מסלול סיפור: מספר קטן מעל הקו בכל נקודה (נגיעה בו – הסיפור שלה)
+    if (marks.story?.length) {
+      g.font = '600 10.5px "Noto Sans Hebrew", sans-serif'; g.textAlign = 'center';
+      for (const m of marks.story) {
+        const x = X(m.d), y = Y(eleAt(p, clampD(m.d)));
+        g.fillStyle = m.sel ? '#e65100' : night ? '#9aa3ab' : '#6b737a';
+        g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill();
+        g.fillText(String(m.n), Math.min(W - 6, Math.max(6, x)), Math.max(10, y - 6));
+      }
+    }
     if (marks.at != null) dot(marks.at, '#1e88e5');
     if (marks.touch != null) {
       const ends = marks.from != null ? [marks.from, marks.touch] : [marks.touch];
@@ -2460,7 +2477,8 @@
       setStats([['אורך', Geo.fmtDist(total)], ['↗ עלייה', prof ? mtr(prof.gain) : wait], ['↘ ירידה', prof ? mtr(prof.loss) : wait],
         ['⏱ זמן', t != null ? fmtTime(t) : wait]]);
     }
-    drawProfile($('ri-profile'), prof, { at: atP, touch: scrub?.b, from: scrub?.a });
+    drawProfile($('ri-profile'), prof, { at: atP, touch: scrub?.b, from: scrub?.a, story: storyMarks() });
+    renderStoryBtn();
   }
   attachScrub($('ri-profile'), () => prof, (a, b) => {
     scrub = b == null ? { b: a } : { a, b };
@@ -3629,15 +3647,16 @@
     else if (!active?.nav && watchId != null) stopGps(); // לא בניווט – לא צורכים סוללה ברקע
   });
 
-  // ---------- מסלול סיפור: נקודות ממוספרות לאורך המסלול, כל אחת עם סיפור, תמונות ונתונים ----------
-  // רשימה בדוק (מספר · שם · מרחק מההתחלה); נגיעה בשורה או בנקודה במפה – המפה עפה אליה ונפתח כרטיס חלקי בתחתית המסך
-  // (כמו חלון התמונות), ונגיעה בכרטיס – מסך מלא לקריאה. "חזור" – מסך מלא → חלקי → סגור. בניווט – הכרטיס נפתח לבד
-  // כשמגיעים לנקודה. לא בכל נקודה יש הכול: סיפור, "מעניין לדעת", היסטוריה, מעשי – רק מה שיש.
-  const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z"/><path d="M12 6v13.5"/></svg>';
-  let story = null; // { pts: [{ name, coord, at, n, … }], sel }
+  // ---------- מסלול סיפור: נקודות לאורך המסלול, כל אחת עם סיפור, תמונות ונתונים ----------
+  // הניווט נשאר העיקר: בדוק המסלול – כפתור אחד "סיפור הדרך" (בניווט: השם של הנקודה הבאה ועוד כמה מטרים; כשמגיעים –
+  // מודגש ופועם עד שנוגעים). נגיעה – הדוק "מתארך" לגיליון הסיפור (`#story-sheet`, ~85% מהמסך): כל הנקודות בגלילה אחת,
+  // תמונה חתוכה בראש כל פרק, והמפה ברצועה שלמעלה עוקבת אחרי הפרק שקוראים. משיכה למטה / "חזור" – חזרה לניווט.
+  const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>';
+  let story = null; // { pts: [{ name, coord, at, n, … }], sel, seen }
   function setStory(a) {
     const sp = a?.story?.points;
-    if (!sp?.length || !route) { story = null; drawStory(); renderStoryList(); if ($('story-dlg').open) closeStoryAll(); return; }
+    if (sheetOpen()) closeSheet(true);
+    if (!sp?.length || !route) { story = null; drawStory(); renderStoryBtn(); return; }
     // המקום של כל נקודה על המסלול – לפי הנקודה הקרובה בקו (גם אחרי עריכה של המסלול)
     const pts = sp.map((p) => {
       let b = Infinity, at = 0;
@@ -3646,23 +3665,45 @@
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
     story = { pts, sel: -1, seen: new Set() };
-    drawStory(); renderStoryList();
+    drawStory(); renderStoryBtn();
   }
+  const storyDone = (i) => !!(story && (story.seen.has(i) || (active?.nav && prevAlong != null && story.pts[i].at < prevAlong - 40)));
   function drawStory() {
     map.getSource('story')?.setData(!story ? empty : { type: 'FeatureCollection', features: story.pts.map((p, i) => ({ type: 'Feature',
-      geometry: { type: 'Point', coordinates: p.coord }, properties: { n: p.n, i, sel: i === story.sel } })) });
+      geometry: { type: 'Point', coordinates: p.coord }, properties: { n: p.n, s: i === story.sel ? 1 : 0, d: storyDone(i) ? 1 : 0 } })) });
   }
-  function renderStoryList() {
-    const box = $('ri-story');
-    box.hidden = !story;
-    if (!story) return box.replaceChildren();
-    box.replaceChildren(...story.pts.map((p, i) => {
-      const b = el('button', 'st-row' + (i === story.sel ? ' sel' : ''));
-      b.append(el('span', 'st-n', String(p.n)), el('span', 'st-rname', p.name), el('span', 'st-at', p.at < 50 ? 'התחלה' : Geo.fmtDist(p.at)));
-      b.addEventListener('click', () => openStory(i));
-      return b;
-    }));
+  // על הגרף: מיקום כל נקודה (ביחידות של הפרופיל)
+  const storyMarks = () => (story && prof && route?.total ? story.pts.map((p, i) => ({ d: (p.at * prof.total) / route.total, n: p.n, sel: i === story.sel })) : null);
+  // הנקודה הבאה בניווט – הראשונה שעוד לפניך (או שאתה בה)
+  function storyNext() {
+    if (!story || !active?.nav || prevAlong == null) return null;
+    const i = story.pts.findIndex((p) => p.at >= prevAlong - 40);
+    return i < 0 ? null : { i, d: Math.max(0, story.pts[i].at - prevAlong) };
   }
+  function renderStoryBtn() {
+    const b = $('ri-story');
+    b.hidden = !story;
+    if (!story) return;
+    const nx = storyNext();
+    const here = nx && nx.d <= 40;
+    b.classList.toggle('here', !!here);
+    b.querySelector('span').textContent = nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : `סיפור הדרך · ${story.pts.length} נקודות`;
+  }
+  // בניווט: הגעת לנקודה (עד 40 מ') – רטט קצר, והכפתור מודגש (לא נפתח שום דבר מעל הניווט)
+  function storyArrive(pos) {
+    if (!story || !active?.nav) return;
+    const i = story.pts.findIndex((p, k) => !story.seen.has(k) && Geo.haversine(p.coord, pos) < 40);
+    if (i < 0) return;
+    story.seen.add(i);
+    try { navigator.vibrate?.(60); } catch { /* ignore */ }
+    drawStory();
+  }
+  $('ri-story').addEventListener('click', () => {
+    if (!story) return;
+    const nx = storyNext();
+    openSheet(nx ? nx.i : Math.max(0, story.sel));
+  });
+
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
   const storyPhotoCache = new Map();
   function storyPhotos(p) {
@@ -3676,90 +3717,178 @@
     })());
     return storyPhotoCache.get(key);
   }
-  // גובה הנקודה – מהפרופיל של המסלול (כשיש)
-  function storyEle(p) {
-    if (!prof || !route?.total) return null;
-    const d = (p.at * prof.total) / route.total;
-    let k = 0;
-    while (k < prof.dist.length - 1 && prof.dist[k] < d) k++;
-    return Math.round(prof.ele[k]);
-  }
+  // עלייה/ירידה וגובה – מהפרופיל של המסלול (כשיש)
+  const profD = (at) => (prof && route?.total ? (at * prof.total) / route.total : null);
+  function storyEle(p) { const d = profD(p.at); return d == null ? null : Math.round(eleAt(prof, d)); }
+
+  // ---------- הגיליון ----------
+  const sheet = $('story-sheet'), sScroll = sheet.querySelector('.ss-scroll');
+  const sheetOpen = () => !sheet.hidden;
+  let sheetFollow = false; // בניווט: המעקב אחרי המיקום מושהה בזמן הקריאה, וחוזר בסגירה
   const sec = (title, inner) => `<section><h4>${title}</h4>${inner}</section>`;
-  async function openStory(i, { fly = true } = {}) {
-    if (!story) return;
-    const dlg = $('story-dlg');
-    story.sel = i; drawStory(); renderStoryList();
-    const p = story.pts[i];
-    dlg.querySelector('.st-n').textContent = p.n;
-    dlg.querySelector('.st-name').textContent = p.name;
-    const facts = [...(p.facts || [])];
+  function chapterHtml(p, i) {
     const ele = storyEle(p);
-    const where = [p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
-    dlg.querySelector('.st-where').textContent = where;
-    dlg.querySelector('.st-body').innerHTML =
-      (p.teaser ? `<p class="st-teaser">${esc(p.teaser)}</p>` : '') +
-      (p.story ? `<p>${esc(p.story)}</p>` : '') +
-      (facts.length ? sec('מעניין לדעת', '<ul>' + facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : '') +
-      (p.history ? sec('היסטוריה', `<p>${esc(p.history)}</p>`) : '') +
-      (p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : '') +
-      (p.src?.length ? `<section class="st-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : '');
-    dlg.querySelector('.st-scroll').scrollTop = 0;
-    // תמונות: הראשונה גדולה, השאר – פס קטן (במסך מלא); נגיעה – חלון התמונות
-    const hero = dlg.querySelector('.st-hero'), thumbs = dlg.querySelector('.st-thumbs');
-    hero.hidden = true; thumbs.replaceChildren(); hero.querySelector('img').removeAttribute('src');
+    const meta = [p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
+    const nx = story.pts[i + 1];
+    let next = '';
+    if (nx) {
+      const a = profD(p.at), b = profD(nx.at);
+      const st = a != null ? profileStats(prof, a, b) : null;
+      next = `<div class="ss-next">הבאה: ${esc(nx.name)} · עוד ${Geo.fmtDist(nx.at - p.at)}${st ? ` · ${arrowSvg('↗')}${mtr(st.gain)} ${arrowSvg('↘')}${mtr(st.loss)}` : ''}</div>`;
+    } else next = '<div class="ss-next">סוף הדרך</div>';
+    return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><img alt=""></div>
+      <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div>${'speechSynthesis' in window ? '<button class="ss-tts" aria-label="הקראה"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></button>' : ''}</header>
+      <div class="ss-meta">${meta}</div>
+      <div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
+        p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
+        p.history ? sec('היסטוריה', `<p>${esc(p.history)}</p>`) : ''}${p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
+        p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
+      ${next}</article>`;
+  }
+  // תמונה בראש כל פרק – נטענת כשהפרק מתקרב למסך
+  const heroObs = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => {
+    for (const e of ents) if (e.isIntersecting) { heroObs.unobserve(e.target); loadHero(e.target); }
+  }, { root: sScroll, rootMargin: '300px 0px' }) : null;
+  function loadHero(ch) {
+    const i = +ch.dataset.i, p = story?.pts[i];
+    if (!p) return;
     storyPhotos(p).then((list) => {
-      if (story?.sel !== i || !list.length) return;
-      const img = hero.querySelector('img');
-      img.onload = () => { if (story?.sel === i) hero.hidden = false; };
+      if (!list.length || !ch.isConnected) return;
+      const hero = ch.querySelector('.ss-hero'), img = hero.querySelector('img');
+      img.onload = () => { hero.hidden = false; };
       img.src = list[0];
-      img.onclick = (e) => { e.stopPropagation(); showPhoto(null, p.name, list); };
-      thumbs.replaceChildren(...list.slice(1).map((u, k) => {
-        const t = el('img'); t.loading = 'lazy'; t.src = u; t.alt = '';
-        t.onclick = (e) => { e.stopPropagation(); showPhoto(null, p.name, [...list.slice(k + 1), ...list.slice(0, k + 1)]); };
-        return t;
-      }));
-    });
-    if (!dlg.open) { dlg.classList.remove('full'); dlg.showModal(); }
-    // המפה – אל הנקודה, מעל הכרטיס (offset ולא padding – כדי שלא יישאר ריפוד במפה)
-    if (fly) requestAnimationFrame(() => {
-      const card = dlg.querySelector('.st-card').getBoundingClientRect();
-      const free = Math.max(120, card.top); // החלק הפנוי מעל הכרטיס
-      map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 15), offset: [0, free / 2 - innerHeight / 2], duration: 700, easing: SOFT });
+      img.onclick = () => showPhoto(null, p.name, list);
     });
   }
-  function closeStoryAll() {
-    const dlg = $('story-dlg');
-    dlg.classList.remove('full');
-    if (dlg.open) HTMLDialogElement.prototype.close.call(dlg);
+  function storyFly(i, dur = 700) {
+    const p = story.pts[i];
+    const strip = Math.max(90, sheet.getBoundingClientRect().top); // הרצועה הפנויה מעל הגיליון
+    map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 15), offset: [0, strip / 2 - innerHeight / 2], duration: dur, easing: SOFT });
   }
-  { const dlg = $('story-dlg');
-    // "חזור" / Esc: מסך מלא → כרטיס חלקי → סגור
-    dlg.close = function () { if (this.classList.contains('full')) { this.classList.remove('full'); setTimeout(syncBack); return; } closeStoryAll(); };
-    dlg.addEventListener('cancel', (e) => { if (dlg.classList.contains('full')) { e.preventDefault(); dlg.classList.remove('full'); } });
-    dlg.addEventListener('close', () => { if (story) { story.sel = -1; drawStory(); renderStoryList(); } });
-    dlg.addEventListener('click', (e) => {
-      if (e.target === dlg) return closeStoryAll(); // מחוץ לכרטיס – סוגר
-      if (e.target.closest('.st-x')) return closeStoryAll();
-      const nav = e.target.closest('.st-prev, .st-next');
-      if (nav) { const d = nav.classList.contains('st-next') ? 1 : -1; return openStory((story.sel + d + story.pts.length) % story.pts.length); }
-      if (!dlg.classList.contains('full')) { dlg.classList.add('full'); setTimeout(syncBack); } // נגיעה בכרטיס – מסך מלא
+  function setSel(i) {
+    if (!story || story.sel === i) return;
+    story.sel = i; drawStory(); renderRouteInfo();
+  }
+  function openSheet(i = 0) {
+    if (!story) return;
+    stopTts();
+    sScroll.innerHTML = story.pts.map(chapterHtml).join('');
+    for (const ch of sScroll.querySelectorAll('.ss-ch')) heroObs ? heroObs.observe(ch) : loadHero(ch);
+    // נפתח מהגודל של הדוק – כאילו הדוק מתארך
+    const r = dockEl.getBoundingClientRect();
+    Object.assign(sheet.style, { left: r.left + 'px', width: r.width + 'px', bottom: innerHeight - r.bottom + 'px', height: r.height + 'px', transition: 'none' });
+    sheet.hidden = false;
+    document.body.classList.add('story-open');
+    sScroll.scrollTop = 0;
+    const ch = sScroll.querySelector(`.ss-ch[data-i="${i}"]`);
+    if (ch) sScroll.scrollTop = ch.offsetTop;
+    requestAnimationFrame(() => {
+      sheet.style.transition = '';
+      sheet.style.height = Math.round(innerHeight * 0.85 - (innerHeight - r.bottom)) + 'px';
     });
+    if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
+    story.sel = -1; setSel(i);
+    setTimeout(() => storyFly(i), 120);
+    setTimeout(syncBack);
   }
-  // נגיעה בנקודה במפה (אזור נגיעה רחב – ~14 פיקסלים מכל צד)
+  function closeSheet(now = false) {
+    if (!sheetOpen()) return;
+    stopTts();
+    const done = () => {
+      sheet.hidden = true; sScroll.innerHTML = '';
+      document.body.classList.remove('story-open');
+      if (story) { story.sel = -1; drawStory(); renderRouteInfo(); }
+      if (sheetFollow) { sheetFollow = false; if (active?.nav) setFollow(true); }
+      setTimeout(syncBack);
+    };
+    if (now) return done();
+    sheet.style.height = dockEl.getBoundingClientRect().height + 'px';
+    sheet.classList.add('closing');
+    setTimeout(() => { sheet.classList.remove('closing'); done(); }, 260);
+  }
+  // הפרק שקוראים עכשיו – זה שראשו עבר את החלק העליון של הגיליון; המפה עוברת אליו
+  let scrollRaf = 0;
+  sScroll.addEventListener('scroll', () => {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (!story) return;
+      const y = sScroll.scrollTop + sScroll.clientHeight * 0.3;
+      let cur = 0;
+      for (const ch of sScroll.querySelectorAll('.ss-ch')) if (ch.offsetTop <= y) cur = +ch.dataset.i;
+      if (cur !== story.sel) { setSel(cur); stopTts(); storyFly(cur, 600); }
+    });
+  }, { passive: true });
+  // משיכה למטה מראש הגיליון (הידית והכותרת של הפרק הראשון כשבראש) – חזרה לניווט
+  { let y0 = null, h0 = 0, moved = false;
+    sheet.addEventListener('pointerdown', (e) => {
+      const top = sheet.getBoundingClientRect().top;
+      if (!(e.target.closest('.ss-grip') || (sScroll.scrollTop <= 0 && e.clientY - top < 70))) return;
+      y0 = e.clientY; h0 = sheet.offsetHeight; moved = false;
+      try { sheet.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    sheet.addEventListener('pointermove', (e) => {
+      if (y0 == null) return;
+      const dy = e.clientY - y0;
+      if (!moved && Math.abs(dy) < 6) return;
+      moved = true;
+      sheet.style.transition = 'none';
+      sheet.style.height = Math.max(dockEl.offsetHeight, h0 - Math.max(0, dy)) + 'px';
+    });
+    const end = (e) => {
+      if (y0 == null) return;
+      const dy = e.clientY - y0; y0 = null;
+      sheet.style.transition = '';
+      if (moved && dy > 70) closeSheet();
+      else if (moved) sheet.style.height = h0 + 'px';
+      else if (e.target.closest('.ss-grip')) closeSheet();
+    };
+    sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+  }
+  // הקראה בקול (מנוע הקריינות של הטלפון; קול עברי – ברוב מכשירי האנדרואיד)
+  let ttsBtn = null;
+  function stopTts() { try { speechSynthesis.cancel(); } catch { /* ignore */ } ttsBtn?.classList.remove('on'); ttsBtn = null; }
+  sScroll.addEventListener('click', (e) => {
+    const b = e.target.closest('.ss-tts');
+    if (!b) return;
+    if (b === ttsBtn) return stopTts();
+    stopTts();
+    const ch = b.closest('.ss-ch');
+    const text = [ch.querySelector('h3').textContent, ...[...ch.querySelectorAll('.ss-body p, .ss-body li')].map((x) => x.textContent)].join('. ');
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'he-IL';
+    const v = speechSynthesis.getVoices().find((x) => /^he|^iw/i.test(x.lang));
+    if (v) u.voice = v;
+    u.onend = u.onerror = () => { if (ttsBtn === b) stopTts(); };
+    ttsBtn = b; b.classList.add('on');
+    speechSynthesis.speak(u);
+  });
+
+  // נגיעה בנקודה במפה (גם בעיגול מאוחד) – הסיפור שלה
   map.on('click', (e) => {
     if (!story || plan || !map.getLayer('story-pt')) return;
     const { x, y } = e.point;
     const f = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ['story-pt'] })[0];
-    if (f) openStory(f.properties.i);
+    if (!f) return;
+    const n = f.properties.point_count ? f.properties.lo : f.properties.n;
+    if (sheetOpen()) { const ch = sScroll.querySelector(`.ss-ch[data-i="${n - 1}"]`); if (ch) sScroll.scrollTo({ top: ch.offsetTop, behavior: 'smooth' }); }
+    else openSheet(n - 1);
   });
   const storyHit = (pt) => !!(story && map.getLayer('story-pt') && map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['story-pt'] }).length);
-  // בניווט: מגיעים לנקודה (עד 40 מ') – הכרטיס שלה נפתח לבד, פעם אחת לכל נקודה
-  function storyArrive(pos) {
-    if (!story || !active?.nav || document.querySelector('dialog[open]')) return;
-    const i = story.pts.findIndex((p, k) => !story.seen.has(k) && Geo.haversine(p.coord, pos) < 40);
-    if (i < 0) return;
-    story.seen.add(i);
-    openStory(i, { fly: false });
+  // נגיעה קצרה במספר שעל הגרף – הסיפור של הנקודה
+  { const cv = $('ri-profile');
+    let t0 = null;
+    cv.addEventListener('pointerdown', (e) => { t0 = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+    cv.addEventListener('pointerup', (e) => {
+      const s0 = t0; t0 = null;
+      const ms = storyMarks();
+      if (!s0 || !ms || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8 || e.timeStamp - s0.t > 400) return;
+      const r = cv.getBoundingClientRect();
+      const X = (d) => r.left + PPAD.l + (d / (prof.total || 1)) * (r.width - PPAD.l - PPAD.r);
+      let best = -1, bd = 16;
+      ms.forEach((m, i) => { const dx = Math.abs(X(m.d) - e.clientX); if (dx < bd) { bd = dx; best = i; } });
+      if (best >= 0) { setTimeout(() => openSheet(best), 50); }
+    });
   }
   // הדגמה: מסלול סיפור בכרמל – נכנס לרשימת המסלולים פעם אחת (מחיקה – לא חוזר); גרסה חדשה של הסיפור מחליפה את הישנה
   // במסלול ששמור (אותו id) – בלי לגעת בקטגוריה ובסדר
@@ -4373,7 +4502,7 @@
   // כשאין לאן לחזור – הרשומה יורדת, ו"חזור" הבא יוצא מהאפליקציה כרגיל.
   const openDialog = () => [...document.querySelectorAll('dialog[open]')].pop(); // העליון (אישור מעל השכבות)
   function canGoBack() {
-    return !!(openDialog() || !$('dock-ask').hidden || $('search-input').value || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
+    return !!(openDialog() || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
   }
   let backArmed = false, backIgnore = false;
   function syncBack() {
@@ -4386,6 +4515,7 @@
     backArmed = false;
     const d = openDialog();
     if (d) d.close();
+    else if (sheetOpen()) closeSheet();
     else if (!$('dock-ask').hidden) $('dock-ask').hidden = true;
     else if ($('search-input').value) closeSearch();
     else if ((dlSel.size || areaSel.size) && dockMode() === 'lib') { clearMaps(); dlLast = null; }

@@ -685,59 +685,54 @@ body.night #dev-panel button { border-color: #444; background: #2a3036; }
 #dev-panel.peek .dv-row.live { background: rgba(255,255,255,.85); color: #222; border-radius: 10px; padding: 2px 8px 4px; }
 #dev-panel.peek .dv-grp, #dev-panel.peek .dv-foot { border-color: transparent; }
 
-/* ===== מסלול סיפור: רשימת הנקודות בדוק, וכרטיס לכל נקודה (חלקי בתחתית – נגיעה: מסך מלא) ===== */
+/* ===== מסלול סיפור: כפתור בדוק, וגיליון שנפתח ממנו ===== */
 .c-name .c-story { display: inline-block; vertical-align: -2px; margin-inline-start: 6px; }
-.c-story svg { width: 16px; height: 16px; fill: none; stroke: var(--green); stroke-width: 1.25; stroke-linejoin: round; }
+.c-story svg { width: 15px; height: 15px; fill: none; stroke: var(--green); stroke-width: 1.25; stroke-linejoin: round; }
 body.night .c-story svg { stroke: #81c784; }
-.st-list { max-height: 152px; overflow-y: auto; overscroll-behavior: contain; margin: 2px 0 6px; border-top: 1px solid rgba(128,128,128,.2); }
-.st-list[hidden] { display: none; }
-.st-row { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 7px 4px; border: 0;
-  border-bottom: 1px solid rgba(128,128,128,.2); background: none; color: inherit; font: inherit; font-size: 15px; text-align: start; cursor: pointer; }
-.st-row:last-child { border-bottom: 0; }
-.st-row.sel { background: rgba(230,81,0,.1); border-radius: 8px; }
-.st-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1f5f3a; color: #fff; font-size: 12.5px; font-weight: 600; box-shadow: 0 0 0 1.5px #fff; }
-.st-row.sel .st-n { background: #e65100; }
-.st-rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-at { font-size: 13px; color: #7a8288; font-variant-numeric: tabular-nums; }
+.st-btn { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 4px auto 8px; padding: 7px 16px; border: 0; border-radius: 999px;
+  background: rgba(31,95,58,.08); color: var(--green); font: inherit; font-size: 15px; cursor: pointer; max-width: 100%; }
+.st-btn[hidden] { display: none; }
+.st-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-btn svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+body.night .st-btn { background: rgba(129,199,132,.12); color: #a5d6a7; }
+/* הגעת לנקודה – הכפתור מודגש ופועם בעדינות, "קורא" לגעת בו */
+.st-btn.here, body.night .st-btn.here { background: #e65100; color: #fff; animation: stcall 1.6s ease-in-out infinite; }
+@keyframes stcall { 0%, 100% { box-shadow: 0 0 0 0 rgba(230,81,0,.45); } 50% { box-shadow: 0 0 0 7px rgba(230,81,0,0); } }
 
-#story-dlg { position: fixed; inset: auto 10px calc(8px + var(--safe-b, 0px)) 10px; margin: 0 auto; width: auto; max-width: 540px; max-height: 50vh;
-  padding: 0; border: 0; border-radius: 22px; background: #fff; color: #222; box-shadow: 0 8px 30px rgba(0,0,0,.3); overflow: hidden;
-  animation: stin .22s ease-out; }
-#story-dlg::backdrop { background: rgba(0,0,0,.12); }
-#story-dlg.full { inset: 0; max-width: none; max-height: none; height: 100dvh; border-radius: 0; animation: stfull .22s ease-out; }
-@keyframes stin { from { transform: translateY(24px); opacity: 0; } }
-@keyframes stfull { from { transform: translateY(12px); opacity: .85; } }
-body.night #story-dlg { background: #262c32; color: #e9ecef; }
-.st-card { display: flex; flex-direction: column; max-height: inherit; height: 100%; }
-#story-dlg:not(.full) .st-card { max-height: 50vh; }
-.st-hero { flex: none; height: 118px; overflow: hidden; background: #ddd; }
-#story-dlg.full .st-hero { height: 38dvh; background: #111; }
-#story-dlg.full .st-card { padding-top: var(--safe-t, 0px); }
-.st-hero img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
-#story-dlg.full .st-hero img { object-fit: contain; }
-.st-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px; }
-.st-head .st-n { flex: none; width: 28px; height: 28px; font-size: 14px; background: #e65100; box-shadow: none; }
-.st-tt { flex: 1; min-width: 0; }
-.st-name { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.25; }
-.st-where { font-size: 12.5px; color: #7a8288; margin-top: 1px; }
-.st-head button { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
-  background: rgba(128,128,128,.12); color: inherit; font-size: 15px; cursor: pointer; }
-.st-head button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
-.st-scroll { flex: 1; min-height: 0; overflow: hidden; padding: 0 16px 14px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
-#story-dlg.full .st-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: none; mask-image: none; padding-bottom: calc(24px + var(--safe-b, 0px)); }
-.st-body { font-size: 15.5px; line-height: 1.6; }
-.st-body p { margin: 0 0 10px; }
-.st-body .st-teaser { font-weight: 600; }
-.st-body section { margin-top: 14px; }
-.st-body h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #2e7d4f; letter-spacing: .02em; }
-body.night .st-body h4 { color: #81c784; }
-.st-body ul { margin: 0; padding-inline-start: 18px; }
-.st-body li { margin-bottom: 4px; }
-.st-thumbs { display: none; }
-#story-dlg.full .st-thumbs:not(:empty) { display: flex; gap: 8px; overflow-x: auto; margin-top: 14px; padding-bottom: 4px; }
-.st-thumbs img { flex: none; width: 92px; height: 70px; object-fit: cover; border-radius: 10px; cursor: zoom-in; }
-#story-dlg:not(.full) .st-card { cursor: pointer; }
-.st-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
-body.night .st-src a { color: #7db7ec; }
-#story-dlg:not(.full) .st-src { display: none; }
+#story-sheet { position: fixed; z-index: 12; overflow: hidden; display: flex; flex-direction: column; border-radius: calc(var(--kb) / 2);
+  background: #fff; color: #222; box-shadow: 0 2px 14px rgba(0,0,0,.25); transition: height .32s cubic-bezier(.22,1,.36,1); }
+#story-sheet[hidden] { display: none; }
+#story-sheet.closing { transition: height .25s ease-in; }
+body.night #story-sheet { background: #262c32; color: #e9ecef; }
+html.glass.g-dock #story-sheet { background: var(--g-bg-dock) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow) !important; }
+body.story-open #fabs { opacity: 0; pointer-events: none; }
+.ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 22px; z-index: 2; cursor: grab; touch-action: none; }
+.ss-grip::before { content: ""; position: absolute; left: 50%; top: 7px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
+.ss-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 20px; }
+.ss-ch { padding: 0 16px 6px; }
+.ss-ch + .ss-ch { border-top: 1px solid rgba(128,128,128,.22); padding-top: 4px; }
+/* התמונה – חתוכה לרוחב מלא בראש הפרק (בפרק הראשון – בראש הגיליון, בפינות המעוגלות שלו) */
+.ss-hero { margin: 0 -16px 2px; height: 190px; overflow: hidden; background: #ccc; }
+.ss-ch + .ss-ch .ss-hero { margin-top: -4px; }
+.ss-hero img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
+.ss-ch > header { display: flex; align-items: center; gap: 10px; padding-top: 14px; }
+.ss-tt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.ss-n { flex: none; color: #e65100; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ss-ch h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; }
+.ss-meta { font-size: 13px; color: #7a8288; margin: 2px 0 8px; }
+.ss-tts { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(128,128,128,.13); color: inherit; cursor: pointer; }
+.ss-tts svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+.ss-tts.on { background: #e65100; color: #fff; }
+.ss-tts.on svg path { d: path("M7 6h3.5v12H7zM13.5 6H17v12h-3.5z"); }
+.ss-body { font-size: 15.5px; line-height: 1.6; }
+.ss-body p { margin: 0 0 10px; }
+.ss-body .ss-teaser { font-weight: 600; }
+.ss-body section { margin-top: 12px; }
+.ss-body h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
+body.night .ss-body h4 { color: #81c784; }
+.ss-body ul { margin: 0; padding-inline-start: 18px; }
+.ss-body li { margin-bottom: 4px; }
+.ss-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
+body.night .ss-src a { color: #7db7ec; }
+.ss-next { margin: 14px 0 10px; font-size: 13.5px; color: #6b737a; }
+body.night .ss-next { color: #a3abb2; }
