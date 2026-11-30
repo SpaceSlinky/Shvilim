@@ -3649,8 +3649,9 @@
 
   // ---------- מסלול סיפור: נקודות לאורך המסלול, כל אחת עם סיפור, תמונות ונתונים ----------
   // הניווט נשאר העיקר: בדוק המסלול – כפתור אחד "סיפור הדרך" (בניווט: השם של הנקודה הבאה ועוד כמה מטרים; כשמגיעים –
-  // מודגש ופועם עד שנוגעים). נגיעה – הדוק "מתארך" לגיליון הסיפור (`#story-sheet`, ~85% מהמסך): כל הנקודות בגלילה אחת,
-  // תמונה חתוכה בראש כל פרק, והמפה ברצועה שלמעלה עוקבת אחרי הפרק שקוראים. משיכה למטה / "חזור" – חזרה לניווט.
+  // מודגש ופועם עד שנוגעים). נגיעה – הדוק "מתארך" לגיליון הסיפור (`#story-sheet`) שממלא את המסך: כל הנקודות בגלילה אחת;
+  // התמונות של כל פרק נעולות בראש המסך (גלריה – החלקה לצדדים, נקודות למטה) והטקסט נגלל מתחתן, והפרק הבא "דוחף" אותן
+  // ונכנס במקומן. משיכה למטה / "חזור" – חזרה לניווט. (פעם: ~85% מהמסך ומפה ברצועה למעלה שעקבה – "אין מקום")
   const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>';
   let story = null; // { pts: [{ name, coord, at, n, … }], sel, seen }
   function setStory(a) {
@@ -3736,7 +3737,7 @@
       const st = a != null ? profileStats(prof, a, b) : null;
       next = `<div class="ss-next">הבאה: ${esc(nx.name)} · עוד ${Geo.fmtDist(nx.at - p.at)}${st ? ` · ${arrowSvg('↗')}${mtr(st.gain)} ${arrowSvg('↘')}${mtr(st.loss)}` : ''}</div>`;
     } else next = '<div class="ss-next">סוף הדרך</div>';
-    return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><img alt=""></div>
+    return `<article class="ss-ch nohero" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
       <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div>${'speechSynthesis' in window ? '<button class="ss-tts" aria-label="הקראה"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></button>' : ''}</header>
       <div class="ss-meta">${meta}</div>
       <div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
@@ -3754,16 +3755,22 @@
     if (!p) return;
     storyPhotos(p).then((list) => {
       if (!list.length || !ch.isConnected) return;
-      const hero = ch.querySelector('.ss-hero'), img = hero.querySelector('img');
-      img.onload = () => { hero.hidden = false; };
-      img.src = list[0];
-      img.onclick = () => showPhoto(null, p.name, list);
+      const hero = ch.querySelector('.ss-hero'), gal = hero.querySelector('.ss-gal'), dots = hero.querySelector('.ss-dots');
+      const first = new Image();
+      first.onload = () => { if (!ch.isConnected) return; hero.hidden = false; ch.classList.remove('nohero'); };
+      gal.replaceChildren(...list.map((u, k) => {
+        const img = k ? Object.assign(new Image(), { loading: 'lazy' }) : first;
+        img.src = u; img.alt = '';
+        img.onclick = () => showPhoto(null, p.name, [...list.slice(k), ...list.slice(0, k)]);
+        return img;
+      }));
+      dots.replaceChildren(...(list.length > 1 ? list.map((_, k) => Object.assign(document.createElement('i'), { className: k ? '' : 'on' })) : []));
+      // הנקודה הפעילה – לפי התמונה שבמרכז (RTL: scrollLeft שלילי)
+      gal.addEventListener('scroll', () => {
+        const k = Math.round(Math.abs(gal.scrollLeft) / (gal.clientWidth || 1));
+        dots.querySelectorAll('i').forEach((d, j) => d.classList.toggle('on', j === k));
+      }, { passive: true });
     });
-  }
-  function storyFly(i, dur = 700) {
-    const p = story.pts[i];
-    const strip = Math.max(90, sheet.getBoundingClientRect().top); // הרצועה הפנויה מעל הגיליון
-    map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 15), offset: [0, strip / 2 - innerHeight / 2], duration: dur, easing: SOFT });
   }
   function setSel(i) {
     if (!story || story.sel === i) return;
@@ -3774,21 +3781,22 @@
     stopTts();
     sScroll.innerHTML = story.pts.map(chapterHtml).join('');
     for (const ch of sScroll.querySelectorAll('.ss-ch')) heroObs ? heroObs.observe(ch) : loadHero(ch);
-    // נפתח מהגודל של הדוק – כאילו הדוק מתארך
+    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – וממלא את המסך
     const r = dockEl.getBoundingClientRect();
-    Object.assign(sheet.style, { left: r.left + 'px', width: r.width + 'px', bottom: innerHeight - r.bottom + 'px', height: r.height + 'px', transition: 'none' });
+    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px', transition: 'none' });
+    sheet.classList.remove('full');
     sheet.hidden = false;
     document.body.classList.add('story-open');
     sScroll.scrollTop = 0;
     const ch = sScroll.querySelector(`.ss-ch[data-i="${i}"]`);
     if (ch) sScroll.scrollTop = ch.offsetTop;
-    requestAnimationFrame(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
       sheet.style.transition = '';
-      sheet.style.height = Math.round(innerHeight * 0.85 - (innerHeight - r.bottom)) + 'px';
-    });
+      Object.assign(sheet.style, { top: '0px', left: '0px', right: '0px', bottom: '0px' });
+      sheet.classList.add('full');
+    }));
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
     story.sel = -1; setSel(i);
-    setTimeout(() => storyFly(i), 120);
     setTimeout(syncBack);
   }
   function closeSheet(now = false) {
@@ -3802,7 +3810,9 @@
       setTimeout(syncBack);
     };
     if (now) return done();
-    sheet.style.height = dockEl.getBoundingClientRect().height + 'px';
+    const r = dockEl.getBoundingClientRect();
+    sheet.classList.remove('full');
+    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px' });
     sheet.classList.add('closing');
     setTimeout(() => { sheet.classList.remove('closing'); done(); }, 260);
   }
@@ -3816,7 +3826,7 @@
       const y = sScroll.scrollTop + sScroll.clientHeight * 0.3;
       let cur = 0;
       for (const ch of sScroll.querySelectorAll('.ss-ch')) if (ch.offsetTop <= y) cur = +ch.dataset.i;
-      if (cur !== story.sel) { setSel(cur); stopTts(); storyFly(cur, 600); }
+      if (cur !== story.sel) { setSel(cur); stopTts(); }
     });
   }, { passive: true });
   // משיכה למטה מראש הגיליון (הידית והכותרת של הפרק הראשון כשבראש) – חזרה לניווט
@@ -3824,7 +3834,8 @@
     sheet.addEventListener('pointerdown', (e) => {
       const top = sheet.getBoundingClientRect().top;
       if (!(e.target.closest('.ss-grip') || (sScroll.scrollTop <= 0 && e.clientY - top < 70))) return;
-      y0 = e.clientY; h0 = sheet.offsetHeight; moved = false;
+      if (e.target.closest('.ss-gal') && !e.target.closest('.ss-grip')) return; // החלקה בגלריה – לא משיכה
+      y0 = e.clientY; h0 = 0; moved = false;
       try { sheet.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     sheet.addEventListener('pointermove', (e) => {
@@ -3833,15 +3844,15 @@
       if (!moved && Math.abs(dy) < 6) return;
       moved = true;
       sheet.style.transition = 'none';
-      sheet.style.height = Math.max(dockEl.offsetHeight, h0 - Math.max(0, dy)) + 'px';
+      sheet.style.transform = `translateY(${Math.max(0, dy)}px)`;
     });
     const end = (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0; y0 = null;
       sheet.style.transition = '';
+      sheet.style.transform = '';
       if (moved && dy > 70) closeSheet();
-      else if (moved) sheet.style.height = h0 + 'px';
-      else if (e.target.closest('.ss-grip')) closeSheet();
+      else if (!moved && e.target.closest('.ss-grip')) closeSheet();
     };
     sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
   }
