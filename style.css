@@ -699,31 +699,29 @@ body.night .st-btn { background: rgba(129,199,132,.12); color: #a5d6a7; }
 .st-btn.here, body.night .st-btn.here { background: #e65100; color: #fff; animation: stcall 1.6s ease-in-out infinite; }
 @keyframes stcall { 0%, 100% { box-shadow: 0 0 0 0 rgba(230,81,0,.45); } 50% { box-shadow: 0 0 0 7px rgba(230,81,0,0); } }
 
-#story-sheet { position: fixed; z-index: 12; overflow: hidden; display: flex; flex-direction: column; border-radius: calc(var(--kb) / 2);
-  background: #fff; color: #222; box-shadow: 0 2px 14px rgba(0,0,0,.25); --ss-bg: rgba(255,255,255,.97);
-  transition: top .34s cubic-bezier(.22,1,.36,1), left .34s cubic-bezier(.22,1,.36,1), right .34s cubic-bezier(.22,1,.36,1), bottom .34s cubic-bezier(.22,1,.36,1), border-radius .34s, transform .2s; }
-#story-sheet.full { border-radius: 0; padding-top: var(--safe-t, 0px); }
+/* הגיליון – הדוק מתארך עד ראש המסך, עם המרווחים והפינות שלו (נפתח מהמקום של הדוק; inline בזמן ההנפשה) */
+#story-sheet { position: fixed; z-index: 12; top: calc(var(--safe-t, 0px) + 10px); left: 10px; right: 10px; bottom: var(--dock-gap); max-width: 560px; margin: 0 auto;
+  overflow: hidden; display: flex; flex-direction: column; border-radius: calc(var(--kb) / 2);
+  background: #fff; color: #222; box-shadow: 0 2px 14px rgba(0,0,0,.25);
+  transition: top .34s cubic-bezier(.22,1,.36,1), left .34s cubic-bezier(.22,1,.36,1), right .34s cubic-bezier(.22,1,.36,1), bottom .34s cubic-bezier(.22,1,.36,1), transform .2s; }
 #story-sheet[hidden] { display: none; }
-#story-sheet.closing { transition: top .26s ease-in, left .26s ease-in, right .26s ease-in, bottom .26s ease-in, border-radius .26s; }
-body.night #story-sheet { background: #262c32; color: #e9ecef; --ss-bg: rgba(38,44,50,.97); }
+#story-sheet.closing { transition: top .26s ease-in, left .26s ease-in, right .26s ease-in, bottom .26s ease-in; }
+body.night #story-sheet { background: #262c32; color: #e9ecef; }
 html.glass.g-dock #story-sheet { background: var(--g-bg-dock) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow) !important; }
 body.story-open #fabs { opacity: 0; pointer-events: none; }
-.ss-grip { position: absolute; top: var(--safe-t, 0px); left: 0; right: 0; height: 22px; z-index: 3; cursor: grab; touch-action: none; }
-.ss-grip::before { content: ""; position: absolute; left: 50%; top: 7px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
-.ss-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 20px; }
-.ss-ch { padding: 0 16px 6px; }
-.ss-ch + .ss-ch.nohero { border-top: 1px solid rgba(128,128,128,.22); }
-/* התמונות – נעולות בראש המסך בזמן שהטקסט נגלל מתחתן (sticky בתוך הפרק: כשהפרק נגמר, הבא "דוחף" אותן ונכנס במקומן);
-   גלריה – החלקה לצדדים, נקודות קטנות למטה */
-.ss-hero { position: sticky; top: 0; z-index: 2; margin: 0 -16px 2px; height: min(38vh, 340px); overflow: hidden; background: #111; }
+.ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 28px; z-index: 3; cursor: grab; touch-action: none; }
+.ss-grip::before { content: ""; position: absolute; left: 50%; top: 8px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+/* עמוד לכל נקודה: הגלריה למעלה, הטקסט נגלל בתוך העמוד; החלקה לצד – דפדוף (JS) */
+.ss-pages { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.ss-page { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; will-change: transform; }
+.ss-ch { padding: 0 16px 16px; min-height: 100%; box-sizing: border-box; }
+.ss-hero { margin: 0 -16px 2px; height: min(34vh, 300px); overflow: hidden; background: #111; position: relative; }
 .ss-gal { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .ss-gal::-webkit-scrollbar { display: none; }
 .ss-gal img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; display: block; scroll-snap-align: center; cursor: zoom-in; }
 .ss-dots { position: absolute; bottom: 9px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
 .ss-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.5); box-shadow: 0 0 2px rgba(0,0,0,.4); }
 .ss-dots i.on { background: #fff; }
-/* פרק בלי תמונות – הכותרת שלו נעולה בראש במקומן */
-.ss-ch.nohero > header { position: sticky; top: 0; z-index: 2; background: var(--ss-bg); margin: 0 -16px; padding: 14px 16px 6px; }
 .ss-ch > header { display: flex; align-items: center; gap: 10px; padding-top: 14px; }
 .ss-tt { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .ss-n { flex: none; color: #e65100; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -743,5 +741,7 @@ body.night .ss-body h4 { color: #81c784; }
 .ss-body li { margin-bottom: 4px; }
 .ss-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
 body.night .ss-src a { color: #7db7ec; }
-.ss-next { margin: 14px 0 10px; font-size: 13.5px; color: #6b737a; }
+.ss-next { display: block; width: 100%; margin: 14px 0 4px; padding: 12px 0 4px; border: 0; border-top: 1px solid rgba(128,128,128,.22); background: none;
+  font: inherit; font-size: 13.5px; text-align: start; color: #6b737a; cursor: pointer; }
+.ss-next.end { cursor: default; }
 body.night .ss-next { color: #a3abb2; }

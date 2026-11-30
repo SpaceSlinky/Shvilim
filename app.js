@@ -3649,9 +3649,10 @@
 
   // ---------- מסלול סיפור: נקודות לאורך המסלול, כל אחת עם סיפור, תמונות ונתונים ----------
   // הניווט נשאר העיקר: בדוק המסלול – כפתור אחד "סיפור הדרך" (בניווט: השם של הנקודה הבאה ועוד כמה מטרים; כשמגיעים –
-  // מודגש ופועם עד שנוגעים). נגיעה – הדוק "מתארך" לגיליון הסיפור (`#story-sheet`) שממלא את המסך: כל הנקודות בגלילה אחת;
-  // התמונות של כל פרק נעולות בראש המסך (גלריה – החלקה לצדדים, נקודות למטה) והטקסט נגלל מתחתן, והפרק הבא "דוחף" אותן
-  // ונכנס במקומן. משיכה למטה / "חזור" – חזרה לניווט. (פעם: ~85% מהמסך ומפה ברצועה למעלה שעקבה – "אין מקום")
+  // מודגש ופועם עד שנוגעים). נגיעה – הדוק "מתארך" לגיליון הסיפור (`#story-sheet`) כמעט עד ראש המסך, עם המרווחים והפינות
+  // של הדוק. דפדוף כמו בספר: עמוד לכל נקודה – גלריית תמונות למעלה והטקסט מתחת (נגלל בתוך העמוד); החלקה לצד באזור
+  // הטקסט מעבירה עמוד (בעברית – ימינה = הבא, באנגלית – שמאלה). משיכה למטה מהידית / "חזור" – חזרה לניווט.
+  // (פעם: גלילה אחת רציפה עם תמונה נעולה שהפרק הבא דוחף – "לא עובד טוב"; לפני כן ~85% ומפה ברצועה למעלה)
   const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>';
   let story = null; // { pts: [{ name, coord, at, n, … }], sel, seen }
   function setStory(a) {
@@ -3722,22 +3723,24 @@
   const profD = (at) => (prof && route?.total ? (at * prof.total) / route.total : null);
   function storyEle(p) { const d = profD(p.at); return d == null ? null : Math.round(eleAt(prof, d)); }
 
-  // ---------- הגיליון ----------
-  const sheet = $('story-sheet'), sScroll = sheet.querySelector('.ss-scroll');
+  // ---------- הגיליון: עמוד לכל נקודה, דפדוף בהחלקה ----------
+  const sheet = $('story-sheet'), sPages = sheet.querySelector('.ss-pages');
   const sheetOpen = () => !sheet.hidden;
   let sheetFollow = false; // בניווט: המעקב אחרי המיקום מושהה בזמן הקריאה, וחוזר בסגירה
+  let pageI = -1;
+  const rtl = () => getComputedStyle(document.documentElement).direction === 'rtl';
   const sec = (title, inner) => `<section><h4>${title}</h4>${inner}</section>`;
   function chapterHtml(p, i) {
     const ele = storyEle(p);
-    const meta = [p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
+    const meta = [`${p.n} מתוך ${story.pts.length}`, p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
     const nx = story.pts[i + 1];
-    let next = '';
+    let next;
     if (nx) {
       const a = profD(p.at), b = profD(nx.at);
       const st = a != null ? profileStats(prof, a, b) : null;
-      next = `<div class="ss-next">הבאה: ${esc(nx.name)} · עוד ${Geo.fmtDist(nx.at - p.at)}${st ? ` · ${arrowSvg('↗')}${mtr(st.gain)} ${arrowSvg('↘')}${mtr(st.loss)}` : ''}</div>`;
-    } else next = '<div class="ss-next">סוף הדרך</div>';
-    return `<article class="ss-ch nohero" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
+      next = `<button class="ss-next">הבאה: ${esc(nx.name)} · עוד ${Geo.fmtDist(nx.at - p.at)}${st ? ` · ${arrowSvg('↗')}${mtr(st.gain)} ${arrowSvg('↘')}${mtr(st.loss)}` : ''}</button>`;
+    } else next = '<div class="ss-next end">סוף הדרך</div>';
+    return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
       <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div>${'speechSynthesis' in window ? '<button class="ss-tts" aria-label="הקראה"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></button>' : ''}</header>
       <div class="ss-meta">${meta}</div>
       <div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
@@ -3746,10 +3749,7 @@
         p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
       ${next}</article>`;
   }
-  // תמונה בראש כל פרק – נטענת כשהפרק מתקרב למסך
-  const heroObs = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => {
-    for (const e of ents) if (e.isIntersecting) { heroObs.unobserve(e.target); loadHero(e.target); }
-  }, { root: sScroll, rootMargin: '300px 0px' }) : null;
+  // הגלריה בראש העמוד: החלקה לצדדים, נקודות קטנות למטה; נגיעה – חלון התמונות
   function loadHero(ch) {
     const i = +ch.dataset.i, p = story?.pts[i];
     if (!p) return;
@@ -3757,7 +3757,7 @@
       if (!list.length || !ch.isConnected) return;
       const hero = ch.querySelector('.ss-hero'), gal = hero.querySelector('.ss-gal'), dots = hero.querySelector('.ss-dots');
       const first = new Image();
-      first.onload = () => { if (!ch.isConnected) return; hero.hidden = false; ch.classList.remove('nohero'); };
+      first.onload = () => { if (ch.isConnected) hero.hidden = false; };
       gal.replaceChildren(...list.map((u, k) => {
         const img = k ? Object.assign(new Image(), { loading: 'lazy' }) : first;
         img.src = u; img.alt = '';
@@ -3765,9 +3765,8 @@
         return img;
       }));
       dots.replaceChildren(...(list.length > 1 ? list.map((_, k) => Object.assign(document.createElement('i'), { className: k ? '' : 'on' })) : []));
-      // הנקודה הפעילה – לפי התמונה שבמרכז (RTL: scrollLeft שלילי)
       gal.addEventListener('scroll', () => {
-        const k = Math.round(Math.abs(gal.scrollLeft) / (gal.clientWidth || 1));
+        const k = Math.round(Math.abs(gal.scrollLeft) / (gal.clientWidth || 1)); // RTL: scrollLeft שלילי
         dots.querySelectorAll('i').forEach((d, j) => d.classList.toggle('on', j === k));
       }, { passive: true });
     });
@@ -3776,34 +3775,102 @@
     if (!story || story.sel === i) return;
     story.sel = i; drawStory(); renderRouteInfo();
   }
+  function makePage(i) {
+    const pg = document.createElement('div');
+    pg.className = 'ss-page';
+    pg.innerHTML = chapterHtml(story.pts[i], i);
+    loadHero(pg.firstElementChild);
+    return pg;
+  }
+  // מעבר לעמוד i; dir: 1 – הבא, -1 – הקודם, 0 – בלי הנפשה. בעברית העמוד הבא נכנס משמאל והנוכחי יוצא ימינה (כמו האצבע)
+  function showPage(i, dir = 0) {
+    if (!story || i < 0 || i >= story.pts.length) return;
+    stopTts();
+    const old = sPages.querySelector('.ss-page:not(.out)');
+    const nu = makePage(i);
+    sPages.appendChild(nu);
+    pageI = i; setSel(i);
+    if (!dir || !old) { old?.remove(); return; }
+    const sgn = (rtl() ? 1 : -1) * dir; // לאן זז התוכן: 1 – ימינה
+    nu.style.transform = `translateX(${-sgn * 100}%)`;
+    old.classList.add('out');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      for (const x of [nu, old]) x.style.transition = 'transform .3s cubic-bezier(.22,1,.36,1)';
+      nu.style.transform = 'translateX(0)';
+      old.style.transform = `translateX(${sgn * 100}%)`;
+    }));
+    setTimeout(() => old.remove(), 340);
+  }
+  // החלקה לצד באזור הטקסט – דפדוף: העמוד זז עם האצבע והעמוד השכן נכנס מהצד; גלילה למעלה/למטה – הדפדפן (touch-action: pan-y)
+  { let g = null;
+    const ease = 'transform .28s cubic-bezier(.22,1,.36,1)';
+    sPages.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.ss-gal, button, a')) return;
+      const pg = e.target.closest('.ss-page');
+      if (pg && !pg.classList.contains('out') && !sPages.querySelector('.ss-page.out')) g = { x: e.clientX, y: e.clientY, t: e.timeStamp, pg, h: false, id: e.pointerId, to: null, nb: null };
+    });
+    sPages.addEventListener('pointermove', (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.h) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) { g.h = true; try { sPages.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
+        else { if (Math.abs(dy) > 10) g = null; return; }
+      }
+      const W = sPages.clientWidth, next = rtl() ? dx > 0 : dx < 0, to = pageI + (next ? 1 : -1);
+      const can = to >= 0 && to < story.pts.length;
+      if (g.to !== to) { g.nb?.remove(); g.nb = null; g.to = to; if (can) { g.nb = makePage(to); g.nb.style.transition = 'none'; sPages.appendChild(g.nb); } }
+      g.pg.style.transition = 'none';
+      g.pg.style.transform = `translateX(${can ? dx : dx * 0.25}px)`;
+      if (g.nb) g.nb.style.transform = `translateX(${dx - Math.sign(dx) * W}px)`;
+    });
+    const end = (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const st = g; g = null;
+      if (!st.h) return;
+      const W = sPages.clientWidth, dx = e.clientX - st.x, v = dx / Math.max(1, e.timeStamp - st.t);
+      const ok = e.type === 'pointerup' && st.nb && (Math.abs(dx) > 70 || Math.abs(v) > 0.5);
+      st.pg.style.transition = ease;
+      if (st.nb) st.nb.style.transition = ease;
+      if (ok) {
+        // העמוד הבא נכנס, הנוכחי יוצא לצד
+        stopTts();
+        st.pg.classList.add('out');
+        st.pg.style.transform = `translateX(${Math.sign(dx) * W}px)`;
+        st.nb.style.transform = 'translateX(0)';
+        pageI = st.to; setSel(st.to);
+        setTimeout(() => st.pg.remove(), 300);
+      } else {
+        st.pg.style.transform = 'translateX(0)';
+        if (st.nb) { st.nb.style.transform = `translateX(${-Math.sign(dx) * W}px)`; setTimeout(() => st.nb.remove(), 300); }
+      }
+    };
+    sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
+    sPages.addEventListener('click', (e) => { if (e.target.closest('button.ss-next')) showPage(pageI + 1, 1); });
+  }
   function openSheet(i = 0) {
     if (!story) return;
     stopTts();
-    sScroll.innerHTML = story.pts.map(chapterHtml).join('');
-    for (const ch of sScroll.querySelectorAll('.ss-ch')) heroObs ? heroObs.observe(ch) : loadHero(ch);
-    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – וממלא את המסך
+    sPages.replaceChildren();
+    story.sel = -1;
+    showPage(i);
+    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – עד ראש המסך (עם המרווחים והפינות של הדוק)
     const r = dockEl.getBoundingClientRect();
     Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px', transition: 'none' });
-    sheet.classList.remove('full');
     sheet.hidden = false;
     document.body.classList.add('story-open');
-    sScroll.scrollTop = 0;
-    const ch = sScroll.querySelector(`.ss-ch[data-i="${i}"]`);
-    if (ch) sScroll.scrollTop = ch.offsetTop;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       sheet.style.transition = '';
-      Object.assign(sheet.style, { top: '0px', left: '0px', right: '0px', bottom: '0px' });
-      sheet.classList.add('full');
+      for (const k of ['top', 'left', 'right', 'bottom']) sheet.style[k] = '';
     }));
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
-    story.sel = -1; setSel(i);
     setTimeout(syncBack);
   }
   function closeSheet(now = false) {
     if (!sheetOpen()) return;
     stopTts();
     const done = () => {
-      sheet.hidden = true; sScroll.innerHTML = '';
+      sheet.hidden = true; sPages.replaceChildren(); pageI = -1;
+      sheet.style.transform = '';
       document.body.classList.remove('story-open');
       if (story) { story.sel = -1; drawStory(); renderRouteInfo(); }
       if (sheetFollow) { sheetFollow = false; if (active?.nav) setFollow(true); }
@@ -3811,34 +3878,15 @@
     };
     if (now) return done();
     const r = dockEl.getBoundingClientRect();
-    sheet.classList.remove('full');
-    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px' });
     sheet.classList.add('closing');
-    setTimeout(() => { sheet.classList.remove('closing'); done(); }, 260);
+    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px', transform: '' });
+    setTimeout(() => { sheet.classList.remove('closing'); done(); }, 270);
   }
-  // הפרק שקוראים עכשיו – זה שראשו עבר את החלק העליון של הגיליון; המפה עוברת אליו
-  let scrollRaf = 0;
-  sScroll.addEventListener('scroll', () => {
-    if (scrollRaf) return;
-    scrollRaf = requestAnimationFrame(() => {
-      scrollRaf = 0;
-      if (!story) return;
-      const y = sScroll.scrollTop + sScroll.clientHeight * 0.3;
-      let cur = 0;
-      for (const ch of sScroll.querySelectorAll('.ss-ch')) if (ch.offsetTop <= y) cur = +ch.dataset.i;
-      if (cur !== story.sel) { setSel(cur); stopTts(); }
-    });
-  }, { passive: true });
-  // משיכה למטה מראש הגיליון (הידית והכותרת של הפרק הראשון כשבראש) – חזרה לניווט
-  { let y0 = null, h0 = 0, moved = false;
-    sheet.addEventListener('pointerdown', (e) => {
-      const top = sheet.getBoundingClientRect().top;
-      if (!(e.target.closest('.ss-grip') || (sScroll.scrollTop <= 0 && e.clientY - top < 70))) return;
-      if (e.target.closest('.ss-gal') && !e.target.closest('.ss-grip')) return; // החלקה בגלריה – לא משיכה
-      y0 = e.clientY; h0 = 0; moved = false;
-      try { sheet.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    });
-    sheet.addEventListener('pointermove', (e) => {
+  // משיכה למטה מהידית – הגיליון זז עם האצבע; מספיק רחוק – חזרה לניווט
+  { let y0 = null, moved = false;
+    const grip = sheet.querySelector('.ss-grip');
+    grip.addEventListener('pointerdown', (e) => { y0 = e.clientY; moved = false; try { grip.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+    grip.addEventListener('pointermove', (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
@@ -3850,16 +3898,15 @@
       if (y0 == null) return;
       const dy = e.clientY - y0; y0 = null;
       sheet.style.transition = '';
+      if (!moved || dy > 70) return closeSheet();
       sheet.style.transform = '';
-      if (moved && dy > 70) closeSheet();
-      else if (!moved && e.target.closest('.ss-grip')) closeSheet();
     };
-    sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+    grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
   }
   // הקראה בקול (מנוע הקריינות של הטלפון; קול עברי – ברוב מכשירי האנדרואיד)
   let ttsBtn = null;
   function stopTts() { try { speechSynthesis.cancel(); } catch { /* ignore */ } ttsBtn?.classList.remove('on'); ttsBtn = null; }
-  sScroll.addEventListener('click', (e) => {
+  sPages.addEventListener('click', (e) => {
     const b = e.target.closest('.ss-tts');
     if (!b) return;
     if (b === ttsBtn) return stopTts();
@@ -3882,7 +3929,7 @@
     const f = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ['story-pt'] })[0];
     if (!f) return;
     const n = f.properties.point_count ? f.properties.lo : f.properties.n;
-    if (sheetOpen()) { const ch = sScroll.querySelector(`.ss-ch[data-i="${n - 1}"]`); if (ch) sScroll.scrollTo({ top: ch.offsetTop, behavior: 'smooth' }); }
+    if (sheetOpen()) { if (n - 1 !== pageI) showPage(n - 1, n - 1 > pageI ? 1 : -1); }
     else openSheet(n - 1);
   });
   const storyHit = (pt) => !!(story && map.getLayer('story-pt') && map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['story-pt'] }).length);
