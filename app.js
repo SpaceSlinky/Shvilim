@@ -2157,15 +2157,36 @@
       g.fillStyle = color; g.strokeStyle = night ? '#1d2227' : '#fff'; g.lineWidth = 2;
       g.beginPath(); g.arc(X(d), Y(eleAt(p, clampD(d))), 5, 0, 7); g.fill(); g.stroke();
     };
-    // מסלול סיפור: מספר קטן מעל הקו בכל נקודה (נגיעה בו – הסיפור שלה)
+    // מסלול סיפור: מכל נקודה – קו דק עד ראש הגרף, ומעליו (ברווח עדין) המספר שלה, מעט גדול יותר; נקודות צמודות – "2–3".
+    // הגעת לנקודה – ירוק בתוך עיגול דק; הפרק הפתוח – כתום. (פעם: נקודה קטנה ומספר אפור צמוד לקו – "גס")
     if (marks.story?.length) {
-      g.font = '600 10.5px "Noto Sans Hebrew", sans-serif'; g.textAlign = 'center';
+      const fg = night ? '#ffffff' : '#2b3035', stem = night ? 'rgba(255,255,255,.32)' : 'rgba(43,48,53,.28)';
+      const done = night ? '#81c784' : '#2e7d4f', ty = 9;
+      // קיבוץ: מספרים שקרובים מדי זה לזה (פחות מ-18 פיקסלים) – תווית אחת
+      const groups = [];
       for (const m of marks.story) {
-        const x = X(m.d), y = Y(eleAt(p, clampD(m.d)));
-        g.fillStyle = m.sel ? '#e65100' : night ? '#9aa3ab' : '#6b737a';
-        g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill();
-        g.fillText(String(m.n), Math.min(W - 6, Math.max(6, x)), Math.max(10, y - 6));
+        const x = X(m.d), last = groups[groups.length - 1];
+        if (last && x - last.x1 < 18) { last.ms.push(m); last.x1 = x; } else groups.push({ ms: [m], x0: x, x1: x });
       }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr'; // "3–4" ולא "4–3"
+      for (const gr of groups) {
+        const allDone = gr.ms.every((m) => m.done), sel = gr.ms.some((m) => m.sel);
+        const col = sel ? '#e65100' : allDone ? done : fg;
+        for (const m of gr.ms) {
+          const x = X(m.d), y = Y(eleAt(p, clampD(m.d)));
+          g.strokeStyle = sel && m.sel ? 'rgba(230,81,0,.6)' : m.done ? done : stem; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(Math.round(x) + 0.5, y); g.lineTo(Math.round(x) + 0.5, ty + 9); g.stroke();
+        }
+        // האצבע על הגרף – הגובה שלה כתוב באותו גובה למעלה: מספר שצמוד אליו מתפנה (הקו הדק נשאר)
+        const tx = [marks.touch, marks.from].filter((d) => d != null).map(X);
+        if (tx.some((x) => Math.abs(x - (gr.x0 + gr.x1) / 2) < 34)) continue;
+        const label = gr.ms.length > 1 ? `${gr.ms[0].n}–${gr.ms[gr.ms.length - 1].n}` : String(gr.ms[0].n);
+        g.font = '500 12.5px "Noto Sans Hebrew", sans-serif';
+        const tw = g.measureText(label).width, cx = Math.min(W - tw / 2 - 4, Math.max(tw / 2 + 4, (gr.x0 + gr.x1) / 2));
+        g.fillStyle = col; g.fillText(label, cx, ty);
+        if (allDone && !sel) { g.strokeStyle = done; g.lineWidth = 1; g.beginPath(); g.arc(cx, ty, Math.max(8, tw / 2 + 4), 0, 7); g.stroke(); }
+      }
+      g.textBaseline = 'alphabetic'; g.direction = 'inherit';
     }
     if (marks.at != null) dot(marks.at, '#1e88e5');
     if (marks.touch != null) {
@@ -2348,10 +2369,12 @@
   }
   function drawScrubMap() {
     const [segs, r, p, a, b, both] = scrubPending || [];
-    fadeRoute(!!(segs && r));
+    // בלי הדגשת הקטע על המפה ובלי לעמעם את שאר המסלול – רק השברון באצבע (או שני קווי הטווח). פעם: רצועה בצבע השביל
+    // ושאר המסלול דוהה – "לא נראה מספיק טוב", ובהלוך-חזור מבלבל (1.12)
+    fadeRoute(false);
     if (!segs || !r) return map.getSource('scrub')?.setData(empty);
     const ra = profToRoute(p, r, a), rb = profToRoute(p, r, b);
-    const feats = rb - ra > 1 ? overlayFeatures(segs, ra, rb, 'hl') : [];
+    const feats = [];
     const mark = (d, k) => { const at = pieceAt(segs, d) || routeAt(r, d); if (at) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at.p }, properties: { k, rot: at.brg } }); };
     if (both) { mark(ra, 'scrub-tick'); mark(rb, 'scrub-tick'); } else mark(rb, 'scrub-chev');
     map.getSource('scrub')?.setData({ type: 'FeatureCollection', features: feats });
@@ -3692,7 +3715,7 @@
       geometry: { type: 'Point', coordinates: p.coord }, properties: { n: p.n, s: i === story.sel ? 1 : 0, d: storyDone(i) ? 1 : 0 } })) });
   }
   // על הגרף: מיקום כל נקודה (ביחידות של הפרופיל)
-  const storyMarks = () => (story && prof && route?.total ? story.pts.map((p, i) => ({ d: (p.at * prof.total) / route.total, n: p.n, sel: i === story.sel })) : null);
+  const storyMarks = () => (story && prof && route?.total ? story.pts.map((p, i) => ({ d: (p.at * prof.total) / route.total, n: p.n, sel: i === story.sel, done: storyDone(i) })) : null);
   // הנקודה הבאה בניווט – הראשונה שעוד לפניך (או שאתה בה)
   function storyNext() {
     if (!story || !active?.nav || prevAlong == null) return null;
