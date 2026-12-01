@@ -749,10 +749,6 @@ body.story-open #fabs { opacity: 0; pointer-events: none; }
 .ss-n { flex: none; color: #e65100; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ss-ch h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; }
 .ss-meta { font-size: 13px; color: #7a8288; margin: 2px 0 8px; }
-.ss-tts { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(128,128,128,.13); color: inherit; cursor: pointer; }
-.ss-tts svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
-.ss-tts.on { background: #e65100; color: #fff; }
-.ss-tts.on svg path { d: path("M7 6h3.5v12H7zM13.5 6H17v12h-3.5z"); }
 .ss-body { font-size: 15.5px; line-height: 1.6; }
 .ss-body p { margin: 0 0 10px; }
 .ss-body .ss-teaser { font-weight: 600; }

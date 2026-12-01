@@ -3897,7 +3897,7 @@
       next = `<button class="ss-next">הבאה: ${esc(nx.name)} · עוד ${Geo.fmtDist(nx.at - p.at)}${st ? ` · ${arrowSvg('↗')}${mtr(st.gain)} ${arrowSvg('↘')}${mtr(st.loss)}` : ''}</button>`;
     } else next = '<div class="ss-next end">סוף הדרך</div>';
     return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
-      <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div>${'speechSynthesis' in window ? '<button class="ss-tts" aria-label="הקראה"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></button>' : ''}</header>
+      <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div></header>
       <div class="ss-meta">${meta}</div>
       <div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
         p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
@@ -3941,7 +3941,6 @@
   // מעבר לעמוד i; dir: 1 – הבא, -1 – הקודם, 0 – בלי הנפשה. בעברית העמוד הבא נכנס משמאל והנוכחי יוצא ימינה (כמו האצבע)
   function showPage(i, dir = 0) {
     if (!story || i < 0 || i >= story.pts.length) return;
-    stopTts();
     const old = sPages.querySelector('.ss-page:not(.out)');
     const nu = makePage(i);
     sPages.appendChild(nu);
@@ -3989,7 +3988,6 @@
       if (st.nb) st.nb.style.transition = ease;
       if (ok) {
         // העמוד הבא נכנס, הנוכחי יוצא לצד
-        stopTts();
         st.pg.classList.add('out');
         st.pg.style.transform = `translateX(${Math.sign(dx) * W}px)`;
         st.nb.style.transform = 'translateX(0)';
@@ -4060,7 +4058,6 @@
   }
   function openSheet(i = 0) {
     if (!story) return;
-    stopTts();
     sPages.replaceChildren();
     story.sel = -1;
     showPage(i);
@@ -4086,7 +4083,6 @@
   }
   function closeSheet(now = false) {
     if (!sheetOpen() || (sheetClosing && !now)) return;
-    stopTts();
     const done = () => {
       sheetClosing = false;
       sheet.hidden = true; sPages.replaceChildren(); pageI = -1; sNote.hidden = true;
@@ -4131,24 +4127,6 @@
   sGrip.addEventListener('pointerdown', (e) => { try { sGrip.setPointerCapture(e.pointerId); } catch { /* ignore */ } bookDrag.start(e, false); });
   sGrip.addEventListener('pointermove', (e) => bookDrag.move(e));
   sGrip.addEventListener('pointerup', (e) => bookDrag.end(e)); sGrip.addEventListener('pointercancel', (e) => bookDrag.end(e));
-  // הקראה בקול (מנוע הקריינות של הטלפון; קול עברי – ברוב מכשירי האנדרואיד)
-  let ttsBtn = null;
-  function stopTts() { try { speechSynthesis.cancel(); } catch { /* ignore */ } ttsBtn?.classList.remove('on'); ttsBtn = null; }
-  sPages.addEventListener('click', (e) => {
-    const b = e.target.closest('.ss-tts');
-    if (!b) return;
-    if (b === ttsBtn) return stopTts();
-    stopTts();
-    const ch = b.closest('.ss-ch');
-    const text = [ch.querySelector('h3').textContent, ...[...ch.querySelectorAll('.ss-body p, .ss-body li')].map((x) => x.textContent)].join('. ');
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'he-IL';
-    const v = speechSynthesis.getVoices().find((x) => /^he|^iw/i.test(x.lang));
-    if (v) u.voice = v;
-    u.onend = u.onerror = () => { if (ttsBtn === b) stopTts(); };
-    ttsBtn = b; b.classList.add('on');
-    speechSynthesis.speak(u);
-  });
 
   // נגיעה בנקודה במפה (גם בעיגול מאוחד) – הסיפור שלה
   map.on('click', (e) => {
