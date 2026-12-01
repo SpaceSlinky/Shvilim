@@ -797,9 +797,17 @@ body.night #rbar .r-title.story { color: #a5d6a7; }
 #rbar .r-title.here { color: #fff; }
 
 /* ===== ניסיון (ענף layout-top): במסלול – השורה העליונה היא הכותרת והתפעול; הדוק – מידע טכני ===== */
-#rbar { gap: 4px; padding: 0 calc(var(--kb) + 2px) 0 8px; }
+/* שלוש עמודות שוות בצדדים – השם באמצע השורה בדיוק; ☰ מעל העמודה הימנית, העיפרון (ו-✦) בשמאלית */
+#rbar { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, max-content) minmax(80px, 1fr); align-items: center; gap: 6px; padding: 0 6px; }
+#rbar .r-go { grid-column: 2; max-width: 100%; }
+#rbar .r-side { grid-column: 3; justify-self: end; display: flex; gap: 4px; align-items: center; }
+#rbar .r-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.06); color: #333; cursor: pointer; }
+body.night #rbar .r-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
+#rbar .r-ic[hidden] { display: none; }
+#rbar .r-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 /* הכותרת היא הכפתור: ▶ שם המסלול (ירוק) – יוצאים לדרך; בניווט ■ (אדום, על רקע נייטרלי) – עצירה; רחוק – ההודעה במקומה */
-#rbar .r-go { flex: 0 1 auto; min-width: 0; margin-inline-end: auto; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 16px;
+#rbar .r-go { min-width: 0; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 16px;
   border: 0; border-radius: 999px; background: var(--green); color: #fff; font: inherit; font-size: 15px; cursor: pointer; }
 body.night #rbar .r-go { background: #2e7d4f; }
 #rbar .r-go b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -820,7 +828,6 @@ body.night #rbar .st-ic { background: rgba(129,199,132,.16); color: #a5d6a7; }
 #rbar .st-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 #rbar .st-ic.here, #rbar .st-ic.on { background: #e65100; color: #fff; }
 #rbar .st-ic.here { animation: stcall 1.6s ease-in-out infinite; }
-#rbar .r-edit, #rbar .r-exit { padding: 6px 5px; font-size: 14px; }
 /* בדוק, בניווט במסלול סיפור: הנקודה הבאה – שורה קטנה מעל הנתונים */
 .st-next { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 auto 6px; padding: 5px 14px; border: 0; border-radius: 999px;
   background: rgba(46,125,79,.1); color: #1e6b40; font: inherit; font-size: 14px; cursor: pointer; max-width: 100%; }

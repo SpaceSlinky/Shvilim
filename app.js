@@ -2482,7 +2482,6 @@
     $('ri-name').textContent = msg || active.name || 'מסלול';
     go.setAttribute('aria-label', nav ? 'עצירת הניווט' : 'יוצאים לדרך');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
-    $('r-exit').hidden = nav; // בניווט – ■ עוצר (ואז יציאה)
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     if (scrub && prof && scrub.a != null) {
       // שתי אצבעות: הטווח שביניהן
@@ -2519,7 +2518,6 @@
     dock.libOpen = true;
     await clearRoute();
   }
-  $('r-exit').addEventListener('click', () => { if (!active?.nav) exitRoute(); });
 
   // יוצאים לדרך: רק ליד המסלול; ההתקדמות מתחילה מאיפה שנמצאים. מעקב, מסך דולק, והמפה מסתובבת לפי הטלפון
   const NEAR_ROUTE = 200; // מטרים
@@ -2568,11 +2566,14 @@
   }
   $('r-go').addEventListener('click', async () => {
     if (!active) return;
-    if (active.nav) return ask('לעצור את הניווט?', 'עצור', stopNav); // שומרים מעצירה בטעות
+    // ■ = עצירה ויציאה: הניווט נגמר וחוזרים לרשימת המסלולים ("עצור זה יציאה"); שואלים קודם – שומרים מעצירה בטעות
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); exitRoute(); });
     if (goWait) return;
     const r = await tryStart();
     if (r.ok || r.busy) return;
-    goSay(!r.pos ? 'לא נמצא מיקום · נסו שוב' : farMsg(r.off));
+    // ניסיון: בכפתור (שבשורה העליונה) – רק המרחק; המשפט המלא – בהודעה קצרה
+    goSay(!r.pos ? 'לא נמצא מיקום' : `${Geo.fmtDist(r.off)} ממך`);
+    toast(!r.pos ? 'לא נמצא מיקום · נסו שוב' : 'הניווט מתחיל ליד המסלול', 4000);
   });
   // ---------- כיול אישי: זמן התנועה בפועל (בלי עצירות) מול ההערכה, על הקטע שהלכת ----------
   let paceLog = null; // { from, along, moving(ms), t, p }
