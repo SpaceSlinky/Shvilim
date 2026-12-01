@@ -85,22 +85,27 @@
     <!-- מסלול: תצוגה מקדימה (לפני היציאה) או ניווט. שורת מספרים אחת שמשמעותה משתנה לפי המצב ולפי האצבע על הגרף -->
     <section data-mode="route" hidden>
       <button class="grip" id="r-grip" aria-label="גרף"></button>
-      <!-- שם המסלול מימין (במסלול סיפור – כפתור הסיפור ✦; בניווט – הנקודה הבאה), "עריכה" ו"יציאה" משמאל -->
-      <div class="dock-head r-head">
-        <button type="button" id="r-title" class="r-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><b id="ri-name"></b></button>
-        <button type="button" id="r-edit" class="r-edit">עריכה</button>
-        <button type="button" id="r-exit" class="r-exit">יציאה</button>
+      <!-- הכותרת – לבד בשורה (מקום לשם מלא); נגיעה/גרירה – הגרף -->
+      <div class="r-title-row"><b id="ri-name"></b></div>
+      <!-- שורת אייקונים (בלי רקע): ⤳ חזרה לרשימה · ▶ יוצאים לדרך (בניווט ירוק ■ – עצירה ויציאה) · ✦ הסיפור · ✎ עריכה; בקצה – הקצב,
+           ובניווט במסלול סיפור – הנקודה הבאה. "צבע כפתור זו שפה": אפור – ממתין, ירוק – פעיל -->
+      <div class="r-icons">
+        <button type="button" id="r-back" class="ri" aria-label="חזרה לרשימת המסלולים"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="5.5" r="2.2"/><path d="M8.2 18.5h7.3a3.25 3.25 0 0 0 0-6.5h-7a3.25 3.25 0 0 1 0-6.5h7.3"/></svg></button>
+        <button type="button" id="r-go" class="ri rgo" aria-label="יוצאים לדרך"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 5.6v12.8l10-6.4z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.6"/></svg></button>
+        <button type="button" id="st-chip" class="ri st" aria-label="סיפור הדרך" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg></button>
+        <button type="button" id="r-edit" class="ri" aria-label="עריכה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
+        <button type="button" id="st-next" class="st-next" hidden><span id="st-name"></span></button>
+        <button type="button" id="ri-pace" class="pace-t"></button>
       </div>
       <div id="ri-stats" class="stats">
         <div><span id="st-l1" class="lbl"></span><span id="st-v1" class="v"></span></div>
         <div><span id="st-l2" class="lbl"></span><span id="st-v2" class="v"></span></div>
         <div><span id="st-l3" class="lbl"></span><span id="st-v3" class="v"></span></div>
-        <div><span id="st-l4" class="lbl"></span><span id="st-v4" class="v"></span><button id="ri-pace" class="pace" hidden></button></div>
+        <div><span id="st-l4" class="lbl"></span><span id="st-v4" class="v"></span></div>
       </div>
       <div class="r-more">
         <canvas id="ri-profile" class="profile"></canvas>
       </div>
-      <button id="ri-go" class="go primary">יוצאים לדרך</button>
     </section>
 
     <!-- ניהול מפות (כשנבחרו משבצות במפה): במקום "מסלולים" – מה נבחר, וביטול · הורדה / עדכון · מחיקה; בזמן הורדה – סגירה · עצירה -->

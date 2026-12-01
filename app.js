@@ -2108,7 +2108,7 @@
   }
 
   // הגרף נקי: בלי צירים. רק הקו, המיקום שלך והאצבע (המספרים עצמם בשורה שמעל)
-  const PPAD = { l: 6, r: 6, t: 18, b: 4 };
+  const PPAD = { l: 6, r: 6, t: 18, b: 4 }, PPAD_DOCK = { l: 0, r: 0, t: 18, b: 0 };
   // marks.at – ההתקדמות (מה שעברת דהוי); marks.touch – האצבע (הקטע עד אליה בכתום, והגובה בנקודה)
   function drawProfile(canvas, p, marks = {}) {
     const dpr = devicePixelRatio || 1;
@@ -2124,7 +2124,7 @@
       g.fillText(canvas.id === 'ri-profile' && prof === null && active ? 'מחשב גובה…' : 'אין נתוני גובה' + (Elev.lastError ? ` (${Elev.lastError})` : ' (נדרש אינטרנט פעם אחת)'), W / 2, H / 2);
       return;
     }
-    const pad = PPAD;
+    const pad = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD; // בדוק – צמוד לצדדים ולתחתית
     const lo = p.min - 3, hi = p.max + 3;
     const clampD = (d) => Math.max(0, Math.min(d, p.total));
     const X = (d) => pad.l + (clampD(d) / (p.total || 1)) * (W - pad.l - pad.r);
@@ -2235,7 +2235,8 @@
       const p = getProfile();
       if (!p) return null;
       const r = canvas.getBoundingClientRect();
-      const f = (e.clientX - r.left - PPAD.l) / (r.width - PPAD.l - PPAD.r);
+      const pd = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD;
+      const f = (e.clientX - r.left - pd.l) / (r.width - pd.l - pd.r);
       return Math.max(0, Math.min(1, f)) * p.total;
     };
     canvas.addEventListener('pointerdown', (e) => {
@@ -2472,10 +2473,12 @@
     // התקדמות על הגרף (רק בניווט)
     const atP = nav && prevAlong != null && prof ? (prevAlong * prof.total) / (total || 1) : null;
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
-    $('ri-go').textContent = goMsg || 'יוצאים לדרך';
-    $('ri-go').classList.toggle('warn', !!goMsg && !goWait);
-    $('ri-go').hidden = nav;
+    // הכותרת – השם בלבד; ▶ / ■ בשורת האייקונים (צבע הוא שפה: אפור – ממתין, ירוק – בניווט)
+    $('ri-name').textContent = active.name || 'מסלול';
+    $('r-go').classList.toggle('nav', nav);
+    $('r-go').setAttribute('aria-label', nav ? 'עצירת הניווט' : 'יוצאים לדרך');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
+    $('r-back').hidden = nav; // בניווט – יוצאים ב-■
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     if (scrub && prof && scrub.a != null) {
       // שתי אצבעות: הטווח שביניהן
@@ -2512,12 +2515,15 @@
     dock.libOpen = true;
     await clearRoute();
   }
-  $('r-exit').addEventListener('click', () => (active?.nav ? stopNav() : exitRoute()));
+  // ⤳ – חזרה לרשימת המסלולים (אותו אייקון שממנו נכנסים)
+  $('r-back').addEventListener('click', () => { if (!active?.nav) exitRoute(); });
 
   // יוצאים לדרך: רק ליד המסלול; ההתקדמות מתחילה מאיפה שנמצאים. מעקב, מסך דולק, והמפה מסתובבת לפי הטלפון
   const NEAR_ROUTE = 200; // מטרים
   let goMsg = '', goWait = false, goTimer = 0;
   const goSay = (m, wait = false) => {
+    // ההודעות (מחפש מיקום / רחוק מהמסלול) – בהודעה קצרה; ▶ עצמו הוא רק אייקון
+    if (m) toast(m, wait ? 20000 : 4500); else if (goWait) $('toast').hidden = true;
     goMsg = m; goWait = wait; clearTimeout(goTimer);
     if (m && !wait) goTimer = setTimeout(() => { goMsg = ''; renderRouteInfo(); }, 5000);
     renderRouteInfo();
@@ -2559,8 +2565,11 @@
       return { ok: true };
     } finally { starting = false; }
   }
-  $('ri-go').addEventListener('click', async () => {
-    if (!active || goWait) return;
+  $('r-go').addEventListener('click', async () => {
+    if (!active) return;
+    // ■ = עצירה ויציאה ("עצור זה יציאה"): הניווט נגמר וחוזרים לרשימה; שואלים קודם – שומרים מעצירה בטעות
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); exitRoute(); });
+    if (goWait) return;
     const r = await tryStart();
     if (r.ok || r.busy) return;
     goSay(!r.pos ? 'לא נמצא מיקום · נסו שוב' : farMsg(r.off));
@@ -3722,15 +3731,18 @@
     const i = story.pts.findIndex((p) => p.at >= prevAlong - 40);
     return i < 0 ? null : { i, d: Math.max(0, story.pts[i].at - prevAlong) };
   }
-  // הכותרת למעלה: שם המסלול; במסלול סיפור – כפתור הסיפור (✦), ובניווט – הנקודה הבאה ועוד כמה מטרים
+  // ✦ בשורת האייקונים (רק במסלול סיפור; הספר פתוח – ירוק; בנקודה – ירוק ופועם); בניווט – הנקודה הבאה בקצה השורה, במקום הקצב
   function renderStoryBtn() {
-    const b = $('r-title');
-    b.classList.toggle('story', !!story);
-    const nx = story && storyNext();
+    const b = $('st-chip'), nb = $('st-next');
+    b.hidden = !story;
+    const nx = story && active?.nav && storyNext();
     const here = !!(nx && nx.d <= 40);
     b.classList.toggle('here', here);
-    $('ri-name').textContent = nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : (active?.name || 'מסלול');
-    if (story) b.setAttribute('aria-label', 'סיפור הדרך: ' + $('ri-name').textContent); else b.removeAttribute('aria-label');
+    b.classList.toggle('on', !!story && sheetOpen());
+    nb.hidden = !nx;
+    nb.classList.toggle('here', here);
+    if (nx) $('st-name').textContent = `✦ ${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}`;
+    if (nx) $('ri-pace').hidden = true;
   }
   // בניווט: הגעת לנקודה (עד 40 מ') – רטט קצר, והכפתור מודגש (לא נפתח שום דבר מעל הניווט)
   function storyArrive(pos) {
@@ -3741,17 +3753,14 @@
     try { navigator.vibrate?.(60); } catch { /* ignore */ }
     drawStory();
   }
-  // נגיעה בכותרת: הספר נפתח מיד; ליד המסלול – גם הניווט מתחיל מתחתיו, ורחוק – שורה קטנה בראש הספר
-  $('r-title').addEventListener('click', async () => {
+  // ✦ – הספר (נגיעה שוב / "חזור" – נסגר); הנקודה הבאה (בניווט) – הספר בפרק שלה. הספר לא מתחיל ניווט – זה ▶
+  $('st-chip').addEventListener('click', () => {
     if (!story) return;
+    if (sheetOpen()) return closeSheet();
     const nx = storyNext();
     openSheet(nx ? nx.i : Math.max(0, story.sel));
-    if (active?.nav) return;
-    const r = await tryStart(true);
-    if (r.ok || r.busy || !sheetOpen()) return;
-    sNote.textContent = !r.pos ? 'לא נמצא מיקום · הניווט לא התחיל' : farMsg(r.off);
-    sNote.hidden = false;
   });
+  $('st-next').addEventListener('click', () => { const nx = storyNext(); if (nx) openSheet(nx.i); });
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
   // המועמדות: התגית של הנקודה, ואם מעט – מהסביבה בוויקישיתוף
@@ -4002,6 +4011,7 @@
     Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
+    $('st-chip').classList.add('on');
     const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
     const from = `inset(${Math.max(0, r.top - sr.top)}px ${Math.max(0, sr.right - r.right)}px ${Math.max(0, sr.bottom - r.bottom)}px ${Math.max(0, r.left - sr.left)}px round ${rad})`;
     sPages.getAnimations().forEach((x) => x.cancel());
@@ -4109,7 +4119,7 @@
       const ms = storyMarks();
       if (!s0 || !ms || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8 || e.timeStamp - s0.t > 400) return;
       const r = cv.getBoundingClientRect();
-      const X = (d) => r.left + PPAD.l + (d / (prof.total || 1)) * (r.width - PPAD.l - PPAD.r);
+      const X = (d) => r.left + PPAD_DOCK.l + (d / (prof.total || 1)) * (r.width - PPAD_DOCK.l - PPAD_DOCK.r);
       let best = -1, bd = 16;
       ms.forEach((m, i) => { const dx = Math.abs(X(m.d) - e.clientX); if (dx < bd) { bd = dx; best = i; } });
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
@@ -4901,7 +4911,7 @@
   }
   attachDockDrag($('r-grip'));
   attachDockDrag($('ri-stats'));
-  attachDockDrag(document.querySelector('#dock .r-head'));
+  attachDockDrag(document.querySelector('#dock .r-title-row'));
 
   // גובה הדוק נקבע לפי התוכן ועובר ברכות (בזמן גרירת פרטי המסלול – צמוד, בלי השהיה).
   // גם משתנה CSS, כדי שקנה המידה וזכויות היוצרים יישבו מעליו
