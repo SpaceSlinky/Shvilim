@@ -61,6 +61,7 @@ PWA לניווט אופליין במסלולי הליכה ורכיבה בכל ה
 
 ## עבודה
 - המשתמש אישר: כל שינוי ממוזג ל-`main` (פריסה) בסוף הסבב, בלי לשאול. אם משהו לא טוב – חוזרים אחורה (revert).
+- פרסום ל-Pages: `deploy-pages` נכשל לפעמים מיד אחרי ההעלאה ("Fetching artifact metadata failed" – החבילה עוד לא נראית), ו-GitHub שולח מייל על כל ריצה שנכשלה. לכן ב-pages.yml – עד שלושה ניסיונות באותה ריצה (45 ו-90 שנ' המתנה; `continue-on-error`). הרצה מחדש של ריצה שנכשלה (rerun) לא עוזרת – "Multiple artifacts named github-pages"; צריך ריצה חדשה (dispatch, `tiles=false`).
 - גרסת ניסיון: ענף `layout-top` מתפרסם גם הוא, בכתובת https://spaceslinky.github.io/Shvilim/try/ (pages.yml – "גרסת ניסיון"; נבנה בכל פרסום של main, ואחרי push לענף – מפעילים את pages.yml ידנית על main בלי בניית מפות). שם: בלי Service Worker (תמיד מהרשת), המפות מ-`../tiles/`, ואותם נתונים בטלפון (IndexedDB/localStorage – אותו מקור). ה-SW הרגיל לא נוגע ב-`/try/`.
 
 ## בדיקות

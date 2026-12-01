@@ -81,5 +81,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/site
+      # הפרסום נכשל לפעמים מיד אחרי ההעלאה ("Fetching artifact metadata failed" / "No artifacts named github-pages") –
+      # החבילה עוד לא נראית. ניסיון חוזר באותה ריצה (הרצה מחדש של הריצה כולה נכשלת – שתי חבילות באותו שם), כך שהריצה לא
+      # נכשלת ולא נשלח מייל על כישלון
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: המתנה לפני ניסיון נוסף
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: המתנה לפני ניסיון אחרון
+        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
+        run: sleep 90
+      - if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@v4
