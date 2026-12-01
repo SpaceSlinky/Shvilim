@@ -1,7 +1,7 @@
 /* Service Worker: שומר את האפליקציה, הספריות והגופנים לשימוש אופליין.
    נתוני המפה עצמם נשמרים ב-IndexedDB (ראו app.js).
    קבצי האפליקציה: מוגשים מהמטמון ומתעדכנים ברקע. ספריות וגופנים מ-CDN: מהמטמון בלבד אחרי הפעם הראשונה. */
-const CACHE = 'shvilim-v269';
+const CACHE = 'shvilim-v270';
 const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'display.js', 'platform.js', 'dev.js', 'stories/carmel-kelah.json', 'router.js', 'router-worker.js', 'vt-worker.js', 'lib/geojson-vt.js', 'elev.js', 'app.js', 'land.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/noto-sans-hebrew-hebrew.woff2', 'fonts/noto-sans-hebrew-latin.woff2', 'fonts/noto-sans-hebrew-latin-ext.woff2'];

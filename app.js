@@ -4460,7 +4460,7 @@
     applyLabels();
     tuneApply(); // ערכי הפיתוח של התמה החדשה
   }
-  // ---------- כיוונון מערכת הפיתוח (dev.js, לשונית "מפה") ----------
+  // ---------- כיוונון המפה: ההחלטות (TUNE_BASE) ומעליהן ערכת הפיתוח (dev.js, לשונית "מפה") ----------
   // לכל קבוצת שכבות: מכפיל לעובי/שקיפות/גודל (x) והזזת בהירות לצבע (L), לפי התמה שעל המסך. הערך "האמיתי" (מהסגנון,
   // מ-THEME או מ-applyLayers) נשמר בצד, והכיוונון מוחל עליו – גם כשהאפליקציה משנה אותו (setPaintProperty עטוף)
   const T_GRID = ['dl-grid', ...GRID_LEVELS.map(({ m }) => 'dl-grid-' + m), 'env-grid'];
@@ -4483,6 +4483,24 @@
     ['mgw', T_GRID, 'line-width', 'x'], ['mgo', T_GRID, 'line-opacity', 'x'],
     ['mew', ['env-line'], 'line-width', 'x'], ['meo', ['env-fill'], 'fill-opacity', 'x'],
   ];
+  // ההחלטות (1.12, מלשונית "מפה"): הבסיס לכל תמה – ×1 / 0 בערכת הפיתוח = מה שכאן. בלילה: כל הקווים דקים יותר, גבול הארץ
+  // דק, שקוף ובהיר, קו החוף דק, שבילים מסומנים דקים עם מסגרת דקה ושקופה יותר, מסגרת המסלול דקה, ומפות שמורות עדינות
+  const TUNE_BASE = {
+    light: {},
+    dark: { mw: 0.5, mbw: 0.7, mbo: 0.7, mbL: 1, mcw: 0.55, mtw: 0.7, mtc: 0.85, mto: 0.75, muc: 0.8, mew: 0.7, meo: 0.35 },
+  };
+  const T_KIND = Object.fromEntries(TUNE.map(([k, , , kind]) => [k, kind]));
+  // הבסיס של התמה שעל המסך, ועליו ערכת הפיתוח (מכפילים – כפל, בהירות – חיבור)
+  function tuneVals() {
+    const b = TUNE_BASE[document.body.classList.contains('night') ? 'dark' : 'light'];
+    const t = window.DevTune?.values?.() || {};
+    const out = {};
+    for (const k of new Set([...Object.keys(b), ...Object.keys(t)])) {
+      if (!T_KIND[k]) continue;
+      out[k] = T_KIND[k] === 'x' ? (b[k] ?? 1) * (t[k] ?? 1) : (b[k] ?? 0) + (t[k] ?? 0);
+    }
+    return out;
+  }
   const T_DEF = { 'line-width': 1, 'line-opacity': 1, 'fill-opacity': 1, 'text-size': 16 };
   const isZoomIn = (x) => Array.isArray(x) && x[0] === 'zoom';
   // מכפיל ערך/ביטוי: בביטוי זום – כל אחת מהתוצאות (ביטוי זום חייב להישאר בראש); שקיפות – לא מעבר ל-1
@@ -4525,8 +4543,7 @@
     return out;
   };
   function tunedValue(id, prop, base) {
-    const t = window.DevTune?.values?.();
-    if (!t) return base;
+    const t = tuneVals();
     let k = 1, d = 0;
     for (const [key, ids, p, kind] of TUNE) {
       if (p !== prop || (ids ? !ids.includes(id) : map.getLayer(id)?.type !== 'line')) continue;
@@ -4548,8 +4565,8 @@
     return rawPaint(id, prop, tunedValue(id, prop, val), opt);
   };
   function tuneApply() {
-    const t = window.DevTune?.values?.();
-    if (!t || !map.getStyle()) return;
+    const t = tuneVals();
+    if (!map.getStyle()) return;
     const identity = Object.values(t).every((v) => v === 0 || v === 1);
     if (identity && !tuned) return; // מעולם לא כוונן – בלי לגעת במפה
     tuned = true;
