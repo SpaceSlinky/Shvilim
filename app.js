@@ -2108,7 +2108,9 @@
   }
 
   // הגרף נקי: בלי צירים. רק הקו, המיקום שלך והאצבע (המספרים עצמם בשורה שמעל)
-  const PPAD = { l: 6, r: 6, t: 18, b: 4 }, PPAD_DOCK = { l: 0, r: 0, t: 18, b: 0 };
+  // בדוק: המילוי מקצה לקצה, אבל המסלול עצמו מתחיל ונגמר 14 פיקסלים מהקצוות ("ריפוד מסלול" – הגובה של ההתחלה/הסוף
+  // ממשיך שטוח עד הקצה), כך שלנקודות 1 ו-7 יש קו ומספר מעליהן, ואפשר לגעת בהן; ומעל הגרף מקום לקו קצר גם בנקודה הגבוהה
+  const PPAD = { l: 6, r: 6, t: 18, b: 4 }, PPAD_DOCK = { l: 14, r: 14, t: 25, b: 0 };
   // marks.at – ההתקדמות (מה שעברת דהוי); marks.touch – האצבע (הקטע עד אליה בכתום, והגובה בנקודה)
   function drawProfile(canvas, p, marks = {}) {
     const dpr = devicePixelRatio || 1;
@@ -2129,14 +2131,22 @@
     const clampD = (d) => Math.max(0, Math.min(d, p.total));
     const X = (d) => pad.l + (clampD(d) / (p.total || 1)) * (W - pad.l - pad.r);
     const Y = (e) => pad.t + (1 - (e - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
+    const ext = pad === PPAD_DOCK, n = p.ele.length; // ריפוד המסלול – הקו ממשיך שטוח עד הקצוות
     const area = () => {
-      g.beginPath(); g.moveTo(X(0), H);
+      g.beginPath(); g.moveTo(ext ? 0 : X(0), H);
+      if (ext) g.lineTo(0, Y(p.ele[0]));
       p.dist.forEach((d, i) => g.lineTo(X(d), Y(p.ele[i])));
-      g.lineTo(X(p.total), H); g.closePath();
+      if (ext) g.lineTo(W, Y(p.ele[n - 1]));
+      g.lineTo(ext ? W : X(p.total), H); g.closePath();
     };
-    const line = () => { g.beginPath(); p.dist.forEach((d, i) => (i ? g.lineTo : g.moveTo).call(g, X(d), Y(p.ele[i]))); };
+    const line = () => {
+      g.beginPath();
+      if (ext) g.moveTo(0, Y(p.ele[0]));
+      p.dist.forEach((d, i) => (i || ext ? g.lineTo : g.moveTo).call(g, X(d), Y(p.ele[i])));
+      if (ext) g.lineTo(W, Y(p.ele[n - 1]));
+    };
     const band = (x0, x1, fn) => { g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, H); g.clip(); fn(); g.restore(); };
-    const xAt = marks.at != null ? X(marks.at) : X(0);
+    const xAt = marks.at != null ? X(marks.at) : ext ? 0 : X(0);
     g.lineWidth = 2;
     // מה שנשאר: ירוק
     band(xAt, W, () => {
@@ -2161,7 +2171,7 @@
     // הגעת לנקודה – ירוק בתוך עיגול דק; הפרק הפתוח – כתום. (פעם: נקודה קטנה ומספר אפור צמוד לקו – "גס")
     if (marks.story?.length) {
       const fg = night ? '#ffffff' : '#2b3035', stem = night ? 'rgba(255,255,255,.32)' : 'rgba(43,48,53,.28)';
-      const done = night ? '#81c784' : '#2e7d4f', ty = 9;
+      const done = night ? '#81c784' : '#2e7d4f', ty = 9, top = ty + 9; // הקו – מהגרף עד מתחת למספר (תמיד לפחות 7 פיקסלים)
       // קיבוץ: מספרים שקרובים מדי זה לזה (פחות מ-18 פיקסלים) – תווית אחת
       const groups = [];
       for (const m of marks.story) {
@@ -2175,7 +2185,7 @@
         for (const m of gr.ms) {
           const x = X(m.d), y = Y(eleAt(p, clampD(m.d)));
           g.strokeStyle = sel && m.sel ? 'rgba(230,81,0,.6)' : m.done ? done : stem; g.lineWidth = 1;
-          g.beginPath(); g.moveTo(Math.round(x) + 0.5, y); g.lineTo(Math.round(x) + 0.5, ty + 9); g.stroke();
+          g.beginPath(); g.moveTo(Math.round(x) + 0.5, y); g.lineTo(Math.round(x) + 0.5, Math.min(top, y - 7)); g.stroke();
         }
         // האצבע על הגרף – הגובה שלה כתוב באותו גובה למעלה: מספר שצמוד אליו מתפנה (הקו הדק נשאר)
         const tx = [marks.touch, marks.from].filter((d) => d != null).map(X);
