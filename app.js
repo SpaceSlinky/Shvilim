@@ -3961,6 +3961,8 @@
     sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
     sPages.addEventListener('click', (e) => { if (e.target.closest('button.ss-next')) showPage(pageI + 1, 1); });
   }
+  // פתיחה וסגירה של הספר: מתחילות מהר ונוחתות רך מאוד ("התחלה מהירה, סיום רך מאוד"; פעם 0.64 שנ' עם התחלה רכה – איטי)
+  const SHEET_EASE = 'cubic-bezier(.16, 1, .3, 1)';
   function openSheet(i = 0) {
     if (!story) return;
     stopTts();
@@ -3971,22 +3973,24 @@
     // בגודל הסופי (התוכן לא מסתדר מחדש בכל פריים), ורק "חלון" (clip-path) נפתח מהדוק כלפי מעלה; התוכן עולה ונכנס בפייד.
     // (פעם: top/left/right/bottom ב-0.34 שנ' – הגיליון עצמו גדל והתוכן זז איתו: "צריכה להיות רכה הרבה יותר")
     const r = dockEl.getBoundingClientRect();
-    sheet.getAnimations().forEach((x) => x.cancel());
+    for (const el of [sheet, sheet.querySelector('.ss-grip'), sNote]) el.getAnimations().forEach((x) => x.cancel());
+    sheetClosing = false;
     sheet.classList.remove('closing');
     Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
     const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
     const from = `inset(${Math.max(0, r.top - sr.top)}px ${Math.max(0, sr.right - r.right)}px ${Math.max(0, sr.bottom - r.bottom)}px ${Math.max(0, r.left - sr.left)}px round ${rad})`;
-    const SOFT_OPEN = 'cubic-bezier(.33, .1, .15, 1)'; // יוצא רך, ונוחת לאט מאוד
-    sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 640, easing: SOFT_OPEN });
-    sPages.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 140, easing: SOFT_OPEN, fill: 'backwards' });
+    sPages.getAnimations().forEach((x) => x.cancel());
+    sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 520, easing: SHEET_EASE });
+    sPages.animate([{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 90, easing: SHEET_EASE, fill: 'backwards' });
     requestAnimationFrame(() => { sheet.style.transition = ''; });
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
     setTimeout(syncBack);
   }
+  let sheetClosing = false;
   function closeSheet(now = false) {
-    if (!sheetOpen()) return;
+    if (!sheetOpen() || (sheetClosing && !now)) return;
     stopTts();
     const done = () => {
       sheet.hidden = true; sPages.replaceChildren(); pageI = -1; sNote.hidden = true;
@@ -3997,15 +4001,22 @@
       setTimeout(syncBack);
     };
     if (now) return done();
-    // מתכווץ חזרה לדוק מהמקום שבו הוא עכשיו (גם באמצע משיכה) – בלי קפיצה
-    const cur = sheet.getBoundingClientRect(), r = dockEl.getBoundingClientRect();
+    // מתכווץ חזרה לדוק מהמקום שבו הוא עכשיו (גם באמצע משיכה): "חלון" (clip-path) שנסגר אל הדוק – הגיליון עצמו לא
+    // משנה גודל; התוכן דוהה מהר בהתחלה, כך שבסוף נוחת "דוק" ולא עמוד מכווץ
+    const cur = sheet.getBoundingClientRect(), r = dockEl.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
     sheet.classList.remove('dragging');
-    Object.assign(sheet.style, { transition: 'none', top: cur.top + 'px', left: cur.left + 'px', right: innerWidth - cur.right + 'px', bottom: innerHeight - cur.bottom + 'px', transform: '' });
-    void sheet.offsetHeight;
-    sheet.style.transition = '';
-    sheet.classList.add('closing');
-    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px' });
-    setTimeout(() => { sheet.classList.remove('closing'); done(); }, 280);
+    sheet.style.transition = 'none';
+    const to = `inset(${Math.max(0, r.top - cur.top)}px ${Math.max(0, cur.right - r.right)}px ${Math.max(0, cur.bottom - r.bottom)}px ${Math.max(0, r.left - cur.left)}px round ${rad})`;
+    const a = sheet.animate([{ clipPath: `inset(0px 0px 0px 0px round ${rad})` }, { clipPath: to }], { duration: 480, easing: SHEET_EASE, fill: 'forwards' });
+    for (const el of [sPages, sheet.querySelector('.ss-grip'), sNote]) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+    sheetClosing = true;
+    // רק כשהסגירה הסתיימה (נפתח שוב באמצע – ההנפשה בוטלה, והספר נשאר פתוח)
+    a.finished.then(() => {
+      sheetClosing = false;
+      done();
+      for (const el of [sheet, sPages, sheet.querySelector('.ss-grip'), sNote]) el.getAnimations().forEach((x) => x.cancel());
+      Object.assign(sheet.style, { top: '', left: '', right: '', bottom: '', transition: '' });
+    }, () => { sheetClosing = false; });
   }
   // משיכה למטה מהידית – הראש של הגיליון יורד עם האצבע (הדוק "מתקצר" חזרה); מספיק רחוק או מהר – חזרה לניווט
   { let y0 = null, moved = false, top0 = 0, lastY = 0, lastT = 0, v = 0;
