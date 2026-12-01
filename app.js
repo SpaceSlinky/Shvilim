@@ -4451,7 +4451,8 @@
   // ---------- מצב לילה ----------
   function applyTheme(night) {
     document.body.classList.toggle('night', night); document.documentElement.classList.toggle('night', night);
-    document.querySelector('meta[name=theme-color]').content = night ? '#101317' : '#1f5f3a';
+    // הפס העליון של אנדרואיד – כהה בשתי התמות, כמו פס הניווט למטה (theme_color במניפסט; פעם ירוק ביום)
+    document.querySelector('meta[name=theme-color]').content = '#15191e';
     for (const [id, prop, day, nightV] of THEME) if (map.getLayer(id) && !LABEL_ROW(id, prop)) map.setPaintProperty(id, prop, night ? nightV : day);
     for (const id of ['base-sat', 'sat-top']) map.setPaintProperty(id, 'raster-brightness-max', night ? 0.7 : 1);
     applyLabels();

@@ -42,6 +42,10 @@
       ['oc', 'ניגודיות של מה שמאחור', 0.05, 1, 0.01, ''],
       ['ob', 'בהירות של מה שמאחור', 0.2, 2.5, 0.02, ''],
       ['os', 'רוויה של מה שמאחור', 0, 1.5, 0.02, ''],
+      ['tA', 'גוון לזכוכית – עוצמה', 0, 80, 1, '%'],
+      ['tH', 'גוון לזכוכית – גוון', 0, 360, 1, '°'],
+      ['tC', 'גוון לזכוכית – רוויה', 0, 0.2, 0.005, ''],
+      ['tL', 'גוון לזכוכית – בהירות', 0, 1, 0.01, ''],
     ]],
     ['צל', [
       ['sa', 'עוצמה', 0, 60, 1, '%'],
@@ -111,7 +115,7 @@
   // על תצלום (v276): מה שמאחורי הזכוכית נדחס לטווח צר – ניגודיות נמוכה, ואז בהיר ביום / כהה בלילה, ופחות רוויה – כך שים
   // כהה ומדבר בהיר נראים מבעד לזכוכית בגוונים קרובים, והטקסט קריא מעל כולם. בדיוק בערכים האלה כש-`--onsat` = 1, ובאמצע –
   // באופן יחסי (על המפה – כלום)
-  const SAT_LIGHT = { oc: 0.4, ob: 1.5, os: 0.65 }, SAT_DARK_G = { oc: 0.4, ob: 0.45, os: 0.65 };
+  const SAT_LIGHT = { oc: 0.4, ob: 1.5, os: 0.65, tA: 30, tH: 85, tC: 0.06, tL: 0.95 }, SAT_DARK_G = { oc: 0.4, ob: 0.45, os: 0.65, tA: 40, tH: 230, tC: 0.05, tL: 0.32 };
   const PRESETS = {
     // מה שהמשתמש בחר (1.12) – המראה של כולם: ביום כמו 29.11; בלילה – לבן 10% על מה שמאחור מובהר (1.2), בלי קו, בלי אור ובלי צל
     'ההחלטה (1.12)': {
@@ -175,6 +179,10 @@
     if (!st.on) return;
     const v = cur();
     const col = (a) => `oklch(${v.L} ${v.C} ${v.H} / ${clampA(a)}%)`;
+    // על תצלום (`--onsat`): שכבת גוון מעל מה שמאחור (בהדרגה עם הסליידר) – כדי שהזכוכית לא תיראה אפורה; עוצמה 0 = בלי
+    const sdt = isNight() ? SAT_DARK_G : SAT_LIGHT, tA = v.tA ?? sdt.tA, tH = v.tH ?? sdt.tH, tC = v.tC ?? sdt.tC, tL = v.tL ?? sdt.tL;
+    const tc = `oklch(${tL} ${tC} ${tH} / calc(var(--onsat, 0) * ${tA}%))`;
+    const tint = tA > 0 ? `linear-gradient(${tc}, ${tc}), ` : '';
     const light = v.la > 0
       ? `linear-gradient(to bottom, oklch(${v.lL} ${v.lC} ${v.lH} / ${v.la}%), transparent ${v.lr}%) top / 100% min(100%, var(--kb, 46px)) no-repeat, `
       : '';
@@ -189,7 +197,7 @@
     const drop = v.sa > 0 ? `0 ${v.sy}px ${v.sb}px rgb(0 0 0 / ${v.sa}%)` : '';
     if (drop) sh.push(drop);
     const s = html.style;
-    s.setProperty('--g-bg', light + body(0));
+    s.setProperty('--g-bg', light + tint + body(0));
     s.setProperty('--g-tip', col(v.a));
     const sd = isNight() ? SAT_DARK_G : SAT_LIGHT, oc = v.oc ?? sd.oc, ob = v.ob ?? sd.ob, os = v.os ?? sd.os;
     const k = (x) => `calc(1 + ${(x - 1).toFixed(3)} * var(--onsat, 0))`; // 1 על המפה → x על תצלום
