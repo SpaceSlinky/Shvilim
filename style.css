@@ -818,3 +818,13 @@ html.glass.g-tools body.night #controls button.pressed, html.glass.g-tools body.
 #dock[data-mode="lib"]::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 5px; translate: -50% 0; width: 30px; height: 3px;
   border-radius: 1.5px; pointer-events: none; background: rgba(255,255,255,.95); box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 1px 2px rgba(0,0,0,.12); }
 body.night #dock[data-mode="lib"]::before { background: rgba(255,255,255,.6); box-shadow: none; }
+/* ביום על תצלום (v273): מאחורי הזכוכית תצלום כהה – הזכוכית מתכהה, והטקסט המשני והאייקונים מתכהים איתה, ברציפות עם הסליידר
+   (--onsat 0–1 מ-applyLabels; בלילה 0). אפור בינוני → כמעט שחור; ⋮⋮ – אפור בהיר → אפור כהה */
+html:not(.night) { --t2: color-mix(in oklab, #7a7a7a, #1f2326 calc(var(--onsat, 0) * 100%));
+  --t1: color-mix(in oklab, #555, #15181a calc(var(--onsat, 0) * 100%)); --t3: color-mix(in oklab, #aaa, #3c4247 calc(var(--onsat, 0) * 100%)); }
+html:not(.night) #search-input::placeholder, html:not(.night) .lib-head, html:not(.night) #dock .lib-body .credits, html:not(.night) .credits,
+html:not(.night) .stats .lbl, html:not(.night) .r-icons .pace-t, html:not(.night) .r-kind, html:not(.night) #search-results li.note,
+html:not(.night) .cat-count, html:not(.night) .cat-empty, html:not(.night) .wp-grp .wd, html:not(.night) .tgrp .tog.off,
+html:not(.night) .tgrp button:disabled, html:not(.night) .ss-meta { color: var(--t2); }
+html:not(.night) .r-icons .ri:not(.nav):not(.on):not(.here), html:not(.night) .c-len { color: var(--t1); }
+html:not(.night) .dh { color: var(--t3); }

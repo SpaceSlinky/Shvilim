@@ -4432,6 +4432,8 @@
   const LABEL_ROW = (id, prop) => LABELS_ALL.includes(id) && (prop === 'text-color' || prop === 'text-halo-color');
   let labelsDark = null;
   function applyLabels() {
+    // ביום: כמה תצלום מאחורי המשטחים (0–1, ברציפות עם הסליידר) – הזכוכית נעשית כהה, והטקסט המשני והאייקונים מתכהים איתה (CSS)
+    document.documentElement.style.setProperty('--onsat', document.body.classList.contains('night') ? 0 : satParts().under.toFixed(3));
     const dark = document.body.classList.contains('night') || satParts().under >= SAT_DARK;
     if (dark === labelsDark) return;
     labelsDark = dark;
