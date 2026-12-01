@@ -806,36 +806,34 @@ body.night #rbar .r-title.story { color: #a5d6a7; }
 body.night #rbar .r-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
 #rbar .r-ic[hidden] { display: none; }
 #rbar .r-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
-/* הכותרת היא הכפתור: ▶ שם המסלול (ירוק) – יוצאים לדרך; בניווט ■ (אדום, על רקע נייטרלי) – עצירה; רחוק – ההודעה במקומה */
+/* הכותרת היא הכפתור, וצבע הוא שפה: אפור – ממתין (▶ יוצאים לדרך; גם "X ממך" כשרחוקים); ירוק – פעיל (בניווט, ■ – עצירה ויציאה).
+   בלי כתום/חום (פעם: ירוק לפני היציאה וחום ל"רחוק" – "צבע כפתור זו שפה") */
 #rbar .r-go { min-width: 0; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 16px;
-  border: 0; border-radius: 999px; background: var(--green); color: #fff; font: inherit; font-size: 15px; cursor: pointer; }
-body.night #rbar .r-go { background: #2e7d4f; }
+  border: 0; border-radius: 999px; background: rgba(0,0,0,.075); color: #222; font: inherit; font-size: 15px; cursor: pointer; transition: background .25s, color .25s; }
+body.night #rbar .r-go { background: rgba(255,255,255,.1); color: #f2f2f2; }
 #rbar .r-go b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #rbar .r-go svg { flex: none; width: 16px; height: 16px; fill: currentColor; stroke: none; }
 #rbar .r-go .i-stop { display: none; }
-#rbar .r-go.nav { background: rgba(0,0,0,.06); color: #222; }
-body.night #rbar .r-go.nav { background: rgba(255,255,255,.1); color: #f2f2f2; }
+#rbar .r-go.nav, body.night #rbar .r-go.nav { background: #2e7d4f; color: #fff; }
 #rbar .r-go.nav .i-play { display: none; }
-#rbar .r-go.nav .i-stop { display: block; color: #d32f2f; }
-body.night #rbar .r-go.nav .i-stop { color: #ef5350; }
-#rbar .r-go.warn { background: #b26a00; font-size: 13px; }
-body.night #rbar .r-go.warn { background: #6d4c1a; }
-/* ✦ – הסיפור (הספר יורד מהשורה); בנקודה (בניווט) – כתום ופועם */
+#rbar .r-go.nav .i-stop { display: block; }
+/* ✦ – הסיפור (הספר יורד מהשורה); פעיל (הספר פתוח / הגעת לנקודה) – ירוק, ובנקודה פועם בירוק */
 #rbar .st-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(46,125,79,.12); color: #1e6b40; cursor: pointer; }
+  background: rgba(0,0,0,.06); color: #333; cursor: pointer; }
 #rbar .st-ic[hidden] { display: none; }
-body.night #rbar .st-ic { background: rgba(129,199,132,.16); color: #a5d6a7; }
+body.night #rbar .st-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
 #rbar .st-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
-#rbar .st-ic.here, #rbar .st-ic.on { background: #e65100; color: #fff; }
-#rbar .st-ic.here { animation: stcall 1.6s ease-in-out infinite; }
+#rbar .st-ic.here, #rbar .st-ic.on, body.night #rbar .st-ic.here, body.night #rbar .st-ic.on { background: #2e7d4f; color: #fff; }
+#rbar .st-ic.here { animation: stcallg 1.6s ease-in-out infinite; }
+@keyframes stcallg { 0%, 100% { box-shadow: 0 0 0 0 rgba(46,125,79,.5); } 50% { box-shadow: 0 0 0 7px rgba(46,125,79,0); } }
 /* בדוק, בניווט במסלול סיפור: הנקודה הבאה – שורה קטנה מעל הנתונים */
 .st-next { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 auto 6px; padding: 5px 14px; border: 0; border-radius: 999px;
-  background: rgba(46,125,79,.1); color: #1e6b40; font: inherit; font-size: 14px; cursor: pointer; max-width: 100%; }
+  background: rgba(0,0,0,.06); color: inherit; font: inherit; font-size: 14px; cursor: pointer; max-width: 100%; }
 .st-next[hidden] { display: none; }
-body.night .st-next { background: rgba(129,199,132,.14); color: #a5d6a7; }
+body.night .st-next { background: rgba(255,255,255,.08); }
 .st-next svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 .st-next span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-next.here { background: #e65100; color: #fff; animation: stcall 1.6s ease-in-out infinite; }
+.st-next.here { background: #2e7d4f; color: #fff; animation: stcallg 1.6s ease-in-out infinite; }
 /* הספר: יורד מהשורה העליונה עד מעל הדוק – הדוק (ניווט) נשאר גלוי מתחתיו; הידית בתחתית, משיכה למעלה סוגרת */
 #story-sheet { top: calc(var(--safe-t, 0px) + 8px + var(--kb) + 6px); bottom: calc(var(--dock-now, 0px) + var(--dock-gap) + 8px); transition: none; }
 #story-sheet .ss-grip { top: auto; bottom: 0; height: 26px; }
