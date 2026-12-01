@@ -2120,7 +2120,7 @@
     const g = canvas.getContext('2d');
     g.scale(dpr, dpr);
     g.clearRect(0, 0, W, H);
-    const night = document.body.classList.contains('night');
+    const night = document.documentElement.classList.contains('ui-dark'); // הממשק כהה (לילה או תצלום)
     if (!p) {
       g.fillStyle = night ? '#999' : '#888'; g.font = '13px "Noto Sans Hebrew", sans-serif'; g.textAlign = 'center';
       g.fillText(canvas.id === 'ri-profile' && prof === null && active ? 'מחשב גובה…' : 'אין נתוני גובה' + (Elev.lastError ? ` (${Elev.lastError})` : ' (נדרש אינטרנט פעם אחת)'), W / 2, H / 2);
@@ -4410,9 +4410,14 @@
   const LABEL_ROW = (id, prop) => LABELS_ALL.includes(id) && (prop === 'text-color' || prop === 'text-halo-color');
   let labelsDark = null;
   function applyLabels() {
-    // ביום: כמה תצלום מאחורי המשטחים (0–1, ברציפות עם הסליידר) – הזכוכית נעשית כהה, והטקסט המשני והאייקונים מתכהים איתה (CSS)
-    document.documentElement.style.setProperty('--onsat', document.body.classList.contains('night') ? 0 : satParts().under.toFixed(3));
     const dark = document.body.classList.contains('night') || satParts().under >= SAT_DARK;
+    // הממשק (משטחים, טקסט, אייקונים, הגרף) – כהה בלילה, וגם ביום כשהתצלום מאחוריו (מאותה נקודה שבה השמות על המפה
+    // מתהפכים): "על צילום לוויין צריך בהיר – דוגמה טובה בתמה הכהה". ב-CSS – `html.ui-dark` (פעם `body.night`)
+    if (document.documentElement.classList.contains('ui-dark') !== dark) {
+      document.documentElement.classList.toggle('ui-dark', dark);
+      if (dockMode() === 'route') renderRouteInfo();
+      if (plan?.prof) drawProfile($('pl-profile'), plan.prof);
+    }
     if (dark === labelsDark) return;
     labelsDark = dark;
     for (const [id, prop, day, nightV] of THEME) if (LABEL_ROW(id, prop) && map.getLayer(id)) map.setPaintProperty(id, prop, dark ? nightV : day);

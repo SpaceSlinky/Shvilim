@@ -147,9 +147,11 @@
   }
   const st = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } };
-  const isNight = () => html.classList.contains('night') || document.body?.classList.contains('night');
+  // הזכוכית – לפי הממשק (כהה בלילה וגם ביום על תצלום – html.ui-dark); המפה – לפי התמה
+  const themeNight = () => html.classList.contains('night') || document.body?.classList.contains('night');
+  const isNight = () => html.classList.contains('ui-dark') || themeNight();
   const cur = () => st[isNight() ? 'dark' : 'light'];
-  const curMap = () => st.map[isNight() ? 'dark' : 'light'];
+  const curMap = () => st.map[themeNight() ? 'dark' : 'light'];
   // המפה (app.js) מקבלת את הערכים של התמה שעל המסך, ומחילה אותם מחדש כשמשהו משתנה
   const tuneFns = [];
   const tuneNotify = () => tuneFns.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
@@ -302,7 +304,9 @@
     dot.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) sync(); };
 
     // החלפת תמה (מהכפתור באפליקציה או מכאן) – הערכים של התמה החדשה
-    new MutationObserver(() => { apply(); if (!panel.hidden) sync(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    const mo = new MutationObserver(() => { apply(); if (!panel.hidden) sync(); });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    mo.observe(html, { attributes: true, attributeFilter: ['class'] }); // ui-dark (תצלום ביום)
     apply();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
