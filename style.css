@@ -814,3 +814,7 @@ html.glass.g-tools #controls button.pressed, html.glass.g-tools #controls #btn-c
 html.glass.g-tools body.night #controls button.pressed, html.glass.g-tools body.night #controls #btn-compass.active, html.glass.g-tools body.night #controls #btn-locate.gps-on {
   background: linear-gradient(rgb(30 136 229 / 55%), rgb(30 136 229 / 55%)), var(--g-bg) !important; }
 #story-sheet .ss-pages { will-change: transform; } /* שכבה משלו: החלון (clip-path) נפתח בלי לצייר מחדש את התוכן בכל פריים */
+/* "מסלולים": קו משיכה עדין על הפאה העליונה של הגלולה (סגורה ופתוחה) – רמז שאפשר למשוך; הנגיעה עצמה – בשורה (lib-pull) */
+#dock[data-mode="lib"]::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 5px; translate: -50% 0; width: 30px; height: 3px;
+  border-radius: 1.5px; pointer-events: none; background: rgba(255,255,255,.95); box-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 1px 2px rgba(0,0,0,.12); }
+body.night #dock[data-mode="lib"]::before { background: rgba(255,255,255,.6); box-shadow: none; }
