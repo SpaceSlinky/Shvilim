@@ -2475,9 +2475,12 @@
     // התקדמות על הגרף (רק בניווט)
     const atP = nav && prevAlong != null && prof ? (prevAlong * prof.total) / (total || 1) : null;
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
-    $('ri-go').textContent = goMsg || 'יוצאים לדרך';
-    $('ri-go').classList.toggle('warn', !!goMsg && !goWait);
-    $('ri-go').hidden = nav;
+    // ניסיון: הכותרת היא הכפתור – ▶ שם המסלול (יוצאים לדרך); בניווט – ■ (עצירה); רחוק / מחפש מיקום – ההודעה במקום השם
+    const go = $('r-go'), msg = !nav && goMsg;
+    go.classList.toggle('nav', nav);
+    go.classList.toggle('warn', !!msg && !goWait);
+    $('ri-name').textContent = msg || active.name || 'מסלול';
+    go.setAttribute('aria-label', nav ? 'עצירת הניווט' : 'יוצאים לדרך');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     if (scrub && prof && scrub.a != null) {
@@ -2515,7 +2518,6 @@
     dock.libOpen = true;
     await clearRoute();
   }
-  $('r-exit').addEventListener('click', () => (active?.nav ? stopNav() : exitRoute()));
 
   // יוצאים לדרך: רק ליד המסלול; ההתקדמות מתחילה מאיפה שנמצאים. מעקב, מסך דולק, והמפה מסתובבת לפי הטלפון
   const NEAR_ROUTE = 200; // מטרים
@@ -2562,8 +2564,10 @@
       return { ok: true };
     } finally { starting = false; }
   }
-  $('ri-go').addEventListener('click', async () => {
-    if (!active || goWait) return;
+  $('r-go').addEventListener('click', async () => {
+    if (!active) return;
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', stopNav); // שומרים מעצירה בטעות
+    if (goWait) return;
     const r = await tryStart();
     if (r.ok || r.busy) return;
     goSay(!r.pos ? 'לא נמצא מיקום · נסו שוב' : farMsg(r.off));
@@ -3728,13 +3732,13 @@
   }
   // הכותרת למעלה: שם המסלול; במסלול סיפור – כפתור הסיפור (✦), ובניווט – הנקודה הבאה ועוד כמה מטרים
   function renderStoryBtn() {
-    const b = $('r-title');
-    b.classList.toggle('story', !!story);
+    // ניסיון: בשורה העליונה – "✦ סיפור הדרך · 7 נקודות"; בניווט – הנקודה הבאה ועוד כמה מטרים, וכשמגיעים – כתום ופועם
+    const b = $('st-chip');
     const nx = story && storyNext();
     const here = !!(nx && nx.d <= 40);
     b.classList.toggle('here', here);
-    $('ri-name').textContent = nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : (active?.name || 'מסלול');
-    if (story) b.setAttribute('aria-label', 'סיפור הדרך: ' + $('ri-name').textContent); else b.removeAttribute('aria-label');
+    $('st-name').textContent = !story ? '' : nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : `סיפור הדרך · ${story.pts.length} נקודות`;
+    b.setAttribute('aria-label', 'סיפור הדרך: ' + $('st-name').textContent);
   }
   // בניווט: הגעת לנקודה (עד 40 מ') – רטט קצר, והכפתור מודגש (לא נפתח שום דבר מעל הניווט)
   function storyArrive(pos) {
@@ -3745,16 +3749,13 @@
     try { navigator.vibrate?.(60); } catch { /* ignore */ }
     drawStory();
   }
-  // נגיעה בכותרת: הספר נפתח מיד; ליד המסלול – גם הניווט מתחיל מתחתיו, ורחוק – שורה קטנה בראש הספר
-  $('r-title').addEventListener('click', async () => {
+  // ניסיון: הספר יורד מהשורה העליונה ונאסף אליה (נגיעה שוב / "חזור" / משיכת הידית למעלה); לא מתחיל ניווט – זה ▶ בדוק
+  $('st-chip').addEventListener('click', () => {
     if (!story) return;
+    if (sheetOpen()) return closeSheet();
     const nx = storyNext();
+    setKnife(false);
     openSheet(nx ? nx.i : Math.max(0, story.sel));
-    if (active?.nav) return;
-    const r = await tryStart(true);
-    if (r.ok || r.busy || !sheetOpen()) return;
-    sNote.textContent = !r.pos ? 'לא נמצא מיקום · הניווט לא התחיל' : farMsg(r.off);
-    sNote.hidden = false;
   });
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
@@ -3996,22 +3997,16 @@
     sPages.replaceChildren();
     story.sel = -1;
     showPage(i);
-    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – עד ראש המסך (עם המרווחים והפינות של הדוק). רך: הגיליון כבר
-    // בגודל הסופי (התוכן לא מסתדר מחדש בכל פריים), ורק "חלון" (clip-path) נפתח מהדוק כלפי מעלה; התוכן עולה ונכנס בפייד.
-    // (פעם: top/left/right/bottom ב-0.34 שנ' – הגיליון עצמו גדל והתוכן זז איתו: "צריכה להיות רכה הרבה יותר")
-    const r = dockEl.getBoundingClientRect();
-    for (const el of [sheet, sheet.querySelector('.ss-grip'), sNote]) el.getAnimations().forEach((x) => x.cancel());
+    // ניסיון: יורד מהשורה העליונה – "חלון" (clip-path) שנפתח מלמעלה למטה, עד מעל הדוק; התוכן יורד מעט ונכנס בפייד
+    for (const el of [sheet, sheet.querySelector('.ss-grip'), sNote, sPages]) el.getAnimations().forEach((x) => x.cancel());
     sheetClosing = false;
     sheet.classList.remove('closing');
-    Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '' });
+    Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '', clipPath: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
     const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
-    const from = `inset(${Math.max(0, r.top - sr.top)}px ${Math.max(0, sr.right - r.right)}px ${Math.max(0, sr.bottom - r.bottom)}px ${Math.max(0, r.left - sr.left)}px round ${rad})`;
-    sPages.getAnimations().forEach((x) => x.cancel());
-    sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 520, easing: SHEET_EASE });
-    sPages.animate([{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 90, easing: SHEET_EASE, fill: 'backwards' });
-    requestAnimationFrame(() => { sheet.style.transition = ''; });
+    sheet.animate([{ clipPath: `inset(0px 0px ${Math.round(sr.height)}px 0px round ${rad})` }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 520, easing: SHEET_EASE });
+    sPages.animate([{ opacity: 0, transform: 'translateY(-22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 90, easing: SHEET_EASE, fill: 'backwards' });
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
     setTimeout(syncBack);
   }
@@ -4028,25 +4023,23 @@
       setTimeout(syncBack);
     };
     if (now) return done();
-    // מתכווץ חזרה לדוק מהמקום שבו הוא עכשיו (גם באמצע משיכה): "חלון" (clip-path) שנסגר אל הדוק – הגיליון עצמו לא
-    // משנה גודל; התוכן דוהה מהר בהתחלה, כך שבסוף נוחת "דוק" ולא עמוד מכווץ
-    const cur = sheet.getBoundingClientRect(), r = dockEl.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
-    sheet.classList.remove('dragging');
+    // ניסיון: נאסף חזרה אל השורה העליונה מהמקום שבו הוא (גם באמצע משיכה); התוכן דוהה מהר בהתחלה
+    const cur = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
+    const from = sheet.style.clipPath || `inset(0px 0px 0px 0px round ${rad})`;
     sheet.style.transition = 'none';
-    const to = `inset(${Math.max(0, r.top - cur.top)}px ${Math.max(0, cur.right - r.right)}px ${Math.max(0, cur.bottom - r.bottom)}px ${Math.max(0, r.left - cur.left)}px round ${rad})`;
-    const a = sheet.animate([{ clipPath: `inset(0px 0px 0px 0px round ${rad})` }, { clipPath: to }], { duration: 480, easing: SHEET_EASE, fill: 'forwards' });
-    for (const el of [sPages, sheet.querySelector('.ss-grip'), sNote]) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+    const a = sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px ${Math.round(cur.height)}px 0px round ${rad})` }], { duration: 440, easing: SHEET_EASE, fill: 'forwards' });
+    for (const el of [sPages, sheet.querySelector('.ss-grip'), sNote]) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
     sheetClosing = true;
     // רק כשהסגירה הסתיימה (נפתח שוב באמצע – ההנפשה בוטלה, והספר נשאר פתוח)
     a.finished.then(() => {
       sheetClosing = false;
       done();
       for (const el of [sheet, sPages, sheet.querySelector('.ss-grip'), sNote]) el.getAnimations().forEach((x) => x.cancel());
-      Object.assign(sheet.style, { top: '', left: '', right: '', bottom: '', transition: '' });
+      Object.assign(sheet.style, { top: '', left: '', right: '', bottom: '', transition: '', clipPath: '' });
     }, () => { sheetClosing = false; });
   }
-  // משיכה למטה מהידית – הראש של הגיליון יורד עם האצבע (הדוק "מתקצר" חזרה); מספיק רחוק או מהר – חזרה לניווט
-  { let y0 = null, moved = false, top0 = 0, lastY = 0, lastT = 0, v = 0;
+  // ניסיון: הידית בתחתית הספר – משיכה למעלה אוספת אותו אל השורה העליונה (התחתית עולה עם האצבע); מספיק רחוק או מהר – נסגר
+  { let y0 = null, moved = false, lastY = 0, lastT = 0, v = 0, h = 0, rad = '0px';
     const grip = sheet.querySelector('.ss-grip');
     grip.addEventListener('pointerdown', (e) => {
       y0 = lastY = e.clientY; lastT = e.timeStamp; v = 0; moved = false;
@@ -4056,21 +4049,20 @@
       if (y0 == null) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; top0 = sheet.getBoundingClientRect().top; sheet.classList.add('dragging'); sheet.style.transition = 'none'; }
+      if (!moved) { moved = true; h = sheet.getBoundingClientRect().height; rad = getComputedStyle(sheet).borderTopLeftRadius; }
       const dt = e.timeStamp - lastT;
       if (dt > 0) v = 0.7 * v + 0.3 * ((e.clientY - lastY) / dt);
       lastY = e.clientY; lastT = e.timeStamp;
-      const maxTop = dockEl.getBoundingClientRect().top;
-      sheet.style.top = Math.min(maxTop, top0 + Math.max(0, dy)) + 'px';
+      sheet.style.clipPath = `inset(0px 0px ${Math.round(Math.min(h, Math.max(0, -dy)))}px 0px round ${rad})`;
     });
     const end = (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0; y0 = null;
       if (!moved) return closeSheet();
-      if (dy > 70 || v > 0.5) return closeSheet();
-      sheet.classList.remove('dragging');
-      sheet.style.transition = '';
-      sheet.style.top = '';
+      if (-dy > 70 || v < -0.5) return closeSheet();
+      const from = sheet.style.clipPath;
+      sheet.style.clipPath = '';
+      sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 260, easing: SHEET_EASE });
     };
     grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
   }
@@ -4730,8 +4722,9 @@
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // ניסיון: במסלול השורה נשארת ומתחלפת לכותרת שלו (שם, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
-    $('search').classList.toggle('collapsed', m !== 'lib' && m !== 'route');
-    $('search').classList.toggle('route', m === 'route');
+    const storyBar = m === 'route' && !!story;
+    $('search').classList.toggle('collapsed', m !== 'lib' && !storyBar);
+    $('search').classList.toggle('route', storyBar);
     layoutTools();
     if (m !== 'lib') closeSearch();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
@@ -4911,9 +4904,12 @@
       moved = true;
       track.push([e.clientY, e.timeStamp]);
       if (track.length > 6) track.shift();
+      // ניסיון: הגרף סגור ומושכים למטה (לא בניווט) – כל הדוק יורד עם האצבע: עזיבה רחוק מספיק – סגירת המסלול
+      if (canDrop() && dy > 0) { dockEl.style.transition = 'none'; dockEl.style.transform = `translateY(${dy * 0.7}px)`; return; }
       more.style.transition = 'none';
       more.style.height = Math.max(0, Math.min(full, h0 - dy)) + 'px';
     });
+    const canDrop = () => h0 < 4 && dockMode() === 'route' && !active?.nav;
     const end = (e) => {
       if (y0 == null) return;
       const dy = e.clientY - y0;
@@ -4921,6 +4917,17 @@
       if (!moved) return setDockOpen(!dock.open);
       const [ya, ta] = track[0], [yb, tb] = track[track.length - 1];
       const v = (yb - ya) / Math.max(1, tb - ta); // פיקסלים למילישנייה; שלילי = למעלה
+      if (canDrop() && dy > 0) {
+        if (dy > 60 || v > 0.6) {
+          dockEl.style.transition = 'transform .2s ease-in, opacity .2s ease-in';
+          dockEl.style.transform = `translateY(${dockEl.offsetHeight + 30}px)`; dockEl.style.opacity = '0';
+          setTimeout(() => { Object.assign(dockEl.style, { transition: '', transform: '', opacity: '' }); exitRoute(); }, 200);
+        } else {
+          dockEl.style.transition = 'transform .25s cubic-bezier(.16,1,.3,1)'; dockEl.style.transform = '';
+          setTimeout(() => { dockEl.style.transition = ''; }, 260);
+        }
+        return;
+      }
       setDockOpen(Math.abs(v) > 0.3 ? v < 0 : more.offsetHeight > full / 2);
     };
     el.addEventListener('pointerup', end);

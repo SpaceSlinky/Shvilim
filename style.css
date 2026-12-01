@@ -795,4 +795,33 @@ body.night #btn-routes.on { color: #81c784; }
 body.night #rbar .r-title { color: #f2f2f2; }
 body.night #rbar .r-title.story { color: #a5d6a7; }
 #rbar .r-title.here { color: #fff; }
-#rbar .r-edit, #rbar .r-exit { padding: 6px 6px; }
+
+/* ===== ניסיון (ענף layout-top): למעלה בוחרים וקוראים, למטה עושים ===== */
+/* השורה העליונה במסלול סיפור: רק "✦ סיפור הדרך" (בניווט – הנקודה הבאה), ממורכז; מסלול רגיל – השורה מתכנסת ל-☰ */
+#rbar { justify-content: center; padding: 0 calc(var(--kb) + 4px); }
+#rbar .r-title.story { margin: 0; flex: 0 1 auto; max-width: 100%; }
+/* הדוק: שורת תפעול אחת – הכותרת היא הכפתור (▶ / ■), ולידה עריכה */
+.r-row { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.r-go { flex: 1; min-width: 0; height: 42px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: var(--green); color: #fff; font: inherit; font-size: 16px; cursor: pointer; transition: background .2s, color .2s; }
+body.night .r-go { background: #2e7d4f; }
+.r-go b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-go svg { flex: none; width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.r-go .i-stop { display: none; }
+.r-go.nav { background: rgba(0,0,0,.06); color: inherit; }
+body.night .r-go.nav { background: rgba(255,255,255,.08); }
+.r-go.nav .i-play { display: none; }
+.r-go.nav .i-stop { display: block; color: #d32f2f; }
+body.night .r-go.nav .i-stop { color: #ef5350; }
+.r-go.warn { background: #b26a00; font-size: 14px; }
+body.night .r-go.warn { background: #6d4c1a; }
+.r-ic { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; background: rgba(0,0,0,.06); color: inherit; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+body.night .r-ic { background: rgba(255,255,255,.08); }
+.r-ic[hidden] { display: none; }
+.r-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+html.glass.g-dock .r-ic, html.glass.g-dock .r-go.nav { background: var(--g-cell); }
+/* הספר: יורד מהשורה העליונה עד מעל הדוק – הדוק (ניווט) נשאר גלוי מתחתיו; הידית בתחתית, משיכה למעלה סוגרת */
+#story-sheet { top: calc(var(--safe-t, 0px) + 8px + var(--kb) + 6px); bottom: calc(var(--dock-now, 0px) + var(--dock-gap) + 8px); transition: none; }
+#story-sheet .ss-grip { top: auto; bottom: 0; height: 26px; }
+#story-sheet .ss-grip::before { top: auto; bottom: 8px; }
+#story-sheet .ss-pages { margin-bottom: 18px; }
