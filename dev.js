@@ -38,6 +38,11 @@
       ['lH', 'גוון', 0, 360, 1, '°'],
       ['lr', 'אורך (מגובה המשטח)', 10, 100, 1, '%'],
     ]],
+    ['על תצלום (בהדרגה עם הסליידר)', [
+      ['oc', 'ניגודיות של מה שמאחור', 0.05, 1, 0.01, ''],
+      ['ob', 'בהירות של מה שמאחור', 0.2, 2.5, 0.02, ''],
+      ['os', 'רוויה של מה שמאחור', 0, 1.5, 0.02, ''],
+    ]],
     ['צל', [
       ['sa', 'עוצמה', 0, 60, 1, '%'],
       ['sb', 'טשטוש', 0, 80, 1, 'px'],
@@ -103,13 +108,17 @@
   const mapDef = () => Object.fromEntries(MAP.flatMap(([, items]) => items.map(([k, , , , , u]) => [k, u === '×' ? 1 : 0])));
   const SCOPES = [['search', 'חיפוש'], ['tools', 'כלים'], ['dock', 'דוק'], ['menus', 'תפריטים']];
 
+  // על תצלום (v276): מה שמאחורי הזכוכית נדחס לטווח צר – ניגודיות נמוכה, ואז בהיר ביום / כהה בלילה, ופחות רוויה – כך שים
+  // כהה ומדבר בהיר נראים מבעד לזכוכית בגוונים קרובים, והטקסט קריא מעל כולם. בדיוק בערכים האלה כש-`--onsat` = 1, ובאמצע –
+  // באופן יחסי (על המפה – כלום)
+  const SAT_LIGHT = { oc: 0.4, ob: 1.5, os: 0.65 }, SAT_DARK_G = { oc: 0.4, ob: 0.45, os: 0.65 };
   const PRESETS = {
     // מה שהמשתמש בחר (1.12) – המראה של כולם: ביום כמו 29.11; בלילה – לבן 10% על מה שמאחור מובהר (1.2), בלי קו, בלי אור ובלי צל
     'ההחלטה (1.12)': {
       light: { L: 1, C: 0, H: 0, a: 68, grad: 0, blur: 18, sat: 1.75, bri: 0.96, rw: 1, ra: 55, rs: 1, rf: 0.15, hi: 70,
-        la: 25.5, lL: 1, lC: 0.02, lH: 244, lr: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0 },
+        la: 25.5, lL: 1, lC: 0.02, lH: 244, lr: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0, ...SAT_LIGHT },
       dark: { L: 1, C: 0.04, H: 243, a: 10, grad: 0, blur: 18, sat: 1, bri: 1.2, rw: 1, ra: 0, rs: 1, rf: 0, hi: 0,
-        la: 0, lL: 0.7, lC: 0.035, lH: 244, lr: 74, sa: 0, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1 },
+        la: 0, lL: 0.7, lC: 0.035, lH: 244, lr: 74, sa: 0, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1, ...SAT_DARK_G },
     },
     // 29.11
     'ההחלטה (29.11)': {
@@ -182,7 +191,9 @@
     const s = html.style;
     s.setProperty('--g-bg', light + body(0));
     s.setProperty('--g-tip', col(v.a));
-    s.setProperty('--g-filter', `blur(${v.blur}px) saturate(${v.sat}) brightness(${v.bri})`);
+    const sd = isNight() ? SAT_DARK_G : SAT_LIGHT, oc = v.oc ?? sd.oc, ob = v.ob ?? sd.ob, os = v.os ?? sd.os;
+    const k = (x) => `calc(1 + ${(x - 1).toFixed(3)} * var(--onsat, 0))`; // 1 על המפה → x על תצלום
+    s.setProperty('--g-filter', `blur(${v.blur}px) saturate(calc(${v.sat} * ${k(os)})) brightness(${v.bri}) contrast(${k(oc)}) brightness(${k(ob)})`);
     s.setProperty('--g-shadow', sh.length ? sh.join(', ') : 'none');
     s.setProperty('--g-inset', inset || 'none');
     s.setProperty('--g-drop', drop || 'none');

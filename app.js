@@ -4410,11 +4410,13 @@
   const LABEL_ROW = (id, prop) => LABELS_ALL.includes(id) && (prop === 'text-color' || prop === 'text-halo-color');
   let labelsDark = null;
   function applyLabels() {
-    const dark = document.body.classList.contains('night') || satParts().under >= SAT_DARK;
-    // הממשק (משטחים, טקסט, אייקונים, הגרף) – כהה בלילה, וגם ביום כשהתצלום מאחוריו (מאותה נקודה שבה השמות על המפה
-    // מתהפכים): "על צילום לוויין צריך בהיר – דוגמה טובה בתמה הכהה". ב-CSS – `html.ui-dark` (פעם `body.night`)
-    if (document.documentElement.classList.contains('ui-dark') !== dark) {
-      document.documentElement.classList.toggle('ui-dark', dark);
+    const night = document.body.classList.contains('night'), dark = night || satParts().under >= SAT_DARK;
+    // הממשק לפי התמה בלבד (`html.ui-dark` = לילה; v275 החליף ביום על תצלום למראה הכהה – "לא טוב": הזכוכית הכהה כמעט
+    // שקופה, ומעל מדבר בהיר הטקסט הבהיר נעלם). על תצלום – מה שמאחורי הזכוכית "נדחס" (ניגודיות נמוכה, ואז בהיר ביום /
+    // כהה בלילה – משתני `--g-filter` ב-dev.js), ברציפות עם הסליידר: `--onsat` = כמה תצלום מתחת למפה (0–1)
+    document.documentElement.style.setProperty('--onsat', satParts().under.toFixed(3));
+    if (document.documentElement.classList.contains('ui-dark') !== night) {
+      document.documentElement.classList.toggle('ui-dark', night);
       if (dockMode() === 'route') renderRouteInfo();
       if (plan?.prof) drawProfile($('pl-profile'), plan.prof);
     }
