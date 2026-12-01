@@ -1991,7 +1991,7 @@
     if (!src) return;
     const all = (src.segs || []).flatMap((sg) => sg.coords).concat((src.waypoints || []).map((w) => w.coord));
     // ניסיון: במסלול השורה העליונה היא הכותרת – המסלול מתחתיה
-    const top = src === active && !plan ? $('rstrip').getBoundingClientRect().bottom + 14 : 40;
+    const top = src === active && !plan ? $('search-form').getBoundingClientRect().bottom + 14 : 40;
     if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
   }
 
@@ -2478,10 +2478,9 @@
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
     // ניסיון: הכותרת היא הכפתור – ▶ שם המסלול (יוצאים לדרך); בניווט – ■ (עצירה); רחוק / מחפש מיקום – ההודעה במקום השם
     syncTop('route');
-    const go = $('r-go'), msg = !nav && goMsg;
+    const go = $('r-go');
     go.classList.toggle('nav', nav);
-    go.classList.toggle('warn', !!msg && !goWait);
-    $('ri-name').textContent = msg || active.name || 'מסלול';
+    $('ri-name').textContent = active.name || 'מסלול';
     go.setAttribute('aria-label', nav ? 'עצירת הניווט' : 'יוצאים לדרך');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
@@ -2525,6 +2524,8 @@
   const NEAR_ROUTE = 200; // מטרים
   let goMsg = '', goWait = false, goTimer = 0;
   const goSay = (m, wait = false) => {
+    // ניסיון: ההודעות (מחפש מיקום / רחוק) – בהודעה קצרה מתחת למשטח; הכפתור עצמו הוא רק אייקון
+    if (m) toast(m, wait ? 20000 : 4500); else if (goWait) $('toast').hidden = true;
     goMsg = m; goWait = wait; clearTimeout(goTimer);
     if (m && !wait) goTimer = setTimeout(() => { goMsg = ''; renderRouteInfo(); }, 5000);
     renderRouteInfo();
@@ -2573,9 +2574,7 @@
     if (goWait) return;
     const r = await tryStart();
     if (r.ok || r.busy) return;
-    // ניסיון: בכפתור (שבשורה העליונה) – רק המרחק; המשפט המלא – בהודעה קצרה
-    goSay(!r.pos ? 'לא נמצא מיקום' : `${Geo.fmtDist(r.off)} ממך`);
-    toast(!r.pos ? 'לא נמצא מיקום · נסו שוב' : 'הניווט מתחיל ליד המסלול', 4000);
+    goSay(!r.pos ? 'לא נמצא מיקום · נסו שוב' : farMsg(r.off));
   });
   // ---------- כיול אישי: זמן התנועה בפועל (בלי עצירות) מול ההערכה, על הקטע שהלכת ----------
   let paceLog = null; // { from, along, moving(ms), t, p }
@@ -4012,7 +4011,7 @@
     sheet.classList.remove('closing');
     Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '', clipPath: '' });
     sheet.hidden = false;
-    sheet.style.top = $('rstrip').getBoundingClientRect().bottom + 6 + 'px'; // מתחת לפס של המסלול
+    sheet.style.top = $('search-form').getBoundingClientRect().bottom + 6 + 'px'; // מתחת למשטח העליון
     document.body.classList.add('story-open');
     $('st-chip').classList.add('on');
     const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
@@ -4718,12 +4717,10 @@
     if (active && route?.pts.length > 1) return 'route';
     return batchShown && batchQ ? 'areas' : 'lib'; // בחירה של מפות שמורות – כפתורים על המשבצת, לא בדוק
   }
-  // ניסיון: שורת החיפוש נשארת גם כשמסלול פתוח (מתחתיה – הפס של המסלול); בניווט ובתכנון – מתכנסת ל-☰ (בניווט הפס עולה למקומה)
+  // ניסיון: משטח אחד למעלה שמתחלף – שיטוט: חיפוש; מסלול (גם בניווט): הכותרת ומתחתיה ▶ ✦ ✎; בתכנון – מתכנס ל-☰
   function syncTop(m = dockMode()) {
-    const nav = m === 'route' && !!active?.nav;
-    $('search').classList.toggle('collapsed', m === 'plan' || m === 'areas' || nav);
-    $('rstrip').hidden = m !== 'route';
-    $('rstrip').classList.toggle('nav', nav);
+    $('search').classList.toggle('collapsed', m === 'plan' || m === 'areas');
+    $('search').classList.toggle('route', m === 'route');
     $('btn-routes').classList.toggle('in-route', m === 'route');
     $('btn-routes').setAttribute('aria-label', m === 'route' ? 'חזרה לרשימת המסלולים' : 'מסלולים');
   }

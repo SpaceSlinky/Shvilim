@@ -154,15 +154,18 @@
       <button type="button" id="search-close" aria-label="ניקוי" hidden>✕</button>
       <!-- ניסיון: "מסלולים" – עיגול בקצה השמאלי של השורה (כמו ☰ מימין); הרשימה יורדת ממנו -->
       <button type="button" id="btn-routes" aria-label="מסלולים" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="5.5" r="2.2"/><path d="M8.2 18.5h7.3a3.25 3.25 0 0 0 0-6.5h-7a3.25 3.25 0 0 1 0-6.5h7.3"/></svg></button>
+      <!-- ניסיון: מסלול פתוח – אותו משטח מתחלף וגדל מעט: באמצע השורה העליונה הכותרת (במקום "חיפוש מקום"), ומתחתיה
+           הכפתורים – ▶ (בניווט ירוק ■ – עצירה ויציאה), ✦ (מסלול סיפור), ✎. הפינות לא זזות: ☰ מימין, ⤳ משמאל (ירוק – חזרה לרשימה) -->
+      <div id="rbar">
+        <b id="ri-name" class="rb-title"></b>
+        <div class="rb-btns">
+          <button type="button" id="r-go" class="rb-ic rgo" aria-label="יוצאים לדרך"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 6.2v11.6l9-5.8z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.6" y="7.6" width="8.8" height="8.8" rx="1.4"/></svg></button>
+          <button type="button" id="st-chip" class="rb-ic st" aria-label="סיפור הדרך" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg></button>
+          <button type="button" id="r-edit" class="rb-ic" aria-label="עריכה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
+        </div>
+      </div>
     </form>
     <ul id="search-results"></ul>
-  </div>
-  <!-- ניסיון: מסלול פתוח – פס צר מתחת לשורת החיפוש: השם הוא הכפתור (אפור ▶ יוצאים לדרך / ירוק ■ עצירה ויציאה), ✦ (מסלול סיפור), ✎.
-       בניווט שורת החיפוש מתכנסת ל-☰ והפס עולה למקומה. חזרה לרשימה – אייקון המסלולים שבשורת החיפוש (ירוק כשמסלול פתוח) -->
-  <div id="rstrip" hidden>
-    <button type="button" id="r-go" class="r-go"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4l9.6-6.2z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg><b id="ri-name"></b></button>
-    <button type="button" id="st-chip" class="st-ic" aria-label="סיפור הדרך" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg></button>
-    <button type="button" id="r-edit" class="r-ic" aria-label="עריכה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
   </div>
 
   <!-- תמונה של מקום (מהתגיות שלו ב-OSM); נגיעה סוגרת -->
