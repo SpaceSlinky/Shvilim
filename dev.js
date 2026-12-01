@@ -18,7 +18,6 @@
       ['H', 'גוון', 0, 360, 1, '°'],
       ['a', 'אטימות', 0, 100, 1, '%'],
       ['grad', 'גראד (למטה לעומת למעלה)', -50, 50, 1, '%'],
-      ['dock', 'תוספת אטימות לדוק', -30, 50, 1, '%'],
     ]],
     ['מה שמאחור', [
       ['blur', 'בלר', 0, 40, 1, 'px'],
@@ -38,7 +37,6 @@
       ['lC', 'רוויה', 0, 0.3, 0.005, ''],
       ['lH', 'גוון', 0, 360, 1, '°'],
       ['lr', 'אורך (מגובה המשטח)', 10, 100, 1, '%'],
-      ['lb', 'גובה מרבי', 20, 300, 5, 'px'],
     ]],
     ['צל', [
       ['sa', 'עוצמה', 0, 60, 1, '%'],
@@ -159,7 +157,7 @@
     const v = cur();
     const col = (a) => `oklch(${v.L} ${v.C} ${v.H} / ${clampA(a)}%)`;
     const light = v.la > 0
-      ? `linear-gradient(to bottom, oklch(${v.lL} ${v.lC} ${v.lH} / ${v.la}%), transparent ${v.lr}%) top / 100% min(100%, ${v.lb}px) no-repeat, `
+      ? `linear-gradient(to bottom, oklch(${v.lL} ${v.lC} ${v.lH} / ${v.la}%), transparent ${v.lr}%) top / 100% min(100%, var(--kb, 46px)) no-repeat, `
       : '';
     const body = (add) => `linear-gradient(${col(v.a + add)}, ${col(v.a + add + v.grad)})`;
     const sh = [];
@@ -173,7 +171,6 @@
     if (drop) sh.push(drop);
     const s = html.style;
     s.setProperty('--g-bg', light + body(0));
-    s.setProperty('--g-bg-dock', light + body(v.dock));
     s.setProperty('--g-tip', col(v.a));
     s.setProperty('--g-filter', `blur(${v.blur}px) saturate(${v.sat}) brightness(${v.bri})`);
     s.setProperty('--g-shadow', sh.length ? sh.join(', ') : 'none');

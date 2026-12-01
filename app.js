@@ -3993,93 +3993,134 @@
     sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
     sPages.addEventListener('click', (e) => { if (e.target.closest('button.ss-next')) showPage(pageI + 1, 1); });
   }
-  // פתיחה וסגירה של הספר: מתחילות מהר ונוחתות רך מאוד ("התחלה מהירה, סיום רך מאוד"; פעם 0.64 שנ' עם התחלה רכה – איטי)
+  // הספר והדוק – נדנדה אחת: כשהספר מתארך הדוק מתקצר (הנתונים והגרף מתקפלים – נשארים השם והאייקונים), והפוך.
+  // מצב אחד, p (0 = הספר פתוח, 1 = סגור), מניע את שניהם באותו פריים: גובה החלק שמתקפל בדוק (`#r-info`) וה"חלון"
+  // (clip-path) של הספר, שהקצה התחתון שלו צמוד תמיד לראש הדוק (8 פיקסלים מעליו). הגבהים הסופיים ידועים מראש:
+  // הספר כבר בגודל הסופי (מעל הדוק המקופל), ורק נחשף. בפתיחה/סגירה – p רץ ב-rAF ב"התחלה מהירה, סיום רך מאוד";
+  // במשיכה – p לפי האצבע (מהידית של הספר: האצבע מחזיקה את ראש הספר; מהדוק: את ראש הדוק).
+  // (פעם: הספר נפתח מעל הדוק המלא והדוק לא זז; ולפני כן כיסה אותו)
   const SHEET_EASE = 'cubic-bezier(.16, 1, .3, 1)';
+  const bezier = (x1, y1, x2, y2) => {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const X = (t) => ((ax * t + bx) * t + cx) * t, Y = (t) => ((ay * t + by) * t + cy) * t;
+    return (x) => {
+      if (x <= 0) return 0; if (x >= 1) return 1;
+      let lo = 0, hi = 1, t = x;
+      for (let i = 0; i < 24; i++) { const v = X(t); if (Math.abs(v - x) < 1e-5) break; if (v < x) lo = t; else hi = t; t = (lo + hi) / 2; }
+      return Y(t);
+    };
+  };
+  const sheetEase = bezier(.16, 1, .3, 1);
+  const rInfo = $('r-info'), sGrip = sheet.querySelector('.ss-grip');
+  const bk = { p: 1, sT: 0, sB: 0, Hc: 0, rad: '0px', raf: 0 };
+  // מודדים כשהספר עוד סגור (p = 1, הדוק מלא) או פתוח (p = 0) – מה שמתקפל = כל הגובה של #r-info
+  function bookMeasure() {
+    bk.Hc = rInfo.scrollHeight;
+    const H1 = dockEl.offsetHeight - rInfo.offsetHeight; // הדוק המקופל
+    sheet.style.bottom = `calc(var(--dock-gap) + ${H1 + 8}px)`;
+    const sr = sheet.getBoundingClientRect();
+    bk.sT = sr.top; bk.sB = sr.bottom; bk.rad = getComputedStyle(sheet).borderTopLeftRadius;
+  }
+  function bookApply(p) {
+    bk.p = p;
+    const { sT, sB, Hc, rad } = bk;
+    rInfo.style.height = p * Hc + 'px';
+    rInfo.style.opacity = Math.min(1, p * 1.6);
+    sheet.style.clipPath = `inset(${p * Math.max(0, sB - Hc - sT)}px 0px ${p * Hc}px 0px round ${rad})`;
+    const o = String(Math.max(0, 1 - p * 2.2)); // התוכן נעלם מהר בסגירה ומופיע כשהחלון כבר כמעט פתוח
+    for (const el of [sPages, sGrip, sNote]) el.style.opacity = o;
+  }
+  // מניע את p אל היעד – רציף מהמקום שבו הוא (גם באמצע משיכה או הנפשה הפוכה)
+  function bookAnim(to, done) {
+    cancelAnimationFrame(bk.raf);
+    const from = bk.p, dist = Math.abs(to - from);
+    if (dist < 1e-3) { bookApply(to); return done?.(); }
+    const dur = (to < from ? 520 : 480) * Math.max(0.45, dist);
+    let t0 = null, skip = 2;
+    const step = (now) => {
+      // השעון מתחיל אחרי שני פריימים – אחרי בניית העמוד והציור הראשון שלו (אחרת עבודה כבדה בהתחלה "אוכלת" את
+      // תחילת התנועה והיא קופצת)
+      if (skip-- > 0) { bk.raf = requestAnimationFrame(step); return; }
+      if (t0 == null) t0 = now;
+      const k = sheetEase(Math.min(1, (now - t0) / dur));
+      bookApply(from + (to - from) * k);
+      if (k < 1) bk.raf = requestAnimationFrame(step); else { bk.raf = 0; done?.(); }
+    };
+    bk.raf = requestAnimationFrame(step);
+  }
   function openSheet(i = 0) {
     if (!story) return;
     stopTts();
     sPages.replaceChildren();
     story.sel = -1;
     showPage(i);
-    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – עד ראש המסך (עם המרווחים והפינות של הדוק). רך: הגיליון כבר
-    // בגודל הסופי (התוכן לא מסתדר מחדש בכל פריים), ורק "חלון" (clip-path) נפתח מהדוק כלפי מעלה; התוכן עולה ונכנס בפייד.
-    // (פעם: top/left/right/bottom ב-0.34 שנ' – הגיליון עצמו גדל והתוכן זז איתו: "צריכה להיות רכה הרבה יותר")
-    const r = dockEl.getBoundingClientRect();
-    for (const el of [sheet, sheet.querySelector('.ss-grip'), sNote]) el.getAnimations().forEach((x) => x.cancel());
+    const wasOpen = sheetOpen() && bk.p < 1;
     sheetClosing = false;
-    sheet.classList.remove('closing');
-    Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '' });
+    sheet.classList.remove('closing', 'dragging');
+    Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', transform: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
     $('st-chip').classList.add('on');
-    const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
-    const from = `inset(${Math.max(0, r.top - sr.top)}px ${Math.max(0, sr.right - r.right)}px ${Math.max(0, sr.bottom - r.bottom)}px ${Math.max(0, r.left - sr.left)}px round ${rad})`;
-    sPages.getAnimations().forEach((x) => x.cancel());
-    sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 520, easing: SHEET_EASE });
-    sPages.animate([{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 90, easing: SHEET_EASE, fill: 'backwards' });
-    requestAnimationFrame(() => { sheet.style.transition = ''; });
+    if (!wasOpen) { bk.p = 1; bookMeasure(); bookApply(1); }
+    // התוכן עולה קצת בזמן שהחלון נפתח
+    bookAnim(0);
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
     setTimeout(syncBack);
   }
   let sheetClosing = false;
+  function bookReset() {
+    cancelAnimationFrame(bk.raf); bk.raf = 0; bk.p = 1;
+    rInfo.style.height = ''; rInfo.style.opacity = '';
+    sheet.style.clipPath = ''; sheet.style.bottom = '';
+    for (const el of [sPages, sGrip, sNote]) el.style.opacity = '';
+  }
   function closeSheet(now = false) {
     if (!sheetOpen() || (sheetClosing && !now)) return;
     stopTts();
     const done = () => {
+      sheetClosing = false;
       sheet.hidden = true; sPages.replaceChildren(); pageI = -1; sNote.hidden = true;
-      sheet.style.transform = '';
+      bookReset();
       document.body.classList.remove('story-open');
       if (story) { story.sel = -1; drawStory(); renderRouteInfo(); }
       if (sheetFollow) { sheetFollow = false; if (active?.nav) setFollow(true); }
       setTimeout(syncBack);
     };
     if (now) return done();
-    // מתכווץ חזרה לדוק מהמקום שבו הוא עכשיו (גם באמצע משיכה): "חלון" (clip-path) שנסגר אל הדוק – הגיליון עצמו לא
-    // משנה גודל; התוכן דוהה מהר בהתחלה, כך שבסוף נוחת "דוק" ולא עמוד מכווץ
-    const cur = sheet.getBoundingClientRect(), r = dockEl.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
     sheet.classList.remove('dragging');
-    sheet.style.transition = 'none';
-    const to = `inset(${Math.max(0, r.top - cur.top)}px ${Math.max(0, cur.right - r.right)}px ${Math.max(0, cur.bottom - r.bottom)}px ${Math.max(0, r.left - cur.left)}px round ${rad})`;
-    const a = sheet.animate([{ clipPath: `inset(0px 0px 0px 0px round ${rad})` }, { clipPath: to }], { duration: 480, easing: SHEET_EASE, fill: 'forwards' });
-    for (const el of [sPages, sheet.querySelector('.ss-grip'), sNote]) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+    $('st-chip').classList.remove('on');
     sheetClosing = true;
-    // רק כשהסגירה הסתיימה (נפתח שוב באמצע – ההנפשה בוטלה, והספר נשאר פתוח)
-    a.finished.then(() => {
-      sheetClosing = false;
-      done();
-      for (const el of [sheet, sPages, sheet.querySelector('.ss-grip'), sNote]) el.getAnimations().forEach((x) => x.cancel());
-      Object.assign(sheet.style, { top: '', left: '', right: '', bottom: '', transition: '' });
-    }, () => { sheetClosing = false; });
+    bookAnim(1, done);
   }
-  // משיכה למטה מהידית – הראש של הגיליון יורד עם האצבע (הדוק "מתקצר" חזרה); מספיק רחוק או מהר – חזרה לניווט
-  { let y0 = null, moved = false, top0 = 0, lastY = 0, lastT = 0, v = 0;
-    const grip = sheet.querySelector('.ss-grip');
-    grip.addEventListener('pointerdown', (e) => {
-      y0 = lastY = e.clientY; lastT = e.timeStamp; v = 0; moved = false;
-      try { grip.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    });
-    grip.addEventListener('pointermove', (e) => {
-      if (y0 == null) return;
-      const dy = e.clientY - y0;
-      if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; top0 = sheet.getBoundingClientRect().top; sheet.classList.add('dragging'); sheet.style.transition = 'none'; }
-      const dt = e.timeStamp - lastT;
-      if (dt > 0) v = 0.7 * v + 0.3 * ((e.clientY - lastY) / dt);
-      lastY = e.clientY; lastT = e.timeStamp;
-      const maxTop = dockEl.getBoundingClientRect().top;
-      sheet.style.top = Math.min(maxTop, top0 + Math.max(0, dy)) + 'px';
-    });
-    const end = (e) => {
-      if (y0 == null) return;
-      const dy = e.clientY - y0; y0 = null;
-      if (!moved) return closeSheet();
-      if (dy > 70 || v > 0.5) return closeSheet();
-      sheet.classList.remove('dragging');
-      sheet.style.transition = '';
-      sheet.style.top = '';
-    };
-    grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
-  }
+  // משיכה: מהידית של הספר (למטה – הספר מתקצר והדוק מתארך) או מהדוק (למעלה – הדוק מתארך והספר מתקצר)
+  const bookDrag = {
+    s: null,
+    start(e, fromDock) { cancelAnimationFrame(bk.raf); this.s = { y0: e.clientY, p0: bk.p, fromDock, moved: false, lastY: e.clientY, lastT: e.timeStamp, v: 0 }; },
+    move(e) {
+      const s = this.s; if (!s) return;
+      const dy = e.clientY - s.y0;
+      if (!s.moved && Math.abs(dy) < 6) return;
+      s.moved = true;
+      const dt = e.timeStamp - s.lastT;
+      if (dt > 0) s.v = 0.7 * s.v + 0.3 * ((e.clientY - s.lastY) / dt);
+      s.lastY = e.clientY; s.lastT = e.timeStamp;
+      const span = s.fromDock ? -Math.max(1, bk.Hc) : Math.max(1, bk.sB - bk.Hc - bk.sT);
+      bookApply(Math.max(0, Math.min(1, s.p0 + dy / span)));
+    },
+    end(e) {
+      const s = this.s; this.s = null;
+      if (!s) return;
+      if (!s.moved) return closeSheet(); // נגיעה – סגירה (חזרה לניווט / לנתונים)
+      const v = s.fromDock ? -s.v : s.v; // חיובי = לכיוון הסגירה
+      if (e.type !== 'pointercancel' && (v > 0.5 || (Math.abs(v) <= 0.5 && bk.p > (s.fromDock ? 0.5 : 0.25)))) closeSheet();
+      else bookAnim(0);
+    },
+  };
+  // סיבוב/שינוי גודל כשהספר פתוח – מודדים מחדש (הדוק מקופל, p = 0)
+  addEventListener('resize', () => { if (sheetOpen() && !sheetClosing && !bk.raf && !bookDrag.s) { bookMeasure(); bookApply(0); } });
+  sGrip.addEventListener('pointerdown', (e) => { try { sGrip.setPointerCapture(e.pointerId); } catch { /* ignore */ } bookDrag.start(e, false); });
+  sGrip.addEventListener('pointermove', (e) => bookDrag.move(e));
+  sGrip.addEventListener('pointerup', (e) => bookDrag.end(e)); sGrip.addEventListener('pointercancel', (e) => bookDrag.end(e));
   // הקראה בקול (מנוע הקריינות של הטלפון; קול עברי – ברוב מכשירי האנדרואיד)
   let ttsBtn = null;
   function stopTts() { try { speechSynthesis.cancel(); } catch { /* ignore */ } ttsBtn?.classList.remove('on'); ttsBtn = null; }
@@ -4880,14 +4921,18 @@
   }
   function attachDockDrag(el) {
     let y0 = null, h0 = 0, full = 0, moved = false, track = [];
+    let book = false; // הספר פתוח – הגרירה בדוק מניעה את הנדנדה (הדוק מתארך, הספר מתקצר)
     el.addEventListener('pointerdown', (e) => {
       if (e.target.closest('input, button:not(.grip):not(.r-title), .r-title.story')) return;
+      book = sheetOpen() && !sheetClosing;
+      try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (book) return bookDrag.start(e, true);
       y0 = e.clientY; moved = false; track = [[e.clientY, e.timeStamp]];
       h0 = more.offsetHeight;
       full = more.scrollHeight;
-      try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     el.addEventListener('pointermove', (e) => {
+      if (book) return bookDrag.move(e);
       if (y0 == null) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
@@ -4898,6 +4943,7 @@
       more.style.height = Math.max(0, Math.min(full, h0 - dy)) + 'px';
     });
     const end = (e) => {
+      if (book) { book = false; return bookDrag.end(e); }
       if (y0 == null) return;
       const dy = e.clientY - y0;
       y0 = null;
@@ -4961,7 +5007,7 @@
       k++;
     }
     layoutTools.shown = now; // (מאפיין ולא let – נקרא גם מ-renderDock לפני שהשורה הזו רצה)
-    col.style.height = Math.max(0, show.length * 56 - 10) + 'px';
+    col.style.height = Math.max(0, show.length * 50 - 10) + 'px'; // --kt (40) + רווח 10
     // הסליידר (אורך קבוע) מתחת לכפתורים – מצטייר אחריהם; בהיר/כהה מתחתיו – גדל אחרי שהקו הצטייר
     const drawFrom = open ? all.length * STAGGER : 0;
     $('sat-v').style.setProperty('--draw', '220ms');
@@ -4974,7 +5020,7 @@
     // מיקום/מצפן נעלמים כשהדוק תופס את רוב המסך, או כשהתפריט הפתוח מגיע עד אליהם (בניווט: הדוק גבוה, ועוד "כל המסלול" –
     // בהיר/כהה ישב מתחת למצפן, והנגיעה נתפסה בו)
     const fr = $('fabs').getBoundingClientRect(), kr = document.querySelector('#controls .ktools').getBoundingClientRect();
-    const kBottom = kr.top + col.offsetHeight + 10 + 172 + 10 + 46; // העמודה כשפתוחה: כפתורים, סליידר, בהיר/כהה
+    const kBottom = kr.top + col.offsetHeight + 10 + 172 + 10 + 40; // העמודה כשפתוחה: כפתורים, סליידר, בהיר/כהה
     $('fabs').classList.toggle('away', ($('dock')?.offsetHeight || 0) > innerHeight * 0.55 || (open && kBottom > fr.top - 8)
       || (dockMode() === 'lib' && dock.libOpen)); // רשימת המסלולים פתוחה – בלי מיקום/מצפן
   }
