@@ -797,34 +797,43 @@ body.night #rbar .r-title.story { color: #a5d6a7; }
 #rbar .r-title.here { color: #fff; }
 
 /* ===== ניסיון (ענף layout-top): במסלול – השורה העליונה היא הכותרת והתפעול; הדוק – מידע טכני ===== */
-/* שלוש עמודות שוות בצדדים – השם באמצע השורה בדיוק; ☰ מעל העמודה הימנית, העיפרון (ו-✦) בשמאלית */
-#rbar { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(0, max-content) minmax(80px, 1fr); align-items: center; gap: 6px; padding: 0 6px; }
-#rbar .r-go { grid-column: 2; max-width: 100%; }
-#rbar .r-side { grid-column: 3; justify-self: end; display: flex; gap: 4px; align-items: center; }
-#rbar .r-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
+/* הפס של המסלול: צר, מתחת לשורת החיפוש (כמו השורה שנבחרה ברשימה); בניווט – עולה למקום שורת החיפוש, משמאל ל-☰ */
+#rstrip { position: fixed; z-index: 9; top: calc(var(--safe-t, 0px) + 8px + var(--kb) + 6px); left: 10px; right: 10px; height: 40px; padding: 3px;
+  box-sizing: border-box; border-radius: 999px; display: flex; align-items: center; gap: 4px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.22);
+  transition: top .32s cubic-bezier(.22,1,.36,1), right .32s cubic-bezier(.22,1,.36,1); }
+#rstrip[hidden] { display: none; }
+body.night #rstrip { background: #262c32; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+html.glass.g-search #rstrip { background: var(--g-bg); -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow); }
+#rstrip.nav { top: calc(var(--safe-t, 0px) + 8px + (var(--kb) - 40px) / 2); right: calc(10px + var(--kb) + 6px); }
+#rstrip .r-go { flex: 1; justify-content: center; }
+#rstrip .r-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,.06); color: #333; cursor: pointer; }
-body.night #rbar .r-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
-#rbar .r-ic[hidden] { display: none; }
-#rbar .r-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+body.night #rstrip .r-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
+#rstrip .r-ic[hidden] { display: none; }
+#rstrip .r-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+/* אייקון המסלולים: מסלול פתוח – ירוק ("אתה בתוך מסלול"); נגיעה – חזרה לרשימה */
+#btn-routes.in-route { color: #fff; }
+#btn-routes.in-route::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #2e7d4f; z-index: -1; }
+#btn-routes { isolation: isolate; }
 /* הכותרת היא הכפתור, וצבע הוא שפה: אפור – ממתין (▶ יוצאים לדרך; גם "X ממך" כשרחוקים); ירוק – פעיל (בניווט, ■ – עצירה ויציאה).
    בלי כתום/חום (פעם: ירוק לפני היציאה וחום ל"רחוק" – "צבע כפתור זו שפה") */
-#rbar .r-go { min-width: 0; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 16px;
-  border: 0; border-radius: 999px; background: rgba(0,0,0,.075); color: #222; font: inherit; font-size: 15px; cursor: pointer; transition: background .25s, color .25s; }
-body.night #rbar .r-go { background: rgba(255,255,255,.1); color: #f2f2f2; }
-#rbar .r-go b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#rbar .r-go svg { flex: none; width: 16px; height: 16px; fill: currentColor; stroke: none; }
-#rbar .r-go .i-stop { display: none; }
-#rbar .r-go.nav, body.night #rbar .r-go.nav { background: #2e7d4f; color: #fff; }
-#rbar .r-go.nav .i-play { display: none; }
-#rbar .r-go.nav .i-stop { display: block; }
+#rstrip .r-go { min-width: 0; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 16px;
+  border: 0; border-radius: 999px; background: rgba(0,0,0,.075); color: #222; font: inherit; font-size: 14px; cursor: pointer; transition: background .25s, color .25s; }
+body.night #rstrip .r-go { background: rgba(255,255,255,.1); color: #f2f2f2; }
+#rstrip .r-go b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rstrip .r-go svg { flex: none; width: 16px; height: 16px; fill: currentColor; stroke: none; }
+#rstrip .r-go .i-stop { display: none; }
+#rstrip .r-go.nav, body.night #rstrip .r-go.nav { background: #2e7d4f; color: #fff; }
+#rstrip .r-go.nav .i-play { display: none; }
+#rstrip .r-go.nav .i-stop { display: block; }
 /* ✦ – הסיפור (הספר יורד מהשורה); פעיל (הספר פתוח / הגעת לנקודה) – ירוק, ובנקודה פועם בירוק */
-#rbar .st-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
+#rstrip .st-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,.06); color: #333; cursor: pointer; }
-#rbar .st-ic[hidden] { display: none; }
-body.night #rbar .st-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
-#rbar .st-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
-#rbar .st-ic.here, #rbar .st-ic.on, body.night #rbar .st-ic.here, body.night #rbar .st-ic.on { background: #2e7d4f; color: #fff; }
-#rbar .st-ic.here { animation: stcallg 1.6s ease-in-out infinite; }
+#rstrip .st-ic[hidden] { display: none; }
+body.night #rstrip .st-ic { background: rgba(255,255,255,.1); color: #e6e6e6; }
+#rstrip .st-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+#rstrip .st-ic.here, #rstrip .st-ic.on, body.night #rstrip .st-ic.here, body.night #rstrip .st-ic.on { background: #2e7d4f; color: #fff; }
+#rstrip .st-ic.here { animation: stcallg 1.6s ease-in-out infinite; }
 @keyframes stcallg { 0%, 100% { box-shadow: 0 0 0 0 rgba(46,125,79,.5); } 50% { box-shadow: 0 0 0 7px rgba(46,125,79,0); } }
 /* בדוק, בניווט במסלול סיפור: הנקודה הבאה – שורה קטנה מעל הנתונים */
 .st-next { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 auto 6px; padding: 5px 14px; border: 0; border-radius: 999px;
@@ -839,3 +848,12 @@ body.night .st-next { background: rgba(255,255,255,.08); }
 #story-sheet .ss-grip { top: auto; bottom: 0; height: 26px; }
 #story-sheet .ss-grip::before { top: auto; bottom: 8px; }
 #story-sheet .ss-pages { margin-bottom: 18px; }
+
+/* הגרף בדוק – צמוד לתחתית ולצדדים (המשטח חותך את הפינות) */
+#dock section[data-mode="route"] { padding-bottom: 0; }
+#dock section[data-mode="route"] #ri-stats { margin-bottom: 8px; }
+#dock section[data-mode="route"] .r-more { margin: 0 -10px; }
+#dock section[data-mode="route"] .r-more .profile { margin-top: 0; }
+/* ניסיון: הפס של המסלול תופס את המקום שמתחת לשורת החיפוש – ההודעות ונקודת הפיתוח יורדות מתחתיו (בניווט הפס עלה – כרגיל) */
+body:has(#rstrip:not([hidden]):not(.nav)) #toast { top: calc(110px + var(--safe-t)); }
+body:has(#rstrip:not([hidden]):not(.nav)) #dev-dot { top: calc(var(--safe-t, 0px) + 110px); }

@@ -1991,7 +1991,7 @@
     if (!src) return;
     const all = (src.segs || []).flatMap((sg) => sg.coords).concat((src.waypoints || []).map((w) => w.coord));
     // ניסיון: במסלול השורה העליונה היא הכותרת – המסלול מתחתיה
-    const top = src === active && !plan ? $('search-form').getBoundingClientRect().bottom + 16 : 40;
+    const top = src === active && !plan ? $('rstrip').getBoundingClientRect().bottom + 14 : 40;
     if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
   }
 
@@ -2111,7 +2111,7 @@
   }
 
   // הגרף נקי: בלי צירים. רק הקו, המיקום שלך והאצבע (המספרים עצמם בשורה שמעל)
-  const PPAD = { l: 6, r: 6, t: 18, b: 4 };
+  const PPAD = { l: 6, r: 6, t: 18, b: 4 }, PPAD_DOCK = { l: 0, r: 0, t: 18, b: 0 };
   // marks.at – ההתקדמות (מה שעברת דהוי); marks.touch – האצבע (הקטע עד אליה בכתום, והגובה בנקודה)
   function drawProfile(canvas, p, marks = {}) {
     const dpr = devicePixelRatio || 1;
@@ -2127,7 +2127,7 @@
       g.fillText(canvas.id === 'ri-profile' && prof === null && active ? 'מחשב גובה…' : 'אין נתוני גובה' + (Elev.lastError ? ` (${Elev.lastError})` : ' (נדרש אינטרנט פעם אחת)'), W / 2, H / 2);
       return;
     }
-    const pad = PPAD;
+    const pad = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD; // ניסיון: בדוק – צמוד לצדדים ולתחתית
     const lo = p.min - 3, hi = p.max + 3;
     const clampD = (d) => Math.max(0, Math.min(d, p.total));
     const X = (d) => pad.l + (clampD(d) / (p.total || 1)) * (W - pad.l - pad.r);
@@ -2238,7 +2238,8 @@
       const p = getProfile();
       if (!p) return null;
       const r = canvas.getBoundingClientRect();
-      const f = (e.clientX - r.left - PPAD.l) / (r.width - PPAD.l - PPAD.r);
+      const pd = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD;
+      const f = (e.clientX - r.left - pd.l) / (r.width - pd.l - pd.r);
       return Math.max(0, Math.min(1, f)) * p.total;
     };
     canvas.addEventListener('pointerdown', (e) => {
@@ -2476,6 +2477,7 @@
     const atP = nav && prevAlong != null && prof ? (prevAlong * prof.total) / (total || 1) : null;
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
     // ניסיון: הכותרת היא הכפתור – ▶ שם המסלול (יוצאים לדרך); בניווט – ■ (עצירה); רחוק / מחפש מיקום – ההודעה במקום השם
+    syncTop('route');
     const go = $('r-go'), msg = !nav && goMsg;
     go.classList.toggle('nav', nav);
     go.classList.toggle('warn', !!msg && !goWait);
@@ -4010,6 +4012,7 @@
     sheet.classList.remove('closing');
     Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '', clipPath: '' });
     sheet.hidden = false;
+    sheet.style.top = $('rstrip').getBoundingClientRect().bottom + 6 + 'px'; // מתחת לפס של המסלול
     document.body.classList.add('story-open');
     $('st-chip').classList.add('on');
     const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
@@ -4113,7 +4116,7 @@
       const ms = storyMarks();
       if (!s0 || !ms || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8 || e.timeStamp - s0.t > 400) return;
       const r = cv.getBoundingClientRect();
-      const X = (d) => r.left + PPAD.l + (d / (prof.total || 1)) * (r.width - PPAD.l - PPAD.r);
+      const X = (d) => r.left + PPAD_DOCK.l + (d / (prof.total || 1)) * (r.width - PPAD_DOCK.l - PPAD_DOCK.r);
       let best = -1, bd = 16;
       ms.forEach((m, i) => { const dx = Math.abs(X(m.d) - e.clientX); if (dx < bd) { bd = dx; best = i; } });
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
@@ -4715,6 +4718,15 @@
     if (active && route?.pts.length > 1) return 'route';
     return batchShown && batchQ ? 'areas' : 'lib'; // בחירה של מפות שמורות – כפתורים על המשבצת, לא בדוק
   }
+  // ניסיון: שורת החיפוש נשארת גם כשמסלול פתוח (מתחתיה – הפס של המסלול); בניווט ובתכנון – מתכנסת ל-☰ (בניווט הפס עולה למקומה)
+  function syncTop(m = dockMode()) {
+    const nav = m === 'route' && !!active?.nav;
+    $('search').classList.toggle('collapsed', m === 'plan' || m === 'areas' || nav);
+    $('rstrip').hidden = m !== 'route';
+    $('rstrip').classList.toggle('nav', nav);
+    $('btn-routes').classList.toggle('in-route', m === 'route');
+    $('btn-routes').setAttribute('aria-label', m === 'route' ? 'חזרה לרשימת המסלולים' : 'מסלולים');
+  }
   let lastMode = null;
   function renderDock() {
     const m = dockMode();
@@ -4730,11 +4742,9 @@
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // ניסיון: במסלול השורה נשארת ומתחלפת לכותרת שלו (שם, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
-    // ניסיון: במסלול השורה העליונה היא הכותרת (▶ שם, ✦, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
-    $('search').classList.toggle('collapsed', m !== 'lib' && m !== 'route');
-    $('search').classList.toggle('route', m === 'route');
+    syncTop(m);
     layoutTools();
-    if (m !== 'lib') closeSearch();
+    if (modeChanged && m !== 'lib') closeSearch();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
     showSat();
     dockEl.classList.toggle('open', dock.open);
@@ -4774,7 +4784,12 @@
     r.setProperty('--dock-now', (top ? 0 : dockEl.offsetHeight) + 'px');
   }
   // "מסלולים" – העיגול בקצה השמאלי של השורה העליונה: הרשימה יורדת ממנו ונסגרת אליו
-  $('btn-routes').addEventListener('click', () => { closeSearch(); if (!dock.libOpen) setKnife(false); setLibOpen(!dock.libOpen); }); // כמו בחיפוש – הכלים נסגרים
+  $('btn-routes').addEventListener('click', () => {
+    closeSearch();
+    if (dockMode() === 'route') { if (!active?.nav) exitRoute(); return; } // בתוך מסלול – חזרה לרשימה (פתוחה, כמו שהייתה)
+    if (!dock.libOpen) setKnife(false); // כמו בחיפוש – הכלים נסגרים
+    setLibOpen(!dock.libOpen);
+  });
   $('search-input').addEventListener('focus', () => { if (dock.libOpen && dockMode() === 'lib') setLibOpen(false); });
   // נגיעה במפה כשהרשימה פתוחה – רק סוגרת אותה (לא בוחרת משבצת ולא פותחת מידע)
   $('map').addEventListener('pointerdown', () => {
