@@ -3967,15 +3967,21 @@
     sPages.replaceChildren();
     story.sel = -1;
     showPage(i);
-    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – עד ראש המסך (עם המרווחים והפינות של הדוק)
+    // נפתח מהמקום והגודל של הדוק – כאילו הדוק מתארך – עד ראש המסך (עם המרווחים והפינות של הדוק). רך: הגיליון כבר
+    // בגודל הסופי (התוכן לא מסתדר מחדש בכל פריים), ורק "חלון" (clip-path) נפתח מהדוק כלפי מעלה; התוכן עולה ונכנס בפייד.
+    // (פעם: top/left/right/bottom ב-0.34 שנ' – הגיליון עצמו גדל והתוכן זז איתו: "צריכה להיות רכה הרבה יותר")
     const r = dockEl.getBoundingClientRect();
-    Object.assign(sheet.style, { top: r.top + 'px', left: r.left + 'px', right: innerWidth - r.right + 'px', bottom: innerHeight - r.bottom + 'px', transition: 'none' });
+    sheet.getAnimations().forEach((x) => x.cancel());
+    sheet.classList.remove('closing');
+    Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      sheet.style.transition = '';
-      for (const k of ['top', 'left', 'right', 'bottom']) sheet.style[k] = '';
-    }));
+    const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
+    const from = `inset(${Math.max(0, r.top - sr.top)}px ${Math.max(0, sr.right - r.right)}px ${Math.max(0, sr.bottom - r.bottom)}px ${Math.max(0, r.left - sr.left)}px round ${rad})`;
+    const SOFT_OPEN = 'cubic-bezier(.33, .1, .15, 1)'; // יוצא רך, ונוחת לאט מאוד
+    sheet.animate([{ clipPath: from }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 640, easing: SOFT_OPEN });
+    sPages.animate([{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 140, easing: SOFT_OPEN, fill: 'backwards' });
+    requestAnimationFrame(() => { sheet.style.transition = ''; });
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
     setTimeout(syncBack);
   }
@@ -4367,7 +4373,111 @@
     for (const [id, prop, day, nightV] of THEME) if (map.getLayer(id) && !LABEL_ROW(id, prop)) map.setPaintProperty(id, prop, night ? nightV : day);
     for (const id of ['base-sat', 'sat-top']) map.setPaintProperty(id, 'raster-brightness-max', night ? 0.7 : 1);
     applyLabels();
+    tuneApply(); // ערכי הפיתוח של התמה החדשה
   }
+  // ---------- כיוונון מערכת הפיתוח (dev.js, לשונית "מפה") ----------
+  // לכל קבוצת שכבות: מכפיל לעובי/שקיפות/גודל (x) והזזת בהירות לצבע (L), לפי התמה שעל המסך. הערך "האמיתי" (מהסגנון,
+  // מ-THEME או מ-applyLayers) נשמר בצד, והכיוונון מוחל עליו – גם כשהאפליקציה משנה אותו (setPaintProperty עטוף)
+  const T_GRID = ['dl-grid', ...GRID_LEVELS.map(({ m }) => 'dl-grid-' + m), 'env-grid'];
+  const T_ROUTE = ['route-casing', 'route-line', 'route-walked', 'scrub-glow-casing', 'scrub-glow'];
+  const T_ROADS = ['major', 'medium', 'minor', 'major-casing', 'medium-casing', 'minor-casing'];
+  const T_BORDER = ['ov-border', 'ovh-border'], T_COAST = ['ov-coast', 'ovh-coast'];
+  const TUNE = [ // [מפתח, שכבות (null – כל שכבות הקווים), מאפיין, סוג]
+    ['mw', null, 'line-width', 'x'], ['mw', null, 'line-offset', 'x'],
+    ['mbg', ['bg'], 'background-color', 'L'], ['mbg', ['dim'], 'fill-color', 'L'],
+    ['mlab', LABELS_ALL, 'text-size', 'x'],
+    ['mbw', T_BORDER, 'line-width', 'x'], ['mbo', T_BORDER, 'line-opacity', 'x'], ['mbL', T_BORDER, 'line-color', 'L'],
+    ['mcw', T_COAST, 'line-width', 'x'], ['mcL', T_COAST, 'line-color', 'L'], ['msL', ['ov-sea'], 'fill-color', 'L'],
+    ['mtw', ['trail', 'trail-casing'], 'line-width', 'x'], ['mtw', ['trail', 'trail-casing'], 'line-offset', 'x'],
+    ['mtc', ['trail-casing'], 'line-width', 'x'], ['mto', ['trail-casing'], 'line-opacity', 'x'],
+    ['mpw', ['path', 'path-bike', 'bike'], 'line-width', 'x'], ['mpo', ['path', 'path-bike', 'bike'], 'line-opacity', 'x'], ['mpL', ['path'], 'line-color', 'L'],
+    ['mkw', ['track'], 'line-width', 'x'], ['mko', ['track'], 'line-opacity', 'x'], ['mkL', ['track'], 'line-color', 'L'],
+    ['mrw', T_ROADS, 'line-width', 'x'], ['mro', T_ROADS, 'line-opacity', 'x'], ['mrL', T_ROADS, 'line-color', 'L'],
+    ['mww', ['water'], 'line-width', 'x'], ['mwL', ['water'], 'line-color', 'L'],
+    ['muw', T_ROUTE, 'line-width', 'x'], ['muw', T_ROUTE, 'line-offset', 'x'], ['muc', ['route-casing', 'scrub-glow-casing'], 'line-width', 'x'],
+    ['mgw', T_GRID, 'line-width', 'x'], ['mgo', T_GRID, 'line-opacity', 'x'],
+    ['mew', ['env-line'], 'line-width', 'x'], ['meo', ['env-fill'], 'fill-opacity', 'x'],
+  ];
+  const T_DEF = { 'line-width': 1, 'line-opacity': 1, 'fill-opacity': 1, 'text-size': 16 };
+  const isZoomIn = (x) => Array.isArray(x) && x[0] === 'zoom';
+  // מכפיל ערך/ביטוי: בביטוי זום – כל אחת מהתוצאות (ביטוי זום חייב להישאר בראש); שקיפות – לא מעבר ל-1
+  function scaleExpr(e, k, max) {
+    const f = (v) => (typeof v === 'number' ? (max ? Math.min(max, v * k) : v * k) : max ? ['min', max, ['*', v, k]] : ['*', v, k]);
+    if (Array.isArray(e) && /^interpolate/.test(e[0]) && isZoomIn(e[2])) return [...e.slice(0, 3), ...e.slice(3).map((v, i) => (i % 2 ? f(v) : v))];
+    if (Array.isArray(e) && e[0] === 'step' && isZoomIn(e[1])) return [e[0], e[1], f(e[2]), ...e.slice(3).map((v, i) => (i % 2 ? f(v) : v))];
+    if (e && typeof e === 'object' && !Array.isArray(e) && e.stops) return { ...e, stops: e.stops.map(([z, v]) => [z, f(v)]) };
+    return f(e);
+  }
+  // הזזת בהירות לצבע פשוט (#hex / rgb[a]); ביטויים (צבע השביל עצמו) – בלי שינוי
+  function shiftColor(c, d) {
+    if (typeof c !== 'string' || !d) return c;
+    let r, g, b, a = 1, m;
+    if ((m = /^#([0-9a-f]{3,8})$/i.exec(c))) {
+      let h = m[1];
+      if (h.length <= 4) h = [...h].map((x) => x + x).join('');
+      [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+      if (h.length === 8) a = parseInt(h.slice(6, 8), 16) / 255;
+    } else if ((m = /^rgba?\(([^)]+)\)$/i.exec(c))) [r, g, b, a = 1] = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    else return c;
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    let h = 0, sat = 0, l = (mx + mn) / 2;
+    if (mx !== mn) {
+      const dd = mx - mn;
+      sat = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+      h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4;
+      h *= 60;
+    }
+    l = Math.max(0, Math.min(1, l + d));
+    return `hsla(${h.toFixed(1)}, ${(sat * 100).toFixed(1)}%, ${(l * 100).toFixed(1)}%, ${a})`;
+  }
+  const tuneBase = new Map(); // `${id}|${prop}` → הערך בלי הכיוונון
+  let tuneKeys = null, tuned = false;
+  const tuneTargets = () => {
+    const lines = (map.getStyle()?.layers || []).filter((l) => l.type === 'line').map((l) => l.id);
+    const out = new Set();
+    for (const [, ids, prop] of TUNE) for (const id of ids || lines) if (map.getLayer(id)) out.add(id + '|' + prop);
+    return out;
+  };
+  function tunedValue(id, prop, base) {
+    const t = window.DevTune?.values?.();
+    if (!t) return base;
+    let k = 1, d = 0;
+    for (const [key, ids, p, kind] of TUNE) {
+      if (p !== prop || (ids ? !ids.includes(id) : map.getLayer(id)?.type !== 'line')) continue;
+      const v = t[key];
+      if (v == null) continue;
+      if (kind === 'x') k *= v; else d += v;
+    }
+    let v = base;
+    if (k !== 1 && (v != null || T_DEF[prop] != null)) v = scaleExpr(v ?? T_DEF[prop], k, /opacity/.test(prop) ? 1 : 0);
+    if (d) v = shiftColor(v, d);
+    return v;
+  }
+  const rawPaint = map.setPaintProperty.bind(map), rawLayout = map.setLayoutProperty.bind(map);
+  const setTuned = (id, prop, v) => { if (v === undefined) return; (prop === 'text-size' ? rawLayout : rawPaint)(id, prop, v); };
+  map.setPaintProperty = function (id, prop, val, opt) {
+    const key = id + '|' + prop;
+    if (!tuneKeys?.has(key)) return rawPaint(id, prop, val, opt);
+    tuneBase.set(key, val);
+    return rawPaint(id, prop, tunedValue(id, prop, val), opt);
+  };
+  function tuneApply() {
+    const t = window.DevTune?.values?.();
+    if (!t || !map.getStyle()) return;
+    const identity = Object.values(t).every((v) => v === 0 || v === 1);
+    if (identity && !tuned) return; // מעולם לא כוונן – בלי לגעת במפה
+    tuned = true;
+    tuneKeys = tuneTargets();
+    for (const key of tuneKeys) {
+      const [id, prop] = key.split('|');
+      if (!tuneBase.has(key)) tuneBase.set(key, prop === 'text-size' ? map.getLayoutProperty(id, prop) : map.getPaintProperty(id, prop));
+      try { setTuned(id, prop, tunedValue(id, prop, tuneBase.get(key))); } catch (e) { console.warn('tune', key, e.message); }
+    }
+  }
+  let tuneRaf = 0;
+  window.DevTune?.onChange(() => { cancelAnimationFrame(tuneRaf); tuneRaf = requestAnimationFrame(tuneApply); });
+
   // בהיר / כהה: כפתור אחד שמחליף מיד (בלי מצב אוטומטי). נשמר ב-localStorage `theme`
   let isNight = localStorage.getItem('theme') === 'dark';
   const showTheme = () => ($('btn-theme').dataset.mode = isNight ? 'dark' : 'light');

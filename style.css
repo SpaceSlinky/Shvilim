@@ -671,6 +671,12 @@ body.night #dev-panel { background: #1d2227; color: #e6e6e6; }
 body.night #dev-panel button { border-color: #444; background: #2a3036; }
 #dev-panel .dv-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; }
 #dev-panel .dv-head b { flex: 1; font-size: 14px; }
+#dev-panel .dv-tabs { display: flex; gap: 4px; margin-inline-end: auto; }
+/* לשונית "מפה": בלי מה ששייך לזכוכית (המתג, על מה, נקודת התחלה, הסליידרים שלה) */
+#dev-panel[data-tab="map"] .dv-sw, #dev-panel[data-tab="map"] .dv-scopes, #dev-panel[data-tab="map"] .dv-presets,
+#dev-panel[data-tab="map"] .dv-groups:not(.dv-mapgroups), #dev-panel[data-tab="glass"] .dv-mapgroups { display: none; }
+#dev-panel[data-tab="map"].off .dv-body { opacity: 1; }
+#dev-panel .dv-row.chg .dv-lab span { color: #e06000; } /* שונה מהיום */
 #dev-panel .dv-sw { display: flex; align-items: center; gap: 8px; padding: 4px 12px 6px; font-weight: 600; }
 #dev-panel .dv-sw input { width: 18px; height: 18px; accent-color: #1f5f3a; }
 #dev-panel .dv-sw i { font-style: normal; font-weight: 400; color: #888; }

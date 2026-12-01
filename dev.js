@@ -1,11 +1,12 @@
-/* ערכת פיתוח – זמנית, נמחקת כשמחליטים.
+/* ערכת פיתוח – זמנית, נמחקת כשמחליטים. שתי לשוניות: "זכוכית" (המשטחים) ו"מפה" (עובי קווים, שקיפות ובהירות לפי קבוצות
+   שכבות – גבול הארץ, שבילים, דרכים, מסלול…; app.js מחיל אותם דרך window.DevTune).
    "זכוכית" לתפריטים: מתג (כבוי = המראה הרגיל), סליידרים לכל משתנה – ערכים נפרדים לבהיר ולכהה (עורכים את התמה
    שעל המסך), ו"העתקה" – כל ההחלטות כטקסט, להדבקה בצ'אט. הכול נשמר רק במכשיר (localStorage `devGlass`).
    נטען בראש הדף (לפני הציור) כדי שהזכוכית תופיע בלי הבהוב; הלוח עצמו נבנה כשהדף מוכן. */
 (function () {
   const KEY = 'devGlass';
-  // הנקודה הכתומה שפותחת את הלוח – מוסתרת עד שהמשתמש יבקש להחזיר (הזכוכית עצמה ממשיכה לעבוד בערכים שנבחרו)
-  const SHOW_DOT = false;
+  // הנקודה הכתומה שפותחת את הלוח (הוסתרה ב-30.11 והוחזרה ב-1.12 – "לכיוונון הזכוכית והאפליקציה")
+  const SHOW_DOT = true;
   const html = document.documentElement;
 
   // ---------- המשתנים ----------
@@ -52,6 +53,56 @@
       ['ds', 'חוצצים – כהה ← → בהיר', 0, 1, 0.05, ''],
     ]],
   ];
+  // המפה: לכל קבוצה – מכפילים (עובי/שקיפות/גודל, 1 = כמו היום) והזזת בהירות (0 = כמו היום); ערכים נפרדים לבהיר ולכהה.
+  // השכבות עצמן – ב-app.js (TUNE)
+  const MAP = [
+    ['כללי', [
+      ['mw', 'כל הקווים – עובי', 0.4, 2.5, 0.05, '×'],
+      ['mbg', 'רקע המפה – בהירות', -0.2, 0.2, 0.005, ''],
+      ['mlab', 'שמות – גודל', 0.7, 1.5, 0.02, '×'],
+    ]],
+    ['גבול הארץ', [
+      ['mbw', 'עובי', 0.3, 4, 0.05, '×'],
+      ['mbo', 'שקיפות', 0, 1.7, 0.05, '×'],
+      ['mbL', 'בהירות', -1, 1, 0.02, ''],
+    ]],
+    ['ים וחוף', [
+      ['mcw', 'קו החוף – עובי', 0, 4, 0.05, '×'],
+      ['mcL', 'קו החוף – בהירות', -1, 1, 0.02, ''],
+      ['msL', 'הים – בהירות', -0.5, 0.5, 0.01, ''],
+    ]],
+    ['שבילים מסומנים', [
+      ['mtw', 'עובי (הקו והמסגרת יחד)', 0.4, 2.5, 0.05, '×'],
+      ['mtc', 'מסגרת – עובי', 0.5, 2, 0.05, '×'],
+      ['mto', 'מסגרת – שקיפות', 0, 1.2, 0.05, '×'],
+    ]],
+    ['שבילים ודרכי עפר', [
+      ['mpw', 'שבילים לא מסומנים – עובי', 0.3, 3, 0.05, '×'],
+      ['mpo', 'שבילים לא מסומנים – שקיפות', 0, 1.5, 0.05, '×'],
+      ['mpL', 'שבילים לא מסומנים – בהירות', -0.6, 0.6, 0.01, ''],
+      ['mkw', 'דרכי עפר – עובי', 0.3, 3, 0.05, '×'],
+      ['mko', 'דרכי עפר – שקיפות', 0, 1.5, 0.05, '×'],
+      ['mkL', 'דרכי עפר – בהירות', -0.6, 0.6, 0.01, ''],
+    ]],
+    ['כבישים ונחלים', [
+      ['mrw', 'כבישים ורחובות – עובי', 0.3, 2.5, 0.05, '×'],
+      ['mro', 'כבישים ורחובות – שקיפות', 0, 1.2, 0.05, '×'],
+      ['mrL', 'כבישים ורחובות – בהירות', -0.6, 0.6, 0.01, ''],
+      ['mww', 'נחלים – עובי', 0.3, 3, 0.05, '×'],
+      ['mwL', 'נחלים – בהירות', -0.6, 0.6, 0.01, ''],
+    ]],
+    ['מסלול', [
+      ['muw', 'עובי (הקו והמסגרת יחד)', 0.5, 2.5, 0.05, '×'],
+      ['muc', 'מסגרת – עובי', 0.5, 2, 0.05, '×'],
+    ]],
+    ['גריד ומשבצות', [
+      ['mgw', 'הגריד – עובי', 0.3, 4, 0.05, '×'],
+      ['mgo', 'הגריד – שקיפות', 0, 2.5, 0.05, '×'],
+      ['mew', 'מפות שמורות – קו המתאר', 0.3, 4, 0.05, '×'],
+      ['meo', 'מפות שמורות – מילוי', 0, 3, 0.05, '×'],
+    ]],
+  ];
+  const mapDef = () => Object.fromEntries(MAP.flatMap(([, items]) => items.map(([k, , , , , u]) => [k, u === '×' ? 1 : 0])));
   const SCOPES = [['search', 'חיפוש'], ['tools', 'כלים'], ['dock', 'דוק'], ['menus', 'תפריטים']];
 
   const PRESETS = {
@@ -82,14 +133,21 @@
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
     const def = { on: true, scope: { search: true, tools: true, dock: true, menus: true }, preset: FIRST, ...clone(PRESETS[FIRST]) };
+    def.map = { light: mapDef(), dark: mapDef() };
     if (!s || typeof s !== 'object') return def;
     // ערכים שנוספו אחרי שנשמר – מהברירה
-    return { ...def, ...s, scope: { ...def.scope, ...s.scope }, light: { ...def.light, ...s.light }, dark: { ...def.dark, ...s.dark } };
+    return { ...def, ...s, scope: { ...def.scope, ...s.scope }, light: { ...def.light, ...s.light }, dark: { ...def.dark, ...s.dark },
+      map: { light: { ...mapDef(), ...s.map?.light }, dark: { ...mapDef(), ...s.map?.dark } } };
   }
   const st = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } };
   const isNight = () => html.classList.contains('night') || document.body?.classList.contains('night');
   const cur = () => st[isNight() ? 'dark' : 'light'];
+  const curMap = () => st.map[isNight() ? 'dark' : 'light'];
+  // המפה (app.js) מקבלת את הערכים של התמה שעל המסך, ומחילה אותם מחדש כשמשהו משתנה
+  const tuneFns = [];
+  const tuneNotify = () => tuneFns.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
+  window.DevTune = { values: () => curMap(), onChange: (f) => tuneFns.push(f) };
 
   // ---------- מהערכים ל-CSS ----------
   const gray = (shade, a) => `oklch(${shade} 0 0 / ${a}%)`;
@@ -140,7 +198,7 @@
 
     const rows = {};
     panel.innerHTML = `
-      <div class="dv-head"><b>פיתוח · זכוכית</b>
+      <div class="dv-head"><b>פיתוח</b><span class="dv-tabs dv-chips"><button data-t="glass">זכוכית</button><button data-t="map">מפה</button></span>
         <button class="dv-move" title="למעלה / למטה">⇅</button><button class="dv-x" title="סגירה">✕</button></div>
       <label class="dv-sw"><input type="checkbox" class="dv-on"><span>זכוכית</span><i>כבוי = המראה הרגיל</i></label>
       <div class="dv-body">
@@ -148,8 +206,11 @@
         <div class="dv-line dv-chips dv-scopes"></div>
         <div class="dv-line dv-chips dv-presets"><span>התחלה מ:</span></div>
         <div class="dv-groups"></div>
+        <div class="dv-groups dv-mapgroups"></div>
       </div>
       <div class="dv-foot"><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת ההחלטות</button></div>`;
+    let tab = 'glass';
+    try { tab = localStorage.getItem('devTab') || 'glass'; } catch { /* ignore */ }
     const $ = (sel) => panel.querySelector(sel);
 
     for (const [k, label] of SCOPES) {
@@ -164,25 +225,32 @@
       b.onclick = () => { Object.assign(st, clone(PRESETS[name])); st.preset = name; save(); apply(); sync(); };
       $('.dv-presets').append(b);
     }
-    for (const [title, items] of GROUPS) {
+    const mapRows = {};
+    for (const [isMap, defs, box, firstOpen] of [[false, GROUPS, '.dv-groups:not(.dv-mapgroups)', 'משטח'], [true, MAP, '.dv-mapgroups', 'כללי']]) for (const [title, items] of defs) {
       const g = document.createElement('details');
-      g.className = 'dv-grp'; g.open = title === 'משטח';
+      g.className = 'dv-grp'; g.open = title === firstOpen;
       g.innerHTML = `<summary>${title}</summary>`;
       for (const [k, label, min, max, step, unit] of items) {
         const r = document.createElement('div');
         r.className = 'dv-row';
         r.innerHTML = `<div class="dv-lab"><span>${label}</span><output></output></div><input type="range" min="${min}" max="${max}" step="${step}">`;
         const inp = r.querySelector('input'), out = r.querySelector('output');
-        inp.oninput = () => { cur()[k] = +inp.value; out.textContent = fmt(inp.value, step) + unit; save(); apply(); };
+        // נגיעה כפולה בשורה – חזרה לברירת המחדל (במפה: כמו היום)
+        if (isMap) r.querySelector('.dv-lab').ondblclick = () => { curMap()[k] = unit === '×' ? 1 : 0; save(); tuneNotify(); sync(); };
+        inp.oninput = () => {
+          (isMap ? curMap() : cur())[k] = +inp.value; out.textContent = fmt(inp.value, step) + unit; save();
+          if (isMap) tuneNotify(); else apply();
+        };
         // בזמן הגרירה – הלוח כמעט נעלם (רק השורה הזו), כדי לראות את המשטחים מאחור
         inp.addEventListener('pointerdown', () => { panel.classList.add('peek'); r.classList.add('live'); });
         const end = () => { panel.classList.remove('peek'); r.classList.remove('live'); };
         inp.addEventListener('pointerup', end); inp.addEventListener('pointercancel', end); inp.addEventListener('change', end);
-        rows[k] = { inp, out, step, unit };
+        (isMap ? mapRows : rows)[k] = { inp, out, step, unit };
         g.append(r);
       }
-      $('.dv-groups').append(g);
+      $(box).append(g);
     }
+    for (const b of $('.dv-tabs').children) b.onclick = () => { tab = b.dataset.t; try { localStorage.setItem('devTab', tab); } catch { /* ignore */ } sync(); };
 
     function sync() {
       $('.dv-on').checked = !!st.on;
@@ -191,6 +259,13 @@
       for (const b of $('.dv-scopes').children) b.classList.toggle('on', !!st.scope[b.dataset.k]);
       const v = cur();
       for (const k in rows) { const { inp, out, step, unit } = rows[k]; inp.value = v[k]; out.textContent = fmt(v[k], step) + unit; }
+      const m = curMap();
+      for (const k in mapRows) {
+        const { inp, out, step, unit } = mapRows[k]; inp.value = m[k]; out.textContent = fmt(m[k], step) + unit;
+        inp.closest('.dv-row').classList.toggle('chg', m[k] !== (unit === '×' ? 1 : 0)); // מה ששונה – מסומן
+      }
+      panel.dataset.tab = tab;
+      for (const b of $('.dv-tabs').children) b.classList.toggle('on', b.dataset.t === tab);
     }
 
     $('.dv-on').onchange = (e) => { st.on = e.target.checked; save(); apply(); sync(); };
@@ -199,11 +274,16 @@
     $('.dv-move').onclick = () => panel.classList.toggle('low');
     $('.dv-reset').onclick = () => {
       const t = isNight() ? 'dark' : 'light';
+      if (tab === 'map') { st.map[t] = mapDef(); save(); tuneNotify(); sync(); return; }
       st[t] = clone((PRESETS[st.preset] || PRESETS[FIRST])[t]); save(); apply(); sync();
     };
     $('.dv-copy').onclick = async () => {
       const r2 = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 1000) / 1000]));
-      const text = 'זכוכית – ההחלטות שלי (devGlass):\n' + JSON.stringify({ on: st.on, scope: st.scope, from: st.preset, light: r2(st.light), dark: r2(st.dark) });
+      // מהמפה – רק מה ששונה מהיום
+      const chg = (o) => r2(Object.fromEntries(Object.entries(o).filter(([k, x]) => x !== mapDef()[k])));
+      const text = tab === 'map'
+        ? 'מפה – ההחלטות שלי (devGlass.map, רק מה ששונה):\n' + JSON.stringify({ light: chg(st.map.light), dark: chg(st.map.dark) })
+        : 'זכוכית – ההחלטות שלי (devGlass):\n' + JSON.stringify({ on: st.on, scope: st.scope, from: st.preset, light: r2(st.light), dark: r2(st.dark) });
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch { /* ננסה בדרך הישנה */ }
       if (!ok) {
