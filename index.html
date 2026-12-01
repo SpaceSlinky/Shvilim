@@ -85,11 +85,8 @@
     <!-- מסלול: תצוגה מקדימה (לפני היציאה) או ניווט. שורת מספרים אחת שמשמעותה משתנה לפי המצב ולפי האצבע על הגרף -->
     <section data-mode="route" hidden>
       <button class="grip" id="r-grip" aria-label="גרף"></button>
-      <!-- ניסיון: שורת תפעול אחת – הכותרת היא הכפתור (▶ יוצאים לדרך / ■ עצירה), ועריכה; בלי "יציאה" – משיכת הדוק למטה או "חזור" -->
-      <div class="r-row">
-        <button type="button" id="r-go" class="r-go"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4l9.6-6.2z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg><b id="ri-name"></b></button>
-        <button type="button" id="r-edit" class="r-ic" aria-label="עריכה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></button>
-      </div>
+      <!-- ניסיון: בניווט במסלול סיפור – הנקודה הבאה (נגיעה – הספר בפרק שלה) -->
+      <button type="button" id="st-next" class="st-next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><span id="st-name"></span></button>
       <div id="ri-stats" class="stats">
         <div><span id="st-l1" class="lbl"></span><span id="st-v1" class="v"></span></div>
         <div><span id="st-l2" class="lbl"></span><span id="st-v2" class="v"></span></div>
@@ -157,8 +154,13 @@
       <button type="button" id="search-close" aria-label="ניקוי" hidden>✕</button>
       <!-- ניסיון: "מסלולים" – עיגול בקצה השמאלי של השורה (כמו ☰ מימין); הרשימה יורדת ממנו -->
       <button type="button" id="btn-routes" aria-label="מסלולים" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="5.5" r="2.2"/><path d="M8.2 18.5h7.3a3.25 3.25 0 0 0 0-6.5h-7a3.25 3.25 0 0 1 0-6.5h7.3"/></svg></button>
-      <!-- ניסיון: במסלול סיפור – השורה העליונה היא הסיפור ("✦ סיפור הדרך"; בניווט – הנקודה הבאה); הספר יורד ממנה -->
-      <div id="rbar" class="r-head"><button type="button" id="st-chip" class="r-title story"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg><b id="st-name"></b></button></div>
+      <!-- ניסיון: במסלול השורה העליונה היא הכותרת: ▶ שם המסלול (יוצאים לדרך; בניווט ■ – עצירה), ✦ סיפור (רק במסלול סיפור), עריכה, יציאה -->
+      <div id="rbar" class="r-head">
+        <button type="button" id="r-go" class="r-go"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4l9.6-6.2z"/></svg><svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.2" y="7.2" width="9.6" height="9.6" rx="1.6"/></svg><b id="ri-name"></b></button>
+        <button type="button" id="st-chip" class="st-ic" aria-label="סיפור הדרך" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg></button>
+        <button type="button" id="r-edit" class="r-edit">עריכה</button>
+        <button type="button" id="r-exit" class="r-exit">יציאה</button>
+      </div>
     </form>
     <ul id="search-results"></ul>
   </div>

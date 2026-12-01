@@ -2482,6 +2482,7 @@
     $('ri-name').textContent = msg || active.name || 'מסלול';
     go.setAttribute('aria-label', nav ? 'עצירת הניווט' : 'יוצאים לדרך');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
+    $('r-exit').hidden = nav; // בניווט – ■ עוצר (ואז יציאה)
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     if (scrub && prof && scrub.a != null) {
       // שתי אצבעות: הטווח שביניהן
@@ -2518,6 +2519,7 @@
     dock.libOpen = true;
     await clearRoute();
   }
+  $('r-exit').addEventListener('click', () => { if (!active?.nav) exitRoute(); });
 
   // יוצאים לדרך: רק ליד המסלול; ההתקדמות מתחילה מאיפה שנמצאים. מעקב, מסך דולק, והמפה מסתובבת לפי הטלפון
   const NEAR_ROUTE = 200; // מטרים
@@ -3732,13 +3734,16 @@
   }
   // הכותרת למעלה: שם המסלול; במסלול סיפור – כפתור הסיפור (✦), ובניווט – הנקודה הבאה ועוד כמה מטרים
   function renderStoryBtn() {
-    // ניסיון: בשורה העליונה – "✦ סיפור הדרך · 7 נקודות"; בניווט – הנקודה הבאה ועוד כמה מטרים, וכשמגיעים – כתום ופועם
-    const b = $('st-chip');
-    const nx = story && storyNext();
+    // ניסיון: ✦ בשורה העליונה (רק במסלול סיפור; הספר פתוח – כתום; בנקודה – פועם); בניווט – הנקודה הבאה בשורה קטנה בדוק
+    const b = $('st-chip'), nb = $('st-next');
+    b.hidden = !story;
+    const nx = story && active?.nav && storyNext();
     const here = !!(nx && nx.d <= 40);
     b.classList.toggle('here', here);
-    $('st-name').textContent = !story ? '' : nx ? `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}` : `סיפור הדרך · ${story.pts.length} נקודות`;
-    b.setAttribute('aria-label', 'סיפור הדרך: ' + $('st-name').textContent);
+    b.classList.toggle('on', !!story && sheetOpen());
+    nb.hidden = !nx;
+    nb.classList.toggle('here', here);
+    if (nx) $('st-name').textContent = `${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}`;
   }
   // בניווט: הגעת לנקודה (עד 40 מ') – רטט קצר, והכפתור מודגש (לא נפתח שום דבר מעל הניווט)
   function storyArrive(pos) {
@@ -3757,6 +3762,7 @@
     setKnife(false);
     openSheet(nx ? nx.i : Math.max(0, story.sel));
   });
+  $('st-next').addEventListener('click', () => { const nx = storyNext(); if (nx) { setKnife(false); openSheet(nx.i); } });
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
   // המועמדות: התגית של הנקודה, ואם מעט – מהסביבה בוויקישיתוף
@@ -4004,6 +4010,7 @@
     Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', bottom: '', transform: '', clipPath: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
+    $('st-chip').classList.add('on');
     const sr = sheet.getBoundingClientRect(), rad = getComputedStyle(sheet).borderTopLeftRadius;
     sheet.animate([{ clipPath: `inset(0px 0px ${Math.round(sr.height)}px 0px round ${rad})` }, { clipPath: `inset(0px 0px 0px 0px round ${rad})` }], { duration: 520, easing: SHEET_EASE });
     sPages.animate([{ opacity: 0, transform: 'translateY(-22px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 90, easing: SHEET_EASE, fill: 'backwards' });
@@ -4722,9 +4729,9 @@
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // ניסיון: במסלול השורה נשארת ומתחלפת לכותרת שלו (שם, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
-    const storyBar = m === 'route' && !!story;
-    $('search').classList.toggle('collapsed', m !== 'lib' && !storyBar);
-    $('search').classList.toggle('route', storyBar);
+    // ניסיון: במסלול השורה העליונה היא הכותרת (▶ שם, ✦, עריכה, יציאה); בתכנון – מתכנסת לתוך ה-☰
+    $('search').classList.toggle('collapsed', m !== 'lib' && m !== 'route');
+    $('search').classList.toggle('route', m === 'route');
     layoutTools();
     if (m !== 'lib') closeSearch();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
