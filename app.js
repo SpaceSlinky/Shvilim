@@ -4034,7 +4034,8 @@
     rInfo.style.height = p * Hc + 'px';
     rInfo.style.opacity = Math.min(1, p * 1.6);
     sheet.style.clipPath = `inset(${p * Math.max(0, sB - Hc - sT)}px 0px ${p * Hc}px 0px round ${rad})`;
-    const o = String(Math.max(0, 1 - p * 2.2)); // התוכן נעלם מהר בסגירה ומופיע כשהחלון כבר כמעט פתוח
+    // התוכן מופיע מוקדם בפתיחה ונעלם מאוחר בסגירה: מלא עד חצי הדרך, ונעלם רק בסוף (פעם 1 − 2.2p – הופיע רק אחרי חצי הדרך)
+    const o = String(Math.max(0, Math.min(1, (0.95 - p) / 0.45)));
     for (const el of [sPages, sGrip, sNote]) el.style.opacity = o;
   }
   // מניע את p אל היעד – רציף מהמקום שבו הוא (גם באמצע משיכה או הנפשה הפוכה)
