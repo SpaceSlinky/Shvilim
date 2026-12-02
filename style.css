@@ -851,10 +851,16 @@ html.glass .lib-row.ghost, html.glass .cat.ghost, html.glass .ghost { background
   box-shadow: var(--g-shadow), 0 6px 18px rgba(0,0,0,.25) !important; opacity: 1; border-radius: 12px; }
 /* סליידר התצלום – הכול זכוכית עם בלר, כמו הכפתורים: הקו – זכוכית (10), המילוי – ירוק שקוף על הזכוכית, הידית – עיגול זכוכית
    עם גוון ירוק (כמו כפתור דלוק), והשלבים – קווים לבנים */
-html.glass.g-tools #sat-v .vs-track::before { width: 10px; top: -5px; bottom: -5px; border-radius: 5px; }
-html.glass.g-tools #sat-v .vs-fill { width: 10px; top: -5px; height: calc(var(--f) * 100% + 5px); border-radius: 5px; background: rgb(46 125 79 / 62%); }
+html.glass.g-tools #sat-v .vs-track::before { width: 6px; top: -3px; bottom: -3px; border-radius: 3px; }
+html.glass.g-tools #sat-v .vs-fill { width: 6px; top: -3px; height: calc(var(--f) * 100% + 3px); border-radius: 3px; background: rgb(46 125 79 / 62%); }
+/* v287: הציור של הקו – scale ולא clip-path על .vs-track: clip-path הופך אותו ל"בסיס" של backdrop-filter, והבלר לא ראה את המפה */
+#sat-v .vs-track, #controls.open #sat-v .vs-track { clip-path: none; }
+#sat-v .vs-track::before, #sat-v .vs-fill { scale: 1 0; transform-origin: 50% 0; transition: scale .12s linear; }
+#controls.open #sat-v .vs-track::before { scale: 1 1; transition-duration: var(--draw, .15s); transition-delay: var(--dd, 0ms); }
+#controls.open #sat-v .vs-fill { scale: 1 1; transition-duration: calc(var(--draw, .15s) * var(--f)); transition-delay: var(--dd, 0ms); }
+#sat-v.glide .vs-fill { transition: scale .12s linear, height .35s cubic-bezier(.22,1,.36,1); }
 html.glass.g-tools.ui-dark #sat-v .vs-fill { background: rgb(102 187 106 / 55%); }
-html.glass.g-tools #sat-v .vs-thumb, html.glass.g-tools.ui-dark #sat-v .vs-thumb { width: 24px; height: 24px; border: 0;
+html.glass.g-tools #sat-v .vs-thumb, html.glass.g-tools.ui-dark #sat-v .vs-thumb { width: 22px; height: 22px; border: 0;
   background: linear-gradient(rgb(46 125 79 / 70%), rgb(46 125 79 / 70%)), var(--g-bg);
   -webkit-backdrop-filter: var(--g-filter) brightness(1.2); backdrop-filter: var(--g-filter) brightness(1.2); box-shadow: var(--g-shadow); }
 html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: linear-gradient(rgb(102 187 106 / 60%), rgb(102 187 106 / 60%)), var(--g-bg); }
