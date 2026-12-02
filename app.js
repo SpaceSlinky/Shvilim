@@ -3767,8 +3767,7 @@
   $('st-chip').addEventListener('click', () => {
     if (!story) return;
     if (sheetOpen()) return closeSheet();
-    const nx = storyNext();
-    openSheet(nx ? nx.i : Math.max(0, story.sel));
+    openSheet(sheetPage());
   });
   $('st-next').addEventListener('click', () => { const nx = storyNext(); if (nx) openSheet(nx.i); });
 
@@ -4056,8 +4055,8 @@
     };
     bk.raf = requestAnimationFrame(step);
   }
-  function openSheet(i = 0) {
-    if (!story) return;
+  // הכנת הספר בעמוד i, סגור (p = 1) ומוכן להיפתח – בהנפשה (openSheet) או עם האצבע (משיכה למעלה מהדוק)
+  function prepSheet(i = 0) {
     sPages.replaceChildren();
     story.sel = -1;
     showPage(i);
@@ -4069,11 +4068,20 @@
     document.body.classList.add('story-open');
     $('st-chip').classList.add('on');
     if (!wasOpen) { bk.p = 1; bookMeasure(); bookApply(1); }
-    // התוכן עולה קצת בזמן שהחלון נפתח
-    bookAnim(0);
+  }
+  // הספר נפתח (בסוף הנפשה או משיכה): בניווט – המעקב מושהה בזמן הקריאה
+  function sheetOpened() {
     if (active?.nav && follow) { sheetFollow = true; setFollow(false); }
     setTimeout(syncBack);
   }
+  function openSheet(i = 0) {
+    if (!story) return;
+    prepSheet(i);
+    bookAnim(0);
+    sheetOpened();
+  }
+  // העמוד שהספר נפתח בו: בניווט – הנקודה הבאה, אחרת – הנבחרת או הראשונה
+  const sheetPage = () => { const nx = storyNext(); return nx ? nx.i : Math.max(0, story.sel); };
   let sheetClosing = false;
   function bookReset() {
     cancelAnimationFrame(bk.raf); bk.raf = 0; bk.p = 1;
@@ -4101,7 +4109,8 @@
   // משיכה: מהידית של הספר (למטה – הספר מתקצר והדוק מתארך) או מהדוק (למעלה – הדוק מתארך והספר מתקצר)
   const bookDrag = {
     s: null,
-    start(e, fromDock) { cancelAnimationFrame(bk.raf); this.s = { y0: e.clientY, p0: bk.p, fromDock, moved: false, lastY: e.clientY, lastT: e.timeStamp, v: 0 }; },
+    // opening – פתיחה במשיכה למעלה מהדוק (כשהגרף כבר פתוח): האצבע מחזיקה את ראש הספר שעולה מהדוק – בדיוק ההפך מסגירה מהידית
+    start(e, fromDock, opening = false) { cancelAnimationFrame(bk.raf); this.s = { y0: e.clientY, p0: bk.p, fromDock, opening, moved: opening, lastY: e.clientY, lastT: e.timeStamp, v: 0 }; },
     move(e) {
       const s = this.s; if (!s) return;
       const dy = e.clientY - s.y0;
@@ -4118,8 +4127,9 @@
       if (!s) return;
       if (!s.moved) return closeSheet(); // נגיעה – סגירה (חזרה לניווט / לנתונים)
       const v = s.fromDock ? -s.v : s.v; // חיובי = לכיוון הסגירה
-      if (e.type !== 'pointercancel' && (v > 0.5 || (Math.abs(v) <= 0.5 && bk.p > (s.fromDock ? 0.5 : 0.25)))) closeSheet();
-      else bookAnim(0);
+      const lim = s.opening ? 0.75 : s.fromDock ? 0.5 : 0.25; // בפתיחה – רבע מהדרך מספיק, כמו בסגירה
+      if (e.type === 'pointercancel' ? s.opening : v > 0.5 || (Math.abs(v) <= 0.5 && bk.p > lim)) closeSheet();
+      else { bookAnim(0); if (s.opening) sheetOpened(); }
     },
   };
   // סיבוב/שינוי גודל כשהספר פתוח – מודדים מחדש (הדוק מקופל, p = 0)
@@ -4951,6 +4961,12 @@
       if (y0 == null) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
+      // במסלול סיפור, כשהגרף כבר פתוח: משיכה נוספת למעלה פותחת את הספר עם האצבע, והגרף והנתונים מתקפלים (ההפך מסגירת הספר)
+      if (!moved && dy < 0 && story && dock.open && !sheetOpen() && dockMode() === 'route') {
+        book = true; y0 = null;
+        prepSheet(sheetPage());
+        return bookDrag.start(e, false, true);
+      }
       moved = true;
       track.push([e.clientY, e.timeStamp]);
       if (track.length > 6) track.shift();
