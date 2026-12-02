@@ -817,3 +817,16 @@ html.glass.g-tools html.ui-dark body #controls button.pressed, html.glass.g-tool
 #dock[data-mode="lib"]::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 5px; translate: -50% 0; width: 30px; height: 3px;
   border-radius: 1.5px; pointer-events: none; background: rgba(255,255,255,.95); }
 html.ui-dark body #dock[data-mode="lib"]::before { background: rgba(255,255,255,.6); box-shadow: none; }
+/* ===== סליידר התצלום – זכוכית (v280, "תהפוך את הסליידר לזכוכית"): הקו – קפסולת זכוכית צרה (כמו העיגולים, אותה זכוכית),
+   המילוי – פס ירוק בתוכה, הידית – עיגול זכוכית עם נקודה ירוקה, והסימונים – קווים קצרים בתוך הקפסולה ===== */
+html.glass.g-tools #sat-v .vs-track::before { width: 14px; top: -7px; bottom: -7px; border-radius: 7px;
+  background: var(--g-bg); -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow); }
+html.glass.g-tools #sat-v .vs-fill { width: 6px; top: -3px; height: calc(var(--f) * 100% + 3px); border-radius: 3px; background: var(--green); }
+html.glass.g-tools.ui-dark #sat-v .vs-fill { background: #66bb6a; }
+html.glass.g-tools #sat-v .vs-thumb { width: 24px; height: 24px; border: 0;
+  background: var(--g-bg); -webkit-backdrop-filter: var(--g-filter) brightness(1.15); backdrop-filter: var(--g-filter) brightness(1.15); box-shadow: var(--g-shadow); }
+html.glass.g-tools #sat-v .vs-thumb::after { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; translate: -50% -50%;
+  border-radius: 50%; background: var(--green); }
+html.glass.g-tools.ui-dark #sat-v .vs-thumb::after { background: #66bb6a; }
+html.glass.g-tools #sat-v .vs-mid { width: 8px; height: 1.5px; background: rgba(0,0,0,.45); box-shadow: none; }
+html.glass.g-tools.ui-dark #sat-v .vs-mid { background: rgba(255,255,255,.55); box-shadow: none; }
