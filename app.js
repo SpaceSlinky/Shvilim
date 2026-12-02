@@ -2070,9 +2070,20 @@
   }
   // הכפתור מתחת לזמן: הקצב הנוכחי; נגיעה מחליפה רגיל → מהיר → עם ילדים
   function paceLabel(bike) { return paceRow()[1] + (calOf(bike).n ? ' · מותאם לך' : ''); }
+  // הקצב בשורת האייקונים – אייקון שמתחלף (מעל הזמן): הולך / רץ / מבוגר עם ילד
+  const PACE_ICON = {
+    normal: '<circle cx="12.5" cy="4.3" r="1.7"/><path d="M12 7.8l-1.6 6 2.8 2.6.9 5.1M10.4 13.8L8.2 21M11.6 9.4l3.1 2.4 2.4-.7M11.6 9.4L8.8 11.3l-.9 2.9"/>',
+    fast: '<circle cx="15.2" cy="4.3" r="1.7"/><path d="M14.3 8.1l-2.9 4.5 3.3 2.4-1.4 5.6M11.4 12.6l-3.9 1.3-1.6 3.9M13.8 8.3l2.9 2.9 3-.4M13.8 8.3L9.4 9.2l-2 2.6M2.5 9.5h3M1.8 12.8h3"/>',
+    kids: '<circle cx="8.5" cy="4.3" r="1.7"/><path d="M8.5 7.6v7M8.5 14.6l-1.9 6.9M8.5 14.6l1.9 6.9M8.5 9.4l-2.8 3M8.5 9.4l4 3"/><circle cx="16.8" cy="11" r="1.4"/><path d="M16.8 13.4v4.2M16.8 17.6l-1.4 3.9M16.8 17.6l1.4 3.9M16.8 14.6l-4.3-2.2"/>',
+  };
+  function paceIconTo(btn, bike) {
+    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PACE_ICON[paceRow()[0]]}</svg>`;
+    btn.setAttribute('aria-label', 'קצב: ' + paceLabel(bike)); btn.title = 'קצב: ' + paceLabel(bike);
+  }
   function cyclePace() {
     pace = PACES[(PACES.indexOf(paceRow()) + 1) % PACES.length][0];
     try { localStorage.setItem('pace', pace); } catch { /* ignore */ }
+    if (!plan) toast('קצב: ' + paceLabel(!!active?.opts?.bike), 1600); // האייקון לבד לא תמיד ברור
     renderRouteInfo();
     if (plan) planTime();
   }
@@ -2477,7 +2488,7 @@
     // גלולת הקצב – כשאין זמן (טווח בגרף) רק מוסתרת ושומרת את המקום, כדי שהדוק לא יקפוץ
     $('ri-pace').hidden = false;
     $('ri-pace').style.visibility = /זמן|סיום|מגיעים/.test(l4) ? '' : 'hidden';
-    $('ri-pace').textContent = paceLabel(!!active?.opts?.bike);
+    paceIconTo($('ri-pace'), !!active?.opts?.bike);
   }
   function renderRouteInfo() {
     if (!active || !route || dockMode() !== 'route') return;
@@ -2490,7 +2501,7 @@
     // הכותרת – השם בלבד; ▶ / ■ בשורת האייקונים (צבע הוא שפה: אפור – ממתין, ירוק – בניווט)
     $('ri-name').textContent = active.name || 'מסלול';
     $('r-go').classList.toggle('nav', nav);
-    $('r-go').setAttribute('aria-label', nav ? 'עצירת הניווט' : 'יוצאים לדרך');
+    $('r-go').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'יוצאים לדרך');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
     $('r-back').hidden = nav; // בניווט – יוצאים ב-■
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות

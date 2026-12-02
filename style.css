@@ -834,3 +834,27 @@ html.glass.g-tools #sat-v .vs-mid, html.glass.g-tools.ui-dark #sat-v .vs-mid { w
 .maplibregl-ctrl-scale::before { left: 0; } .maplibregl-ctrl-scale::after { right: 0; }
 html.glass.g-tools .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { background: var(--g-bg); -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow); }
 html.ui-dark body .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { color: #e6e9ec; }
+/* ===== v286 ===== */
+/* יציאה מניווט – "יציאה" באדום, בולט (פעם ■ ירוק) */
+.r-icons .rgo .i-exit { display: none; }
+.r-icons .rgo.nav { width: auto; padding: 0 10px; }
+.r-icons .rgo.nav .i-exit { display: inline; font-size: 15px; font-weight: 600; line-height: 1; color: #d32f2f; }
+html.ui-dark body .r-icons .rgo.nav .i-exit { color: #ef5350; }
+/* הקצב – אייקון שמתחלף (הולך / רץ / מבוגר עם ילד), ממורכז מעל הזמן (העמודה הרביעית של הנתונים – 12.5% מהשמאל) */
+.r-icons { position: relative; }
+.r-icons .pace-t { position: absolute; left: calc(12.5% - 19px); top: 0; width: 38px; height: 38px; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center; color: var(--t1, #555); }
+.r-icons .pace-t svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+html.ui-dark body .r-icons .pace-t { color: #cfd4d8; }
+/* גרירה ברשימת המסלולים – השורה הנגררת: זכוכית עם בלר (פעם רקע הבחירה השקוף גבר עליה) */
+html.glass .lib-row.ghost, html.glass .cat.ghost, html.glass .ghost { background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
+  box-shadow: var(--g-shadow), 0 6px 18px rgba(0,0,0,.25) !important; opacity: 1; border-radius: 12px; }
+/* סליידר התצלום – הכול זכוכית עם בלר, כמו הכפתורים: הקו – זכוכית (10), המילוי – ירוק שקוף על הזכוכית, הידית – עיגול זכוכית
+   עם גוון ירוק (כמו כפתור דלוק), והשלבים – קווים לבנים */
+html.glass.g-tools #sat-v .vs-track::before { width: 10px; top: -5px; bottom: -5px; border-radius: 5px; }
+html.glass.g-tools #sat-v .vs-fill { width: 10px; top: -5px; height: calc(var(--f) * 100% + 5px); border-radius: 5px; background: rgb(46 125 79 / 62%); }
+html.glass.g-tools.ui-dark #sat-v .vs-fill { background: rgb(102 187 106 / 55%); }
+html.glass.g-tools #sat-v .vs-thumb, html.glass.g-tools.ui-dark #sat-v .vs-thumb { width: 24px; height: 24px; border: 0;
+  background: linear-gradient(rgb(46 125 79 / 70%), rgb(46 125 79 / 70%)), var(--g-bg);
+  -webkit-backdrop-filter: var(--g-filter) brightness(1.2); backdrop-filter: var(--g-filter) brightness(1.2); box-shadow: var(--g-shadow); }
+html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: linear-gradient(rgb(102 187 106 / 60%), rgb(102 187 106 / 60%)), var(--g-bg); }
