@@ -830,3 +830,11 @@ html.glass.g-tools #sat-v .vs-thumb::after { content: ""; position: absolute; le
 html.glass.g-tools.ui-dark #sat-v .vs-thumb::after { background: #66bb6a; }
 html.glass.g-tools #sat-v .vs-mid { width: 8px; height: 1.5px; background: rgba(0,0,0,.45); box-shadow: none; }
 html.glass.g-tools.ui-dark #sat-v .vs-mid { background: rgba(255,255,255,.55); box-shadow: none; }
+/* ===== קנה המידה (v284): סרגל זכוכית ברוחב המרחק עצמו, קו לבן דק ושקוף בכל צד (שם נגמר המרחק), והמרחק ממורכז בעברית ===== */
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { box-sizing: content-box; height: 20px; padding: 0; margin: 0 0 8px 10px; border: 0; border-radius: 5px;
+  font: 500 11px/20px "Noto Sans Hebrew", sans-serif; text-align: center; direction: rtl; white-space: nowrap; color: #2b3035;
+  background: rgba(255,255,255,.75); box-shadow: 0 1px 4px rgba(0,0,0,.18); position: relative; overflow: visible; }
+.maplibregl-ctrl-scale::before, .maplibregl-ctrl-scale::after { content: ""; position: absolute; top: 3px; bottom: 3px; width: 1px; background: rgba(255,255,255,.75); }
+.maplibregl-ctrl-scale::before { left: 0; } .maplibregl-ctrl-scale::after { right: 0; }
+html.glass.g-tools .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { background: var(--g-bg); -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow); }
+html.ui-dark body .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { color: #e6e9ec; }

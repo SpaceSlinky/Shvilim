@@ -753,6 +753,10 @@
       features: overviewFC.features.filter((f) => f.properties.m && !boxes.some((b) => inBoxP(f.geometry.coordinates, b))) });
   }
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 100 }), 'bottom-left');
+  // קנה המידה – בעברית ("300 מ'", "2 ק\"מ"), ממורכז בסרגל הזכוכית (MapLibre כותב "300 m" בכל תזוזה – מחליפים)
+  { const el = map.getContainer().querySelector('.maplibregl-ctrl-scale');
+    const heb = () => { const m = /^([\d.,]+)\s*(k?m)$/.exec(el.textContent.trim()); if (m) el.textContent = `${m[1]} ${m[2] === 'km' ? 'ק"מ' : "מ'"}`; };
+    if (el) { heb(); new MutationObserver(heb).observe(el, { childList: true, characterData: true, subtree: true }); } }
   map.on('moveend', () => {
     try {
       const c = map.getCenter();
