@@ -2071,10 +2071,10 @@
   // הכפתור מתחת לזמן: הקצב הנוכחי; נגיעה מחליפה רגיל → מהיר → עם ילדים
   function paceLabel(bike) { return paceRow()[1] + (calOf(bike).n ? ' · מותאם לך' : ''); }
   // הקצב בשורת האייקונים – אייקון שמתחלף (מעל הזמן): הולך / רץ / מבוגר עם ילד
-  const PACE_ICON = {
-    normal: '<circle cx="12.5" cy="4.3" r="1.7"/><path d="M12 7.8l-1.6 6 2.8 2.6.9 5.1M10.4 13.8L8.2 21M11.6 9.4l3.1 2.4 2.4-.7M11.6 9.4L8.8 11.3l-.9 2.9"/>',
-    fast: '<circle cx="15.2" cy="4.3" r="1.7"/><path d="M14.3 8.1l-2.9 4.5 3.3 2.4-1.4 5.6M11.4 12.6l-3.9 1.3-1.6 3.9M13.8 8.3l2.9 2.9 3-.4M13.8 8.3L9.4 9.2l-2 2.6M2.5 9.5h3M1.8 12.8h3"/>',
-    kids: '<circle cx="8.5" cy="4.3" r="1.7"/><path d="M8.5 7.6v7M8.5 14.6l-1.9 6.9M8.5 14.6l1.9 6.9M8.5 9.4l-2.8 3M8.5 9.4l4 3"/><circle cx="16.8" cy="11" r="1.4"/><path d="M16.8 13.4v4.2M16.8 17.6l-1.4 3.9M16.8 17.6l1.4 3.9M16.8 14.6l-4.3-2.2"/>',
+  const PACE_ICON = { // Tabler Icons (MIT) – walk / run, ו"עם ילדים" – אותו הולך עם ילד ביד, באותו סגנון
+    normal: '<circle cx="13" cy="4" r="1"/><path d="M7 21l3-4M16 21l-2-4-3-3 1-6M6 12l2-3 4-1 3 3 3 1"/>',
+    fast: '<circle cx="13" cy="4" r="1"/><path d="M4 17l5 1 .75-1.5M15 21v-4l-4-3 1-6M7 12V9l5-1 3 3 3 1"/>',
+    kids: '<circle cx="10.2" cy="4.8" r="1"/><path d="M4.8 21l2.7-3.6M12.9 21l-1.8-3.6-2.7-2.7.9-5.4M3.9 12.9l1.8-2.7 3.6-.9 2.7 2.7 3.2 2.9"/><circle cx="19.3" cy="11.4" r=".8"/><path d="M16.1 21l1.6-2.2M21 21l-1.1-2.2-1.65-1.65.55-3.3M15.3 15.1l1.3-.7 2.2-.55 1.65 1.65 1.65.55"/>',
   };
   function paceIconTo(btn, bike) {
     btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PACE_ICON[paceRow()[0]]}</svg>`;
@@ -2500,10 +2500,9 @@
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
     // הכותרת – השם בלבד; ▶ / ■ בשורת האייקונים (צבע הוא שפה: אפור – ממתין, ירוק – בניווט)
     $('ri-name').textContent = active.name || 'מסלול';
-    $('r-go').classList.toggle('nav', nav);
-    $('r-go').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'יוצאים לדרך');
+    $('r-go').hidden = nav; // בניווט – יוצאים ב"יציאה" (עצירה = יציאה)
+    $('r-back').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'חזרה לרשימת המסלולים');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
-    $('r-back').hidden = nav; // בניווט – יוצאים ב-■
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     if (scrub && prof && scrub.a != null) {
       // שתי אצבעות: הטווח שביניהן
@@ -2541,7 +2540,12 @@
     await clearRoute();
   }
   // ⤳ – חזרה לרשימת המסלולים (אותו אייקון שממנו נכנסים)
-  $('r-back').addEventListener('click', () => { if (!active?.nav) exitRoute(); });
+  $('r-back').addEventListener('click', () => {
+    if (!active) return;
+    // "יציאה": חזרה לרשימה; בניווט – עצירה ויציאה ("עצור זה יציאה"), עם שאלה – שומרים מעצירה בטעות
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); exitRoute(); });
+    exitRoute();
+  });
 
   // יוצאים לדרך: רק ליד המסלול; ההתקדמות מתחילה מאיפה שנמצאים. מעקב, מסך דולק, והמפה מסתובבת לפי הטלפון
   const NEAR_ROUTE = 200; // מטרים
@@ -2592,8 +2596,7 @@
   }
   $('r-go').addEventListener('click', async () => {
     if (!active) return;
-    // ■ = עצירה ויציאה ("עצור זה יציאה"): הניווט נגמר וחוזרים לרשימה; שואלים קודם – שומרים מעצירה בטעות
-    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); exitRoute(); });
+    if (active.nav) return; // בניווט ▶ מוסתר – יוצאים ב"יציאה"
     if (goWait) return;
     const r = await tryStart();
     if (r.ok || r.busy) return;
