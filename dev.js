@@ -263,13 +263,21 @@
         const inp = r.querySelector('input'), out = r.querySelector('output');
         // נגיעה כפולה בשורה – חזרה לברירת המחדל (במפה: כמו היום)
         if (isMap) r.querySelector('.dv-lab').ondblclick = () => { curMap()[k] = unit === '×' ? 1 : 0; save(); tuneNotify(); sync(); };
+        // זזים רק מהידית: נגיעה במקום אחר על הקו לא מקפיצה את הערך (הערך חוזר מיד), וגלילת הלוח ממשיכה כרגיל
+        let guard = null;
         inp.oninput = () => {
+          if (guard != null) { inp.value = guard; return; }
           (isMap ? curMap() : cur())[k] = +inp.value; out.textContent = fmt(inp.value, step) + unit; save();
           if (isMap) tuneNotify(); else apply();
         };
         // בזמן הגרירה – הלוח כמעט נעלם (רק השורה הזו), כדי לראות את המשטחים מאחור
-        inp.addEventListener('pointerdown', () => { panel.classList.add('peek'); r.classList.add('live'); });
-        const end = () => { panel.classList.remove('peek'); r.classList.remove('live'); };
+        inp.addEventListener('pointerdown', (e) => {
+          const b = inp.getBoundingClientRect(), f = (inp.value - min) / (max - min || 1), th = 18;
+          const x = getComputedStyle(inp).direction === 'rtl' ? b.right - th / 2 - f * (b.width - th) : b.left + th / 2 + f * (b.width - th);
+          if (Math.abs(e.clientX - x) > 24) { guard = inp.value; return; }
+          guard = null; panel.classList.add('peek'); r.classList.add('live');
+        });
+        const end = () => { panel.classList.remove('peek'); r.classList.remove('live'); setTimeout(() => (guard = null)); };
         inp.addEventListener('pointerup', end); inp.addEventListener('pointercancel', end); inp.addEventListener('change', end);
         (isMap ? mapRows : rows)[k] = { inp, out, step, unit };
         g.append(r);
