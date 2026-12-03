@@ -59,7 +59,15 @@
       ['da', 'חוצצים – חוזק', 0, 40, 1, '%'],
       ['ds', 'חוצצים – כהה ← → בהיר', 0, 1, 0.05, ''],
     ]],
+    // v293: השקיפות של הקווים הדקים (כהים ביום, לבנים בלילה) – גם כשהזכוכית כבויה
+    ['קווים דקים', [
+      ['kl', 'סליידר – הקו באמצע הפס', 0, 100, 1, '%'],
+      ['kt', 'סליידר – השלבים', 0, 100, 1, '%'],
+      ['ks', 'קנה המידה – הקווים בקצוות', 0, 100, 1, '%'],
+      ['kg', 'ידיות המשיכה', 0, 100, 1, '%'],
+    ]],
   ];
+  const MARKS = { light: { kl: 40, kt: 55, ks: 50, kg: 38 }, dark: { kl: 70, kt: 90, ks: 75, kg: 60 } };
   // המפה: לכל קבוצה – מכפילים (עובי/שקיפות/גודל, 1 = כמו היום) והזזת בהירות (0 = כמו היום); ערכים נפרדים לבהיר ולכהה.
   // השכבות עצמן – ב-app.js (TUNE)
   const MAP = [
@@ -120,9 +128,9 @@
     // מה שהמשתמש בחר (1.12) – המראה של כולם: ביום כמו 29.11; בלילה – לבן 10% על מה שמאחור מובהר (1.2), בלי קו, בלי אור ובלי צל
     'ההחלטה (1.12)': {
       light: { L: 1, C: 0, H: 0, a: 68, grad: 0, blur: 18, sat: 1.75, bri: 0.96, rw: 1, ra: 55, rs: 1, rf: 0.15, hi: 70,
-        la: 25.5, lL: 1, lC: 0.02, lH: 244, lr: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0, ...SAT_LIGHT },
+        la: 25.5, lL: 1, lC: 0.02, lH: 244, lr: 80, sa: 16, sb: 22, sy: 6, ca: 34, cs: 1, cr: 0, da: 8, ds: 0, ...SAT_LIGHT, ...MARKS.light },
       dark: { L: 1, C: 0.04, H: 243, a: 10, grad: 0, blur: 18, sat: 1, bri: 1.2, rw: 1, ra: 0, rs: 1, rf: 0, hi: 0,
-        la: 0, lL: 0.7, lC: 0.035, lH: 244, lr: 74, sa: 0, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1, ...SAT_DARK_G },
+        la: 0, lL: 0.7, lC: 0.035, lH: 244, lr: 74, sa: 0, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1, ...SAT_DARK_G, ...MARKS.dark },
     },
     // 29.11
     'ההחלטה (29.11)': {
@@ -174,6 +182,8 @@
   const gray = (shade, a) => `oklch(${shade} 0 0 / ${a}%)`;
   const clampA = (x) => Math.max(0, Math.min(100, x));
   function apply() {
+    { const v = cur(), d = MARKS[isNight() ? 'dark' : 'light'];
+      for (const [k, n] of [['kl', 'line'], ['kt', 'tick'], ['ks', 'scale'], ['kg', 'grip']]) html.style.setProperty('--mk-' + n, String((v[k] ?? d[k]) / 100)); }
     html.classList.toggle('glass', !!st.on);
     for (const [k] of SCOPES) html.classList.toggle('g-' + k, !!st.on && !!st.scope[k]);
     if (!st.on) return;

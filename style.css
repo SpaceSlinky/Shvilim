@@ -856,12 +856,16 @@ html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: linear-gradient(rgb(10
 html.ui-dark body .r-note { color: #aeb4ba; }
 /* v292: הסימנים הקטנים – כהים בתמה הבהירה, בהירים בכהה (ידיות המשיכה, קווי הקצה של קנה המידה, השלבים בסליידר).
    (פעם: לבנים גם ביום – על הזכוכית הבהירה כמעט לא נראו) */
-.grip::before, .ss-grip::before, #dock[data-mode="lib"]::before { background: rgba(43,48,53,.38); box-shadow: none; }
-.maplibregl-ctrl-scale::before, .maplibregl-ctrl-scale::after { background: rgba(43,48,53,.5); }
-#sat-v .vs-mid { background: rgba(43,48,53,.55); }
-html.ui-dark body .grip::before, html.ui-dark body .ss-grip::before, html.ui-dark body #dock[data-mode="lib"]::before { background: rgba(255,255,255,.6); }
-html.ui-dark body .maplibregl-ctrl-scale::before, html.ui-dark body .maplibregl-ctrl-scale::after { background: rgba(255,255,255,.75); }
-html.ui-dark body #sat-v .vs-mid { background: rgba(255,255,255,.9); }
+.grip::before, .ss-grip::before, #dock[data-mode="lib"]::before { background: rgb(43 48 53 / var(--mk-grip, .38)); box-shadow: none; }
+.maplibregl-ctrl-scale::before, .maplibregl-ctrl-scale::after { background: rgb(43 48 53 / var(--mk-scale, .5)); }
+#sat-v .vs-mid { background: rgb(43 48 53 / var(--mk-tick, .55)); }
+html.ui-dark body .grip::before, html.ui-dark body .ss-grip::before, html.ui-dark body #dock[data-mode="lib"]::before { background: rgb(255 255 255 / var(--mk-grip, .6)); }
+html.ui-dark body .maplibregl-ctrl-scale::before, html.ui-dark body .maplibregl-ctrl-scale::after { background: rgb(255 255 255 / var(--mk-scale, .75)); }
+html.ui-dark body #sat-v .vs-mid { background: rgb(255 255 255 / var(--mk-tick, .9)); }
+/* v293: קו דק באמצע הפס של הסליידר, לכל האורך (מתחת למילוי הירוק) – כהה ביום, לבן בלילה; השקיפות של כל הקווים הדקים
+   (הקו הזה, השלבים, קנה המידה, הידיות) – משתני --mk-*, מהלוח (dev.js, "קווים דקים") */
+#sat-v .vs-line { position: absolute; left: 3px; right: 3px; top: 50%; height: 1px; translate: 0 -50%; border-radius: 1px; background: rgb(43 48 53 / var(--mk-line, .4)); }
+html.ui-dark body #sat-v .vs-line { background: rgb(255 255 255 / var(--mk-line, .7)); }
 /* ידית הספר יושבת על התמונה – ביום עם הילה בהירה דקה, שתיראה גם על תמונה כהה */
 .ss-grip::before { box-shadow: 0 0 0 1px rgba(255,255,255,.45); }
 html.ui-dark body .ss-grip::before { box-shadow: none; }

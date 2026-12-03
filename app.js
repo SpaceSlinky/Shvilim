@@ -96,6 +96,16 @@
 
   // דהייה לפי זום: מופיע בין z0 ל-z1 (שקיפות 0 → max). המפה המפורטת מתרוקנת בשלבים בהתרחקות
   const fade = (z0, z1, max = 1) => ['interpolate', ['linear'], ['zoom'], z0, 0, z1, max];
+  // v293: שמות היישובים נכנסים כל אחד בזום משלו (rz – לפי החשיבות: עיר, עיירה, כפר; גודל; ובין שווים – מפוזר), ולא כולם
+  // באותו פייד ("במכה אחת") – כמו במפות הנפוצות: החשובים קודם, והשאר אחד-אחד ככל שמתקרבים ויש מקום. לכל שם פייד קצר
+  // (0.35 זום) מ-rz; בהתנגשות קודם מי שנכנס קודם (symbol-sort-key), כך ששם שעוד לא נראה לא דוחק שם שכבר נראה
+  const REVEAL_W = 0.35;
+  const reveal = (rz) => ['interpolate', ['linear'], ['zoom'],
+    ...Array.from({ length: 31 }, (_, i) => 8.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), ['max', 0, ['min', 1, ['/', ['-', +z.toFixed(1), rz], REVEAL_W]]]])];
+  // פיזור דטרמיניסטי בין שמות שווים (לפי אורך השם – בלי פונקציית גיבוב בביטויים): 0..1
+  const spread = ['/', ['%', ['length', ['get', 'n']], 6], 5];
+  const RZ_MAJOR = ['match', ['get', 't'], 'city', 9.8, 'town', 10.2, ['+', 10.6, ['*', 0.8, spread]]];
+  const RZ_MINOR = ['+', 12, ['*', 1, spread]];
   // המעטפת: מופיעה 8.5–9, נעלמת 10.3–11 (בדיוק כשהשבילים המסומנים מופיעים, 10–10.7)
   // הנקודה והשם מרחוק – מלאים עד 8.6, נעלמים עד 9.2 (בדיוק כשהמעטפת והשם בתוכה מופיעים)
   const ENV_FADE = (max) => ['interpolate', ['linear'], ['zoom'], 10.4, max, 11.2, 0]; // נשארת עוד קצת (פעם 9.6–10.4)
@@ -240,25 +250,24 @@
         paint: { 'text-color': '#6d4c2f', ...halo } },
       { id: 'place-minor', type: 'symbol', source: 'osm', minzoom: 12,
         filter: ['all', k('place'), ['!', ['in', ['get', 't'], ['literal', ['city', 'town', 'village']]]]],
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 13 },
-        paint: { 'text-color': '#444', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': fade(12, 13.5) } },
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 13, 'symbol-sort-key': RZ_MINOR },
+        paint: { 'text-color': '#444', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': reveal(RZ_MINOR) } },
       // שמות: בזום רחוק – רק ערים מרכזיות (m, ~24 לכל הארץ, להתמצאות), ולא בתוך אזור שהורד (שם – רק שם האזור);
       // מקרוב (11+) מחוץ לאזורים – כל היישובים. כל יישוב אחר – בחיפוש. הגדולים קודמים בהתנגשות (symbol-sort-key)
       { id: 'ov-city', type: 'symbol', source: 'ov-cities', maxzoom: 11,
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 13.5,
           'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'pop'], 0]] },
         paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } },
-      // שמות היישובים נכנסים בפייד איטי מזום 9.8 (לא "במכה" ב-11); ערים מרכזיות – מלא מיד (ממשיכות את ov-city)
-      { id: 'ovh-place', type: 'symbol', source: 'overview-hi', minzoom: 9.8, filter: k('p'),
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 12.5,
-          'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'pop'], 0]] },
-        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.6,
-          'text-opacity': ['interpolate', ['linear'], ['zoom'], 9.8, ['case', ['has', 'm'], 1, 0], 11.4, 1] } },
-      { id: 'place-major', type: 'symbol', source: 'osm', minzoom: 10,
+      // כל יישוב נכנס בזום משלו (rz, sk – updateOverviewHi); ערים מרכזיות – מלא מיד (ממשיכות את ov-city)
+      { id: 'ovh-place', type: 'symbol', source: 'overview-hi', minzoom: 8.6, filter: k('p'),
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8,
+          'text-size': ['case', ['has', 'm'], 13.5, ['match', ['get', 'r'], 1, 13.5, 2, 13, 12.5]], 'symbol-sort-key': ['get', 'sk'] },
+        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.6, 'text-opacity': reveal(['get', 'rz']) } },
+      { id: 'place-major', type: 'symbol', source: 'osm', minzoom: 9.6,
         filter: ['all', k('place'), ['in', ['get', 't'], ['literal', ['city', 'town', 'village']]]],
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8,
-          'text-size': ['match', ['get', 't'], ['city', 'town'], 17, 15] },
-        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': fade(10, 11.4) } },
+          'text-size': ['match', ['get', 't'], ['city', 'town'], 17, 15], 'symbol-sort-key': RZ_MAJOR },
+        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': reveal(RZ_MAJOR) } },
       // תצלום אוויר מעל כל המפה (חצי התחתון של הסליידר); המסלול, הנקודות והמיקום – מעליו
       { id: 'sat-top', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מסלול פעיל: המפה מתחתיו דוהה, והמסלול מצויר בצבעי השבילים עם מסגרת לבנה (בלי קו מתאר כהה)
@@ -715,6 +724,17 @@
     if (g) map.fitBounds([[g.bbox[0], g.bbox[1]], [g.bbox[2], g.bbox[3]]], { padding: 40, duration: 900 });
   });
   // עותק של המפה הכללית בלי מה שבתוך אזורים שמורים (מלבנים): קווים נחתכים בגבול, נקודות שבתוכם – בחוץ
+  // v293: הזום שבו כל יישוב נכנס (rz) והסדר בהתנגשות (sk – קודם מי שנכנס קודם, ובין שווים הגדול):
+  // ערים מרכזיות – תמיד; שאר הערים 8.8; עיירות 9.3–10.3 לפי הגודל; כפרים עם אוכלוסייה 10.4–11; השאר 10.9–11.8 – מפוזר
+  function withReveal(f) {
+    const p = f.properties, pop = p.pop || 0, lg = pop > 0 ? Math.log10(pop) : 0;
+    const cl = (x, a, b) => Math.max(a, Math.min(b, x));
+    let h = 0;
+    for (const c of p.n || '') h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const rz = p.m ? 0 : p.r === 1 ? 8.8 : p.r === 2 ? (pop ? cl(10.3 - 0.6 * (lg - 3.3), 9.3, 10.3) : 10.3)
+      : pop ? cl(11 - 0.5 * (lg - 2.5), 10.4, 11) : 10.9 + 0.9 * ((h % 1000) / 1000);
+    return { ...f, properties: { ...p, rz: +rz.toFixed(2), sk: Math.round(rz * 100) * 1e6 - Math.min(pop, 999999) } };
+  }
   function updateOverviewHi() {
     if (!overviewFC) return;
     const boxes = (() => { try { return JSON.parse(localStorage.getItem('dlAreas')) || []; } catch { return []; } })().map((a) => a.b);
@@ -742,7 +762,7 @@
     const feats = [];
     for (const f of overviewFC.features) {
       if (f.properties.k === 'w') continue;
-      if (f.geometry.type === 'Point') { if (!boxes.some((b) => inBoxP(f.geometry.coordinates, b))) feats.push(f); continue; }
+      if (f.geometry.type === 'Point') { if (!boxes.some((b) => inBoxP(f.geometry.coordinates, b))) feats.push(f.properties.k === 'p' ? withReveal(f) : f); continue; }
       let lines = [f.geometry.coordinates];
       for (const b of boxes) lines = lines.flatMap((l) => outside(l, b));
       for (const l of lines) feats.push({ type: 'Feature', properties: f.properties, geometry: { type: 'LineString', coordinates: l } });
