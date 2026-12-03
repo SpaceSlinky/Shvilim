@@ -101,9 +101,19 @@
   // (0.35 זום) מ-rz; בהתנגשות קודם מי שנכנס קודם (symbol-sort-key), כך ששם שעוד לא נראה לא דוחק שם שכבר נראה
   const REVEAL_W = 0.35;
   const reveal = (rz) => ['interpolate', ['linear'], ['zoom'],
-    ...Array.from({ length: 31 }, (_, i) => 8.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), ['max', 0, ['min', 1, ['/', ['-', +z.toFixed(1), rz], REVEAL_W]]]])];
+    ...Array.from({ length: 35 }, (_, i) => 8.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), ['max', 0, ['min', 1, ['/', ['-', +z.toFixed(1), rz], REVEAL_W]]]])];
   // פיזור דטרמיניסטי בין שמות שווים (לפי אורך השם – בלי פונקציית גיבוב בביטויים): 0..1
   const spread = ['/', ['%', ['length', ['get', 'n']], 6], 5];
+  // סמלים (נקודות עניין, חניונים) – גם הם בהדרגה ולא "במכה אחת" (v297): לכל סמל זום כניסה (`POI_RZ`) לפי החשיבות –
+  // תצפית, מעיין, מערה, אתר/חורבה 12.5; מים לשתייה, פיקניק, חניון לילה 13; חניון 13.4 – ובלי שם עוד חצי זום אחרי,
+  // ופיזור לפי אורך השם; מהכניסה הסמל גדל (מ-30% מהגודל, `POI_GROW` זום) ומופיע (`REVEAL_W`). בהתנגשות – קודם החשובים
+  const POI_GROW = 0.8;
+  const POI_RZ = ['+', ['match', ['get', 't'], ['viewpoint', 'spring', 'cave_entrance', 'attraction', 'archaeological_site', 'ruins'], 12.5, 'parking', 13.4, 13],
+    ['case', ['has', 'n'], ['*', 0.3, spread], 0.5]];
+  const poiBase = (z) => 0.5 + (Math.min(16, Math.max(12.5, z)) - 12.5) * 0.1; // הגודל הרגיל: 0.5 ב-12.5 → 0.85 ב-16
+  const poiSize = (rz) => ['interpolate', ['linear'], ['zoom'],
+    ...Array.from({ length: 15 }, (_, i) => 12.4 + i * 0.2).flatMap((z) => [+z.toFixed(1),
+      ['*', poiBase(z), ['+', 0.3, ['*', 0.7, ['max', 0, ['min', 1, ['/', ['-', +z.toFixed(1), rz], POI_GROW]]]]]]]), 16, poiBase(16)];
   const RZ_MAJOR = ['match', ['get', 't'], 'city', 9.8, 'town', 10.2, ['+', 10.6, ['*', 0.8, spread]]];
   const RZ_MINOR = ['+', 12, ['*', 1, spread]];
   // המעטפת: מופיעה 8.5–9, נעלמת 10.3–11 (בדיוק כשהשבילים המסומנים מופיעים, 10–10.7)
@@ -229,25 +239,27 @@
           'symbol-spacing': 400, 'text-offset': [0, -1.1] },
         paint: { 'text-color': '#222', ...halo } },
       { id: 'poi-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 12.5,
-        layout: { 'icon-image': ['concat', 'poi-', ['get', 't']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.5, 16, 0.85],
-          'icon-padding': 1, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] } },
+        layout: { 'icon-image': ['concat', 'poi-', ['get', 't']], 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
+          'icon-padding': 1, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
+        paint: { 'icon-opacity': reveal(POI_RZ) } },
       { id: 'poi-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 14,
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.3],
           'text-max-width': 8, 'text-optional': true },
-        paint: { 'text-color': '#333', ...halo } },
+        paint: { 'text-color': '#333', 'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } },
       // חניונים – בקבוצת "עירוני"
       { id: 'parking-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'parking']], minzoom: 12.5,
-        layout: { 'icon-image': 'poi-parking', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.5, 16, 0.85],
-          'icon-padding': 1, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] } },
+        layout: { 'icon-image': 'poi-parking', 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
+          'icon-padding': 1, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
+        paint: { 'icon-opacity': reveal(POI_RZ) } },
       { id: 'parking-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['==', ['get', 't'], 'parking']], minzoom: 14,
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.3],
           'text-max-width': 8, 'text-optional': true },
-        paint: { 'text-color': '#333', ...halo } },
+        paint: { 'text-color': '#333', 'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } },
       { id: 'peak', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'peak']], minzoom: 12,
         layout: { 'text-field': ['concat', '▲', ['case', ['has', 'n'], ['concat', '\n', ['get', 'n']], ''],
           ['case', ['has', 'e'], ['concat', '\n', ['to-string', ['get', 'e']]], '']],
           'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, -0.6], 'text-max-width': 8 },
-        paint: { 'text-color': '#6d4c2f', ...halo } },
+        paint: { 'text-color': '#6d4c2f', 'text-opacity': reveal(['+', 12, ['case', ['has', 'n'], ['*', 0.3, spread], 0.6]]), ...halo } },
       { id: 'place-minor', type: 'symbol', source: 'osm', minzoom: 12,
         filter: ['all', k('place'), ['!', ['in', ['get', 't'], ['literal', ['city', 'town', 'village']]]]],
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 13, 'symbol-sort-key': RZ_MINOR },
@@ -2692,20 +2704,30 @@
     updateStatus();
   }
   // ---------- כיול אישי: זמן התנועה בפועל (בלי עצירות) מול ההערכה, על הקטע שהלכת ----------
-  let paceLog = null; // { from, along, moving(ms), t, p }
+  let paceLog = null; // { from, along, moving(ms), t, a } – t/a: הרגע והמקום במסלול שממנו נמדד הקטע הנוכחי
+  // זמן תנועה לכיול = רק זמן שבו התקדמת לאורך המסלול (v297, "אם לא מתקדמים במסלול – נמצאים בהפסקה"). פעם: לפי המהירות
+  // בין שתי נקודות GPS – אבל בעמידה הנקודה "קופצת" כמה מטרים כל שנייה (0.3–3 מ'/שנ'), וההפסקה נספרה כהליכה, כך
+  // שהכיול יצא איטי מהאמת. עכשיו: כל 15 מ' התקדמות במסלול שהגיעו תוך דקה – הזמן נספר; דקה בלי 15 מ' התקדמות
+  // (הפסקה, סטייה לתצפית, הליכה הלוך-חזור במקום) – הזמן הזה לא נספר; מהיר מרכב (3 / 12 מ'/שנ') – לא נספר
+  const PACE_STEP = 15, PACE_WIN = 60000;
   function logPace(along) {
-    const now = Date.now(), p = lastPos.p;
-    if (!paceLog) { paceLog = { from: along, along, moving: 0, t: now, p }; return; }
-    const dt = now - paceLog.t, v = (Geo.haversine(paceLog.p, p) / Math.max(dt, 1)) * 1000; // מ'/שנ'
-    if (dt < 60000 && v > 0.3 && v < (active.opts?.bike ? 12 : 3)) paceLog.moving += dt; // זז – לא עומד, לא ברכב
-    Object.assign(paceLog, { t: now, p, along: Math.max(paceLog.along, along) });
+    const now = Date.now();
+    if (!paceLog) { paceLog = { from: along, along, moving: 0, t: now, a: along }; return; }
+    const L = paceLog;
+    L.along = Math.max(L.along, along);
+    const da = L.along - L.a, dt = now - L.t;
+    if (dt > PACE_WIN) { L.t = now; L.a = L.along; return; } // הפסקה (או שה-GPS שתק) – לא נספר
+    if (da < PACE_STEP) return;
+    if (da / (dt / 1000) <= (active.opts?.bike ? 12 : 3)) L.moving += dt;
+    L.t = now; L.a = L.along;
   }
   function finishPace() {
     const L = paceLog;
     paceLog = null;
-    if (!L || !prof || L.moving < 10 * 60000 || L.along - L.from < 800) return; // מעט מדי בשביל למדוד
+    // עד המקום שבו נמדד הזמן לאחרונה (L.a) – לא הקטע האחרון שעוד לא נספר
+    if (!L || !prof || L.moving < 10 * 60000 || L.a - L.from < 800) return; // מעט מדי בשביל למדוד
     const bike = !!active?.opts?.bike, k = prof.total / (route.total || 1);
-    const est = timeOf(prof, L.from * k, L.along * k, active.segs, bike, true);
+    const est = timeOf(prof, L.from * k, L.a * k, active.segs, bike, true);
     const f = Math.max(0.4, Math.min(2, est / (paceRow()[2] * (L.moving / 60000))));
     const c = calOf(bike);
     paceCal[bike ? 'bike' : 'walk'] = { f: c.n ? c.f * 0.6 + f * 0.4 : f, n: c.n + 1 };
