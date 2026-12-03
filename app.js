@@ -88,7 +88,7 @@
   const SHARED_OFFSET = zwShared(1.5, 4.5, (w) => ['*', w * SHARED_STEP, SHARED_V]);
   // שמות על המפה: קו מתאר חד ושקוף (בלי טשטוש, בלי פס/גראד מתחת). הצבעים לפי הרקע ולא רק לפי התמה:
   // על מפה בהירה – טקסט כהה וקו בהיר; על רקע כהה (לילה, או כשהתצלום כבר שולט) – טקסט בהיר וקו כהה (applyLabels)
-  const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-label', 'parking-label', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'area-label'];
+  const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-icon', 'parking-icon', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'area-label'];
   const HALO_LIGHT = 'rgba(255,255,255,.7)', HALO_DARK = 'rgba(20,24,28,.7)', HALO_W = 1.4;
   const SAT_DARK = 0.7; // מכאן (תצלום 70% מתחת למפה – satParts().under) הרקע נחשב כהה
   const halo = { 'text-halo-color': '#fff', 'text-halo-width': 1.6 };
@@ -242,23 +242,17 @@
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 13,
           'symbol-spacing': 400, 'text-offset': [0, -1.1] },
         paint: { 'text-color': '#222', 'text-opacity': fadeIn(13), ...halo } },
-      { id: 'poi-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 12.3,
-        layout: { 'icon-image': ['concat', 'poi-', ['get', 't']], 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
-          'icon-padding': 3, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
-        paint: { 'icon-opacity': reveal(POI_RZ) } },
-      { id: 'poi-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 14,
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.3],
-          'text-max-width': 8, 'text-optional': true },
-        paint: { 'text-color': '#333', 'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } },
-      // חניונים – בקבוצת "עירוני"
-      { id: 'parking-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'parking']], minzoom: 12.3,
-        layout: { 'icon-image': 'poi-parking', 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
-          'icon-padding': 3, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
-        paint: { 'icon-opacity': reveal(POI_RZ) } },
-      { id: 'parking-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['==', ['get', 't'], 'parking']], minzoom: 14,
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.3],
-          'text-max-width': 8, 'text-optional': true },
-        paint: { 'text-color': '#333', 'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } },
+      // סמל והשם שלו – סמל אחד (v300): פעם שתי שכבות, והשם (שמוקם קודם) "דחק" את הסמל שלו כשהסמל גדל בזום –
+      // הסמל נעלם והופיע באותו מקום. השם – מזום 14 (אריח 14), אופציונלי: אין לו מקום – הסמל נשאר בלעדיו
+      ...[['poi-icon', ['all', k('poi'), ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], ['concat', 'poi-', ['get', 't']]],
+        ['parking-icon', ['all', k('poi'), ['==', ['get', 't'], 'parking']], 'poi-parking']].map(([id, filter, img]) => (
+        { id, type: 'symbol', source: 'osm', filter, minzoom: 12.3,
+          layout: { 'icon-image': img, 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
+            'icon-padding': 3, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true],
+            'text-field': ['step', ['zoom'], '', 14, ['coalesce', ['get', 'n'], '']], 'text-font': FONT, 'text-size': 12,
+            'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-max-width': 8, 'text-optional': true },
+          paint: { 'icon-opacity': reveal(POI_RZ), 'text-color': '#333',
+            'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } })),
       { id: 'peak', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'peak']], minzoom: 12,
         layout: { 'text-field': ['concat', '▲', ['case', ['has', 'n'], ['concat', '\n', ['get', 'n']], ''],
           ['case', ['has', 'e'], ['concat', '\n', ['to-string', ['get', 'e']]], '']],
@@ -444,7 +438,7 @@
     ['water-label', 'text-color', '#2a74b5', '#7dbbec'],
     ['road-label', 'text-color', '#555555', '#b9b9b9'],
     ['trail-label', 'text-color', '#222222', '#eeeeee'],
-    ['poi-label', 'text-color', '#333333', '#dddddd'],
+    ...['poi-icon', 'parking-icon'].map((id) => [id, 'text-color', '#333333', '#dddddd']),
     ['peak', 'text-color', '#6d4c2f', '#d9b48c'],
     ['place-minor', 'text-color', '#444444', '#cccccc'],
     ['place-major', 'text-color', '#222222', '#f2f2f2'],
@@ -4574,13 +4568,13 @@
     tracks: ['track'],
     roads: ['major-casing', 'major', 'medium-casing', 'medium', 'minor-casing', 'minor', 'road-label'],
     water: ['water', 'water-label'],
-    poi: ['poi-icon', 'poi-label', 'peak'],
+    poi: ['poi-icon', 'peak'],
     bike: ['bike', 'path-bike'],
     places: ['place-minor', 'place-major', 'ov-city', 'ovh-place'],
-    parking: ['parking-icon', 'parking-label'],
+    parking: ['parking-icon'],
     route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts', 'story-pt', 'story-num'],
   };
-  const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'parking-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
+  const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
   const layerPrefs = Object.assign(
  { sat: 0, labels: true, smooth: true, dimDay: 0.55, dimNight: 0.5, ...Object.fromEntries(Object.keys(GROUPS).map((g) => [g, true])) },
     (() => { try { return JSON.parse(localStorage.getItem('layers')) || {}; } catch { return {}; } })());
