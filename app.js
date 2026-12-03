@@ -3772,11 +3772,16 @@
     const sp = a?.story?.points;
     if (sheetOpen()) closeSheet(true);
     if (!sp?.length || !route) { story = null; drawStory(); renderStoryBtn(); return; }
-    // המקום של כל נקודה על המסלול – לפי הנקודה הקרובה בקו (גם אחרי עריכה של המסלול)
+    // המקום של כל נקודה על המסלול – לפי הנקודה הקרובה בקו (גם אחרי עריכה של המסלול). במעגל או בהלוך-חזור הקו עובר
+    // באותו מקום פעמיים: מבין המקומות הקרובים (עד 15 מ' מהקרוב ביותר) – הראשון שאחרי הנקודה הקודמת בסיפור, כך
+    // שהסדר של הסיפור נשמר (נקודה בתחילת מעגל לא נספרת בסופו)
+    let prevAt = 0;
     const pts = sp.map((p) => {
-      let b = Infinity, at = 0;
-      route.pts.forEach((q, j) => { const d = Geo.haversine(p.coord, q); if (d < b) { b = d; at = route.cum[j]; } });
-      return { ...p, at };
+      const ds = route.pts.map((q) => Geo.haversine(p.coord, q)), b = Math.min(...ds);
+      let j = ds.findIndex((d, k) => d <= b + 15 && route.cum[k] >= prevAt);
+      if (j < 0) j = ds.findIndex((d) => d <= b + 15);
+      prevAt = route.cum[j];
+      return { ...p, at: route.cum[j] };
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
     story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v };
@@ -4223,7 +4228,7 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
-  const STORY_FILES = ['carmel-kelah'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim'];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
   // localStorage `story:<id>`, ולכלח – `storyDemo1` הישן); גרסה חדשה של סיפור (`story.v`) מחליפה את הישנה במסלול השמור
   // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)
