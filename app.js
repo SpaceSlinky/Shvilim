@@ -2026,7 +2026,7 @@
 
   // ---------- הערכת זמן: לכל קטע של 15 מ' – מהירות לפי השיפוע (טובלר), × תוואי × קצב × כיול אישי ----------
   // טובלר: 6·e^(−3.5·|שיפוע+0.05|) קמ"ש – ירידה קלה הכי מהירה (~5), עלייה וגם ירידה תלולה מאטות.
-  const PACES = [['normal', 'רגיל', 1], ['fast', 'מהיר', 1.15], ['kids', 'עם ילדים', 0.7]];
+  const PACES = [['normal', 'רגיל', 1], ['fast', 'מהיר', 1.15], ['kids', 'איטי', 0.7]];
   let pace = localStorage.getItem('pace') || 'normal';
   const paceRow = () => PACES.find((x) => x[0] === pace) || PACES[0];
   const paceCal = (() => { try { return JSON.parse(localStorage.getItem('paceCal')) || {}; } catch { return {}; } })(); // {walk:{f,n}, bike:{f,n}}
@@ -2068,22 +2068,17 @@
     }
     return raw ? t : t / (paceRow()[2] * calOf(bike).f);
   }
-  // הכפתור מתחת לזמן: הקצב הנוכחי; נגיעה מחליפה רגיל → מהיר → עם ילדים
+  // הכפתור מתחת לזמן: הקצב הנוכחי; נגיעה מחליפה רגיל → מהיר → איטי
   function paceLabel(bike) { return paceRow()[1] + (calOf(bike).n ? ' · מותאם לך' : ''); }
   // הקצב בשורת האייקונים – אייקון שמתחלף (מעל הזמן): הולך / רץ / מבוגר עם ילד
-  const PACE_ICON = { // Tabler Icons (MIT) – walk / run, ו"עם ילדים" – אותו הולך עם ילד ביד, באותו סגנון
-    normal: '<circle cx="13" cy="4" r="1"/><path d="M7 21l3-4M16 21l-2-4-3-3 1-6M6 12l2-3 4-1 3 3 3 1"/>',
-    fast: '<circle cx="13" cy="4" r="1"/><path d="M4 17l5 1 .75-1.5M15 21v-4l-4-3 1-6M7 12V9l5-1 3 3 3 1"/>',
-    kids: '<circle cx="10.2" cy="4.8" r="1"/><path d="M4.8 21l2.7-3.6M12.9 21l-1.8-3.6-2.7-2.7.9-5.4M3.9 12.9l1.8-2.7 3.6-.9 2.7 2.7 3.2 2.9"/><circle cx="19.3" cy="11.4" r=".8"/><path d="M16.1 21l1.6-2.2M21 21l-1.1-2.2-1.65-1.65.55-3.3M15.3 15.1l1.3-.7 2.2-.55 1.65 1.65 1.65.55"/>',
-  };
-  function paceIconTo(btn, bike) {
-    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PACE_ICON[paceRow()[0]]}</svg>`;
-    btn.setAttribute('aria-label', 'קצב: ' + paceLabel(bike)); btn.title = 'קצב: ' + paceLabel(bike);
+  // בדוק: "קצב • רגיל" – טקסט שמתחלף בנגיעה (v289, "במקום אייקונים של אנשים"; כמו "יציאה" – טקסט), בלי הודעה קופצת
+  function paceTextTo(btn, bike) {
+    btn.textContent = 'קצב • ' + paceRow()[1];
+    btn.setAttribute('aria-label', 'קצב: ' + paceLabel(bike));
   }
   function cyclePace() {
     pace = PACES[(PACES.indexOf(paceRow()) + 1) % PACES.length][0];
     try { localStorage.setItem('pace', pace); } catch { /* ignore */ }
-    if (!plan) toast('קצב: ' + paceLabel(!!active?.opts?.bike), 1600); // האייקון לבד לא תמיד ברור
     renderRouteInfo();
     if (plan) planTime();
   }
@@ -2488,7 +2483,7 @@
     // גלולת הקצב – כשאין זמן (טווח בגרף) רק מוסתרת ושומרת את המקום, כדי שהדוק לא יקפוץ
     $('ri-pace').hidden = false;
     $('ri-pace').style.visibility = /זמן|סיום|מגיעים/.test(l4) ? '' : 'hidden';
-    paceIconTo($('ri-pace'), !!active?.opts?.bike);
+    paceTextTo($('ri-pace'), !!active?.opts?.bike);
   }
   function renderRouteInfo() {
     if (!active || !route || dockMode() !== 'route') return;
