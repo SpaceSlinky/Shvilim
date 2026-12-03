@@ -99,9 +99,13 @@
   // v293: שמות היישובים נכנסים כל אחד בזום משלו (rz – לפי החשיבות: עיר, עיירה, כפר; גודל; ובין שווים – מפוזר), ולא כולם
   // באותו פייד ("במכה אחת") – כמו במפות הנפוצות: החשובים קודם, והשאר אחד-אחד ככל שמתקרבים ויש מקום. לכל שם פייד קצר
   // (0.35 זום) מ-rz; בהתנגשות קודם מי שנכנס קודם (symbol-sort-key), כך ששם שעוד לא נראה לא דוחק שם שכבר נראה
-  const REVEAL_W = 0.35;
+  // v298 ("רואים את נקודת הטריגר… קפיצה, בעיקר בזום אאוט; טריגר מוקדם יותר וההשפעה בדיליי"): הפייד מתחיל REVEAL_LEAD
+  // לפני rz ונמשך REVEAL_W (פעם 0.35 בדיוק מ-rz – בצביטה מהירה זה עבר כמעט ברגע)
+  const REVEAL_W = 0.6, REVEAL_LEAD = 0.15;
   const reveal = (rz) => ['interpolate', ['linear'], ['zoom'],
-    ...Array.from({ length: 35 }, (_, i) => 8.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), ['max', 0, ['min', 1, ['/', ['-', +z.toFixed(1), rz], REVEAL_W]]]])];
+    ...Array.from({ length: 35 }, (_, i) => 8.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), ['max', 0, ['min', 1, ['/', ['+', ['-', +z.toFixed(1), rz], REVEAL_LEAD], REVEAL_W]]]])];
+  // שמות לאורך קווים (שבילים, נחלים, רחובות) – בלי rz משלהם: פייד מה-minzoom של השכבה (פעם הופיעו/נעלמו בדיוק בו)
+  const fadeIn = (z0) => ['interpolate', ['linear'], ['zoom'], z0, 0, z0 + REVEAL_W, 1];
   // פיזור דטרמיניסטי בין שמות שווים (לפי אורך השם – בלי פונקציית גיבוב בביטויים): 0..1
   const spread = ['/', ['%', ['length', ['get', 'n']], 6], 5];
   // סמלים (נקודות עניין, חניונים) – גם הם בהדרגה ולא "במכה אחת" (v297): לכל סמל זום כניסה (`POI_RZ`) לפי החשיבות –
@@ -113,9 +117,9 @@
   const poiBase = (z) => 0.5 + (Math.min(16, Math.max(12.5, z)) - 12.5) * 0.1; // הגודל הרגיל: 0.5 ב-12.5 → 0.85 ב-16
   const poiSize = (rz) => ['interpolate', ['linear'], ['zoom'],
     ...Array.from({ length: 15 }, (_, i) => 12.4 + i * 0.2).flatMap((z) => [+z.toFixed(1),
-      ['*', poiBase(z), ['+', 0.3, ['*', 0.7, ['max', 0, ['min', 1, ['/', ['-', +z.toFixed(1), rz], POI_GROW]]]]]]]), 16, poiBase(16)];
-  const RZ_MAJOR = ['match', ['get', 't'], 'city', 9.8, 'town', 10.2, ['+', 10.6, ['*', 0.8, spread]]];
-  const RZ_MINOR = ['+', 12, ['*', 1, spread]];
+      ['*', poiBase(z), ['+', 0.3, ['*', 0.7, ['max', 0, ['min', 1, ['/', ['+', ['-', +z.toFixed(1), rz], REVEAL_LEAD], POI_GROW]]]]]]]), 16, poiBase(16)];
+  const RZ_MAJOR = ['match', ['get', 't'], 'city', 10.15, 'town', 10.3, ['+', 10.6, ['*', 0.8, spread]]]; // באריחים – רק מזום 10 (vt-worker): הפייד מתחיל ב-10 בדיוק, לא באמצע (פעם עיר 9.8 – בזום אאוט נחתכה ב-10 מ-57%)
+  const RZ_MINOR = ['+', 12.15, ['*', 1, spread]]; // באריחים מזום 12
   // המעטפת: מופיעה 8.5–9, נעלמת 10.3–11 (בדיוק כשהשבילים המסומנים מופיעים, 10–10.7)
   // הנקודה והשם מרחוק – מלאים עד 8.6, נעלמים עד 9.2 (בדיוק כשהמעטפת והשם בתוכה מופיעים)
   const ENV_FADE = (max) => ['interpolate', ['linear'], ['zoom'], 10.4, max, 11.2, 0]; // נשארת עוד קצת (פעם 9.6–10.4)
@@ -230,26 +234,26 @@
       // תוויות
       { id: 'water-label', type: 'symbol', source: 'osm', filter: ['all', k('water'), ['has', 'n']], minzoom: 13,
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'symbol-spacing': 300 },
-        paint: { 'text-color': '#2a74b5', ...halo } },
+        paint: { 'text-color': '#2a74b5', 'text-opacity': fadeIn(13), ...halo } },
       { id: 'road-label', type: 'symbol', source: 'osm', filter: ['all', k('road'), ['has', 'n']], minzoom: 14,
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'symbol-spacing': 350 },
-        paint: { 'text-color': '#555', ...halo } },
+        paint: { 'text-color': '#555', 'text-opacity': fadeIn(14), ...halo } },
       { id: 'trail-label', type: 'symbol', source: 'osm', filter: ['all', k('trail'), ['has', 'n']], minzoom: 13,
         layout: { 'symbol-placement': 'line', 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 13,
           'symbol-spacing': 400, 'text-offset': [0, -1.1] },
-        paint: { 'text-color': '#222', ...halo } },
-      { id: 'poi-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 12.5,
+        paint: { 'text-color': '#222', 'text-opacity': fadeIn(13), ...halo } },
+      { id: 'poi-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 12.3,
         layout: { 'icon-image': ['concat', 'poi-', ['get', 't']], 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
-          'icon-padding': 1, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
+          'icon-padding': 3, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
         paint: { 'icon-opacity': reveal(POI_RZ) } },
       { id: 'poi-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], minzoom: 14,
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.3],
           'text-max-width': 8, 'text-optional': true },
         paint: { 'text-color': '#333', 'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } },
       // חניונים – בקבוצת "עירוני"
-      { id: 'parking-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'parking']], minzoom: 12.5,
+      { id: 'parking-icon', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'parking']], minzoom: 12.3,
         layout: { 'icon-image': 'poi-parking', 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
-          'icon-padding': 1, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
+          'icon-padding': 3, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
         paint: { 'icon-opacity': reveal(POI_RZ) } },
       { id: 'parking-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['==', ['get', 't'], 'parking']], minzoom: 14,
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.3],
@@ -259,25 +263,25 @@
         layout: { 'text-field': ['concat', '▲', ['case', ['has', 'n'], ['concat', '\n', ['get', 'n']], ''],
           ['case', ['has', 'e'], ['concat', '\n', ['to-string', ['get', 'e']]], '']],
           'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, -0.6], 'text-max-width': 8 },
-        paint: { 'text-color': '#6d4c2f', 'text-opacity': reveal(['+', 12, ['case', ['has', 'n'], ['*', 0.3, spread], 0.6]]), ...halo } },
+        paint: { 'text-color': '#6d4c2f', 'text-opacity': reveal(['+', 12.15, ['case', ['has', 'n'], ['*', 0.3, spread], 0.6]]), ...halo } },
       { id: 'place-minor', type: 'symbol', source: 'osm', minzoom: 12,
         filter: ['all', k('place'), ['!', ['in', ['get', 't'], ['literal', ['city', 'town', 'village']]]]],
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 13, 'symbol-sort-key': RZ_MINOR },
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-padding': 5, 'text-size': 13, 'symbol-sort-key': RZ_MINOR },
         paint: { 'text-color': '#444', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': reveal(RZ_MINOR) } },
       // שמות: בזום רחוק – רק ערים מרכזיות (m, ~24 לכל הארץ, להתמצאות), ולא בתוך אזור שהורד (שם – רק שם האזור);
       // מקרוב (11+) מחוץ לאזורים – כל היישובים. כל יישוב אחר – בחיפוש. הגדולים קודמים בהתנגשות (symbol-sort-key)
       { id: 'ov-city', type: 'symbol', source: 'ov-cities', maxzoom: 11,
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-size': 13.5,
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-padding': 5, 'text-size': 13.5,
           'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'pop'], 0]] },
         paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } },
       // כל יישוב נכנס בזום משלו (rz, sk – updateOverviewHi); ערים מרכזיות – מלא מיד (ממשיכות את ov-city)
       { id: 'ovh-place', type: 'symbol', source: 'overview-hi', minzoom: 8.6, filter: k('p'),
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8,
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-padding': 5,
           'text-size': ['case', ['has', 'm'], 13.5, ['match', ['get', 'r'], 1, 13.5, 2, 13, 12.5]], 'symbol-sort-key': ['get', 'sk'] },
         paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.6, 'text-opacity': reveal(['get', 'rz']) } },
       { id: 'place-major', type: 'symbol', source: 'osm', minzoom: 9.6,
         filter: ['all', k('place'), ['in', ['get', 't'], ['literal', ['city', 'town', 'village']]]],
-        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8,
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-padding': 5,
           'text-size': ['match', ['get', 't'], ['city', 'town'], 17, 15], 'symbol-sort-key': RZ_MAJOR },
         paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': reveal(RZ_MAJOR) } },
       // תצלום אוויר מעל כל המפה (חצי התחתון של הסליידר); המסלול, הנקודות והמיקום – מעליו
@@ -607,6 +611,9 @@
     pitchWithRotate: false,
     touchPitch: false,
     attributionControl: false, // הקרדיטים – בחלון השכבות
+    // שם שנדחק בהתנגשות (בעיקר בזום אאוט) – נעלם בפייד של חצי שנייה ולא ב-0.3 (v298: "הטריגר מוקדם, ההשפעה בדיליי";
+    // המוקדם – text-padding 5 / icon-padding 3: נדחק קצת לפני שהשמות נוגעים)
+    fadeDuration: 500,
   });
   map.touchPitch?.disable?.();
   // זום אאוט נגמר כשכל ישראל (מאילת עד החרמון) על המסך – לפי גודל המסך, מעל הדוק הסגור
