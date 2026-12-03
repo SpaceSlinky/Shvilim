@@ -114,10 +114,17 @@
   const POI_GROW = 0.8;
   const POI_RZ = ['+', ['match', ['get', 't'], ['viewpoint', 'spring', 'cave_entrance', 'attraction', 'archaeological_site', 'ruins'], 12.5, 'parking', 13.4, 13],
     ['case', ['has', 'n'], ['*', 0.3, spread], 0.5]];
-  const poiBase = (z) => 0.5 + (Math.min(16, Math.max(12.5, z)) - 12.5) * 0.1; // הגודל הרגיל: 0.5 ב-12.5 → 0.85 ב-16
+  const poiBase = (z) => 0.5 + (Math.min(POI_ZMAX, Math.max(12.5, z)) - 12.5) * 0.08; // הגודל הרגיל: 0.5 ב-12.5 → 0.7 ב-15
+  const POI_ZMAX = 15, POI_MAX = poiBase(POI_ZMAX);
+  const poiAt = (z, rz) => ['*', poiBase(z), ['+', 0.3, ['*', 0.7, ['max', 0, ['min', 1, ['/', ['+', ['-', z, rz], REVEAL_LEAD], POI_GROW]]]]]];
   const poiSize = (rz) => ['interpolate', ['linear'], ['zoom'],
-    ...Array.from({ length: 15 }, (_, i) => 12.4 + i * 0.2).flatMap((z) => [+z.toFixed(1),
-      ['*', poiBase(z), ['+', 0.3, ['*', 0.7, ['max', 0, ['min', 1, ['/', ['+', ['-', +z.toFixed(1), rz], REVEAL_LEAD], POI_GROW]]]]]]]), 16, poiBase(16)];
+    ...Array.from({ length: 15 }, (_, i) => 12.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), poiAt(+z.toFixed(1), rz)]), 16, poiBase(16)];
+  // v302 ("עדיין יש קפיצות"): MapLibre בונה את "קופסת ההתנגשות" של סמל פעם אחת לכל אריח, בגודל שיהיה לו בזום השלם הבא
+  // (layoutIconSize ב-z+1) – ולא בגודל שמצויר עכשיו. סמל שגדל (POI_GROW, poiBase) – הקופסה קפצה בכל מעבר זום שלם, וסמלים
+  // נעלמו/הופיעו בבת אחת (נמדד: במעבר של 0.01 זום סביב 13/14 – פי 5–10 שינויים מאשר ב-0.03 שלפניו). עכשיו הריפוד משלים את
+  // הקופסה לגודל קבוע – הגודל המלא (POI_MAX) + 3 – בכל זום, כך שההתנגשויות משתנות רק עם המרחק בין הסמלים, ברצף
+  const POI_PAD = (rz) => ['step', ['zoom'], ...[12, 13, 14, 15].flatMap((z, i) => [
+    ...(i ? [z] : []), ['max', 0, ['+', 3, ['*', 16, ['-', POI_MAX, poiAt(z + 1, rz)]]]]])];
   const RZ_MAJOR = ['match', ['get', 't'], 'city', 10.15, 'town', 10.3, ['+', 10.6, ['*', 0.8, spread]]]; // באריחים – רק מזום 10 (vt-worker): הפייד מתחיל ב-10 בדיוק, לא באמצע (פעם עיר 9.8 – בזום אאוט נחתכה ב-10 מ-57%)
   const RZ_MINOR = ['+', 12.15, ['*', 1, spread]]; // באריחים מזום 12
   // המעטפת: מופיעה 8.5–9, נעלמת 10.3–11 (בדיוק כשהשבילים המסומנים מופיעים, 10–10.7)
@@ -248,11 +255,13 @@
         ['parking-icon', ['all', k('poi'), ['==', ['get', 't'], 'parking']], 'poi-parking']].map(([id, filter, img]) => (
         { id, type: 'symbol', source: 'osm', filter, minzoom: 12.3,
           layout: { 'icon-image': img, 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
-            'icon-padding': 3, 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true],
+            'icon-padding': POI_PAD(POI_RZ), 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true],
             'text-field': ['step', ['zoom'], '', 14, ['coalesce', ['get', 'n'], '']], 'text-font': FONT, 'text-size': 12,
-            'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-max-width': 8, 'text-optional': true },
+            'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-max-width': 8, 'text-optional': true,
+            // השם לא תופס מקום לאחרים (v302): פעם השמות נכנסו לחישוב בבת אחת בזום 14 (גם שקופים) ודחקו סמלים קיימים
+            'text-ignore-placement': true },
           paint: { 'icon-opacity': reveal(POI_RZ), 'text-color': '#333',
-            'text-opacity': reveal(['+', 14, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } })),
+            'text-opacity': reveal(['+', 14.15, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } })),
       { id: 'peak', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'peak']], minzoom: 12,
         layout: { 'text-field': ['concat', '▲', ['case', ['has', 'n'], ['concat', '\n', ['get', 'n']], ''],
           ['case', ['has', 'e'], ['concat', '\n', ['to-string', ['get', 'e']]], '']],
