@@ -2188,6 +2188,19 @@
         const x = X(m.d), last = groups[groups.length - 1];
         if (last && x - last.x1 < 18) { last.ms.push(m); last.x1 = x; } else groups.push({ ms: [m], x0: x, x1: x });
       }
+      // התווית של האצבע (הגובה / הפרש הגובה) – איפה היא למעלה, לפי אותו חישוב כמו בציור שלה למטה
+      let busy = null;
+      if (marks.touch != null) {
+        g.font = 'bold 12px "Noto Sans Hebrew", sans-serif';
+        if (marks.from != null) {
+          const cx = (X(marks.from) + X(marks.touch)) / 2;
+          const w = g.measureText(Math.abs(Math.round(eleAt(p, clampD(marks.touch)) - eleAt(p, clampD(marks.from)))) + " מ'").width;
+          busy = [cx - w / 2, cx + w / 2 + 13];
+        } else {
+          const x = X(marks.touch), w = g.measureText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'").width;
+          busy = x < 30 ? [x, x + w] : x > W - 30 ? [x - w, x] : [x - w / 2, x + w / 2];
+        }
+      }
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr'; // "3–4" ולא "4–3"
       for (const gr of groups) {
         const allDone = gr.ms.every((m) => m.done), sel = gr.ms.some((m) => m.sel);
@@ -2197,14 +2210,18 @@
           g.strokeStyle = sel && m.sel ? 'rgba(230,81,0,.6)' : m.done ? done : stem; g.lineWidth = 1;
           g.beginPath(); g.moveTo(Math.round(x) + 0.5, y); g.lineTo(Math.round(x) + 0.5, Math.min(top, y - 7)); g.stroke();
         }
-        // האצבע על הגרף – הגובה שלה כתוב באותו גובה למעלה: מספר שצמוד אליו מתפנה (הקו הדק נשאר)
-        const tx = [marks.touch, marks.from].filter((d) => d != null).map(X);
-        if (tx.some((x) => Math.abs(x - (gr.x0 + gr.x1) / 2) < 34)) continue;
         const label = gr.ms.length > 1 ? `${gr.ms[0].n}–${gr.ms[gr.ms.length - 1].n}` : String(gr.ms[0].n);
         g.font = '500 12.5px "Noto Sans Hebrew", sans-serif';
         const tw = g.measureText(label).width, cx = Math.min(W - tw / 2 - 4, Math.max(tw / 2 + 4, (gr.x0 + gr.x1) / 2));
+        // האצבע על הגרף – הגובה שלה כתוב באותו גובה למעלה: מספר שהוא מתקרב אליו דוהה בהדרגה (עד 20%), לא נעלם.
+        // (פעם: נעלם לגמרי – "הם לא צריכים להיעלם")
+        if (busy) {
+          const gap = Math.max(busy[0] - (cx + tw / 2), (cx - tw / 2) - busy[1], 0), t = Math.min(1, gap / 26);
+          g.globalAlpha = 0.2 + 0.8 * t * t * (3 - 2 * t);
+        }
         g.fillStyle = col; g.fillText(label, cx, ty);
         if (allDone && !sel) { g.strokeStyle = done; g.lineWidth = 1; g.beginPath(); g.arc(cx, ty, Math.max(8, tw / 2 + 4), 0, 7); g.stroke(); }
+        g.globalAlpha = 1;
       }
       g.textBaseline = 'alphabetic'; g.direction = 'inherit';
     }
