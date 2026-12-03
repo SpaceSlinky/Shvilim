@@ -4223,28 +4223,37 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
-  // הדגמה: מסלול סיפור בכרמל – נכנס לרשימת המסלולים פעם אחת (מחיקה – לא חוזר); גרסה חדשה של הסיפור מחליפה את הישנה
-  // במסלול ששמור (אותו id) – בלי לגעת בקטגוריה ובסדר
+  const STORY_FILES = ['carmel-kelah'];
+  // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
+  // localStorage `story:<id>`, ולכלח – `storyDemo1` הישן); גרסה חדשה של סיפור (`story.v`) מחליפה את הישנה במסלול השמור
+  // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)
   setTimeout(() => { storyGc().catch(() => {}); prefetchStories().catch(() => {}); }, 6000);
   addEventListener('online', () => setTimeout(() => prefetchStories().catch(() => {}), 3000));
   (async () => {
-    const seeded = localStorage.getItem('storyDemo1');
-    try {
-      const j = await (await fetch('stories/carmel-kelah.json')).json();
-      const lib = await libLoad();
+    const files = await Promise.all(STORY_FILES.map((f) => fetch(`stories/${f}.json`).then((r) => r.json()).catch(() => null)));
+    const lib = await libLoad();
+    let changed = false;
+    for (const j of files) {
+      if (!j) continue;
+      const seenKey = j.id === 1000001 ? 'storyDemo1' : 'story:' + j.id;
       const old = lib.find((r) => r.id === j.id);
       if (old) {
-        if ((old.story?.v || 1) >= j.story.v) return;
-        Object.assign(old, { story: j.story, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
-      } else if (!seeded) {
+        if (j.id === 1000001 && !old.folder && !localStorage.getItem('storyCat')) { old.folder = j.folder; changed = true; }
+        if ((old.story?.v || 1) < j.story.v) {
+          Object.assign(old, { story: j.story, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
+          changed = true;
+        }
+      } else if (!localStorage.getItem(seenKey)) {
         const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
         lib.push({ ...j, len, created: Date.now(), updated: Date.now() });
-      } else return;
-      await db.set('library', lib);
-      localStorage.setItem('storyDemo1', '1');
-      if (dockMode() === 'lib') renderLibrary();
-    } catch { /* ננסה בפתיחה הבאה */ }
-  })();
+        changed = true;
+      }
+    }
+    if (changed) await db.set('library', lib);
+    for (const j of files) if (j) localStorage.setItem(j.id === 1000001 ? 'storyDemo1' : 'story:' + j.id, '1');
+    localStorage.setItem('storyCat', '1');
+    if (changed && dockMode() === 'lib') renderLibrary();
+  })().catch(() => { /* ננסה בפתיחה הבאה */ });
 
   // ---------- מיקום ביחס למסלול ----------
   function updateStatus() {
