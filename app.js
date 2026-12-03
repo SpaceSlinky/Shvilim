@@ -2067,21 +2067,45 @@
     terrCache.set(segs, out);
     return out;
   }
-  function speedAt(sl, cls, bike) { // קמ"ש
-    if (bike) return Math.max(3, sl >= 0 ? 14 * Math.exp(-12 * sl) : Math.min(25, 14 * (1 - 8 * sl))) * TERRAIN.bike[cls];
-    return 6 * Math.exp(-3.5 * Math.abs(sl + 0.05)) * TERRAIN.walk[cls];
+  // השיפוע לאורך המסלול – מוחלק: הפרש הגובה על פני 60 מ' סביב כל דגימה (±GRADE_H), על הגובה שכבר מוחלק ב-Elev.profile
+  // (ממוצע נע של ~105 מ'). כך אין "רעש" של כמה מטרים, ועלייה תלולה של 100 מ' ומעלה נשמרת כמעט במלואה (25% → ~23%).
+  // משמש גם לצבע בגרף וגם לזמן – הם תמיד מסכימים
+  const GRADE_H = 30;
+  const gradeCache = new WeakMap();
+  function gradesOf(p) {
+    if (gradeCache.has(p)) return gradeCache.get(p);
+    const n = p.ele.length, out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, p.dist[i] - GRADE_H), b = Math.min(p.total, p.dist[i] + GRADE_H);
+      out[i] = b - a > 1 ? Math.max(-0.6, Math.min(0.6, (eleAt(p, b) - eleAt(p, a)) / (b - a))) : 0;
+    }
+    gradeCache.set(p, out);
+    return out;
+  }
+  // מהירות (קמ"ש) לפי השיפוע. הליכה: טובלר, ועוד האטה בשיפוע קשה – עלייה מעל 15% (הקצב האנכי יורד מ-~530 מ' לשעה
+  // ל-~360 ב-35%) וירידה מעל 15% (סלעים, ברכיים: ~440 מ' לשעה ב-35%; טובלר לבד נותן ~750). אופניים: עלייה כמו פעם;
+  // ירידה – הכי מהיר ב-6%, ומשם לאט יותר ככל שתלול (בשביל – בלמים; 25% ומעלה כמעט הליכה ליד האופניים)
+  function speedAt(sl, cls, bike) {
+    if (bike) {
+      const v = sl >= 0 ? 14 * Math.exp(-12 * sl) : sl >= -0.06 ? 14 * (1 - 8 * sl) : 20.7 - (-sl - 0.06) * 80;
+      return Math.max(sl >= 0 ? 3 : 5, Math.min(25, v)) * TERRAIN.bike[cls];
+    }
+    let v = 6 * Math.exp(-3.5 * Math.abs(sl + 0.05));
+    if (sl > 0.15) v *= Math.max(0.7, 1 - 1.5 * (sl - 0.15));
+    else if (sl < -0.15) v *= Math.max(0.6, 1 - 2 * (-sl - 0.15));
+    return v * TERRAIN.walk[cls];
   }
   // דקות תנועה (בלי עצירות) בין from ל-to (מרחקים בגרף). raw – בלי קצב וכיול (לכיול עצמו)
   function timeOf(p, from, to, segs, bike, raw) {
     if (!p) return null;
-    const terr = terrainOf(segs), scale = terr ? terr[terr.length - 1].to / (p.total || 1) : 1;
+    const terr = terrainOf(segs), scale = terr ? terr[terr.length - 1].to / (p.total || 1) : 1, gr = gradesOf(p);
     let t = 0, ti = 0;
     for (let i = 1; i < p.dist.length; i++) {
       const a = p.dist[i - 1], b = p.dist[i];
       if (b <= from || b === a) continue;
       if (a >= to) break;
       const dx = Math.min(b, to) - Math.max(a, from);
-      const sl = Math.max(-0.5, Math.min(0.5, (p.ele[i] - p.ele[i - 1]) / (b - a)));
+      const sl = (gr[i - 1] + gr[i]) / 2;
       let cls = 'path';
       if (terr) { const al = a * scale; while (ti < terr.length - 1 && terr[ti].to < al) ti++; cls = terr[ti].cls; }
       t += (dx / 1000 / speedAt(sl, cls, bike)) * 60;
@@ -2141,6 +2165,33 @@
   // בדוק: המילוי מקצה לקצה, אבל המסלול עצמו מתחיל ונגמר 14 פיקסלים מהקצוות ("ריפוד מסלול" – הגובה של ההתחלה/הסוף
   // ממשיך שטוח עד הקצה), כך שלנקודות 1 ו-7 יש קו ומספר מעליהן, ואפשר לגעת בהן; ומעל הגרף מקום לקו קצר גם בנקודה הגבוהה
   const PPAD = { l: 6, r: 6, t: 18, b: 4 }, PPAD_DOCK = { l: 14, r: 14, t: 25, b: 0 };
+  // צבע העלייה לפי השיפוע (באחוזים, בכיוון ההליכה): עד 7% – ירוק (כמו תמיד), 10% צהוב, 14% כתום, 18% ומעלה אדום –
+  // בהדרגה ביניהם (עלייה מתונה – לא "קשה"; עם סף 5% הגרף התמלא פסים קצרים). ירידות – ירוק
+  const GRADE_STOPS = [0.07, 0.10, 0.14, 0.18];
+  const GRADE_COL = { day: [[46, 125, 79], [196, 156, 0], [230, 110, 10], [211, 47, 47]], night: [[129, 199, 132], [255, 213, 79], [255, 160, 64], [239, 83, 80]] };
+  function gradeRgb(sl, night) {
+    const cs = GRADE_COL[night ? 'night' : 'day'], S = GRADE_STOPS;
+    if (sl <= S[0]) return cs[0];
+    for (let k = 1; k < S.length; k++) if (sl <= S[k]) { const t = (sl - S[k - 1]) / (S[k] - S[k - 1]); return cs[k - 1].map((v, j) => Math.round(v + (cs[k][j] - v) * t)); }
+    return cs[cs.length - 1];
+  }
+  // מעבר צבעים לאורך הגרף (משמאל לימין): עצירה בכל מקום שהצבע משתנה (בקפיצות של חצי אחוז) – לא בכל דגימה
+  function gradeFill(g, p, X, W, night) {
+    const gr = gradesOf(p), line = g.createLinearGradient(0, 0, W, 0), fill = g.createLinearGradient(0, 0, W, 0);
+    const a = night ? 0.35 : 0.22;
+    let last = null, prevX = 0;
+    const stop = (x, q) => {
+      const o = Math.max(0, Math.min(1, x / W)), rgb = gradeRgb(q / 200, night);
+      line.addColorStop(o, `rgb(${rgb})`); fill.addColorStop(o, `rgba(${rgb},${a})`);
+    };
+    for (let i = 0; i < gr.length; i++) {
+      const q = Math.round(Math.max(GRADE_STOPS[0], Math.min(0.18, gr[i])) * 200), x = X(p.dist[i]);
+      if (q !== last) { if (last != null && x - prevX > 1) stop(prevX, last); stop(x, q); last = q; } // סוף הרצף הקודם, ואז הצבע החדש
+      prevX = x;
+    }
+    stop(prevX, last);
+    return { line, fill };
+  }
   // marks.at – ההתקדמות (מה שעברת דהוי); marks.touch – האצבע (הקטע עד אליה בכתום, והגובה בנקודה)
   function drawProfile(canvas, p, marks = {}) {
     const dpr = devicePixelRatio || 1;
@@ -2178,10 +2229,11 @@
     const band = (x0, x1, fn) => { g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, H); g.clip(); fn(); g.restore(); };
     const xAt = marks.at != null ? X(marks.at) : ext ? 0 : X(0);
     g.lineWidth = 2;
-    // מה שנשאר: ירוק
+    // מה שנשאר: ירוק, ובעליות – לפי כמה הן תלולות, מירוק דרך צהוב וכתום עד אדום (`gradeFill`); ירידות – ירוק
+    const slope = gradeFill(g, p, X, W, night);
     band(xAt, W, () => {
-      area(); g.fillStyle = night ? 'rgba(76,175,80,.35)' : 'rgba(46,125,79,.22)'; g.fill();
-      line(); g.strokeStyle = night ? '#81c784' : '#2e7d4f'; g.stroke();
+      area(); g.fillStyle = slope.fill; g.fill();
+      line(); g.strokeStyle = slope.line; g.stroke();
     });
     // מה שעברת: דהוי
     if (marks.at != null) band(0, xAt, () => {
@@ -2191,8 +2243,8 @@
     // הקטע המסומן (עד האצבע / בין שתי אצבעות): צבע מלא. הקו והמספר – אפור בהיר בכהה, אפור כהה בבהיר
     const hot = night ? '#d5d9dc' : '#59626a';
     const base = marks.from != null ? marks.from : marks.at != null && marks.touch != null && marks.at <= marks.touch ? marks.at : 0;
-    // המילוי – ירוק מלא בצבע הקו העליון של הגרף (לא לבן/אפור)
-    if (marks.touch != null) band(X(base), X(marks.touch), () => { area(); g.fillStyle = night ? '#81c784' : '#2e7d4f'; g.fill(); });
+    // המילוי – מלא, בצבע הקו העליון של הגרף (ירוק, ובעליות – צבע השיפוע)
+    if (marks.touch != null) band(X(base), X(marks.touch), () => { area(); g.fillStyle = slope.line; g.fill(); });
     const dot = (d, color) => {
       g.fillStyle = color; g.strokeStyle = night ? '#1d2227' : '#fff'; g.lineWidth = 2;
       g.beginPath(); g.arc(X(d), Y(eleAt(p, clampD(d))), 5, 0, 7); g.fill(); g.stroke();
