@@ -752,7 +752,7 @@
     map.getSource('ov-cities')?.setData({ type: 'FeatureCollection',
       features: overviewFC.features.filter((f) => f.properties.m && !boxes.some((b) => inBoxP(f.geometry.coordinates, b))) });
   }
-  map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 100 }), 'bottom-left');
+  map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 80 }), 'bottom-left');
   // קנה המידה – בעברית ("300 מ'", "2 ק\"מ"), ממורכז בסרגל הזכוכית (MapLibre כותב "300 m" בכל תזוזה – מחליפים)
   { const el = map.getContainer().querySelector('.maplibregl-ctrl-scale');
     const heb = () => { const m = /^([\d.,]+)\s*(k?m)$/.exec(el.textContent.trim()); if (m) el.textContent = `${m[1]} ${m[2] === 'km' ? 'ק"מ' : "מ'"}`; };
@@ -2512,7 +2512,7 @@
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
     // הכותרת – השם בלבד; ▶ / ■ בשורת האייקונים (צבע הוא שפה: אפור – ממתין, ירוק – בניווט)
     $('ri-name').textContent = active.name || 'מסלול';
-    $('r-go').hidden = nav; // בניווט – יוצאים ב"יציאה" (עצירה = יציאה)
+    $('r-note').classList.toggle('nav', nav); // בניווט – בלי שורת ההודעה (היא רק למסלול שעוד לא התחיל)
     $('r-back').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'חזרה לרשימת המסלולים');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
@@ -2559,61 +2559,66 @@
     exitRoute();
   });
 
-  // יוצאים לדרך: רק ליד המסלול; ההתקדמות מתחילה מאיפה שנמצאים. מעקב, מסך דולק, והמפה מסתובבת לפי הטלפון
+  // יוצאים לדרך – לבד, בלי ▶ (v291): כשהמסלול פתוח בודקים איפה אתה – בפתיחה, בכל חזרה לאפליקציה, ובזמן שהמסלול
+  // על המסך כל דקה–שתיים. ליד המסלול – הניווט מתחיל; רחוק – רק התצוגה (אפשר לקרוא את הסיפור בבית), והודעה קטנה
+  // מתחת לשם שנעלמת. כל בדיקה – מיקום אחד ולא GPS רציף: קודם מיקום זול (רשת, עד דקה ישן) שמספיק כדי לדעת
+  // שאתה רחוק; רק כשאולי קרוב – מיקום מדויק. ההתקדמות מתחילה מאיפה שנמצאים. (פעם: ▶ שבדק בנגיעה)
   const NEAR_ROUTE = 200; // מטרים
-  let goMsg = '', goWait = false, goTimer = 0;
-  const goSay = (m, wait = false) => {
-    // ההודעות (מחפש מיקום / רחוק מהמסלול) – בהודעה קצרה; ▶ עצמו הוא רק אייקון
-    if (m) toast(m, wait ? 20000 : 4500); else if (goWait) $('toast').hidden = true;
-    goMsg = m; goWait = wait; clearTimeout(goTimer);
-    if (m && !wait) goTimer = setTimeout(() => { goMsg = ''; renderRouteInfo(); }, 5000);
-    renderRouteInfo();
-  };
-  const waitFix = (ms) => new Promise((res) => {
-    const t0 = Date.now();
-    const iv = setInterval(() => { if (lastPos || watchId == null || Date.now() - t0 > ms) { clearInterval(iv); res(lastPos); } }, 250);
-  });
-  // ניסיון לצאת לדרך: GPS עד שיש מיקום; ליד המסלול – הניווט מתחיל, רחוק – ה-GPS נכבה שוב (אם לא היה דלוק)
-  // quiet – מהסיפור: בלי הודעות על הכפתור, והמפה לא זזה מתחת לספר
-  let starting = false;
-  const farMsg = (off) => `הניווט מתחיל ליד המסלול · ${Geo.fmtDist(off)} ממך`;
-  async function tryStart(quiet = false) {
-    if (!active || active.nav || starting) return { busy: true };
-    starting = true;
-    try {
-      const hadGps = watchId != null;
-      startGps();
-      if (!lastPos && !quiet) goSay('מחפש מיקום…', true);
-      const pos = await waitFix(20000);
-      if (!active || active.nav) return { busy: true };
-      const r = pos && Geo.locate(route, pos.p, null);
-      const lim = Math.max(NEAR_ROUTE, pos?.accuracy || 0);
-      if (!r || r.off > lim) {
-        if (!hadGps) stopGps();
-        return { pos, off: r?.off };
-      }
-      if (!quiet) goSay('');
-      active.nav = true; prevAlong = null; paceLog = null;
-      syncRotate();
-      db.set('active', active);
-      startGps();
-      // מתחת לספר: המפה קופצת אליך בלי הנפשה, והמעקב מתחיל כשהספר נסגר (בזמן הקריאה – בלי ציור)
-      if (quiet && sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
-      else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
-      if (!compassMode && (await enableOrientation())) { compassMode = true; updateCompassIcon(); }
-      setDockOpen(false);
-      updateStatus();
-      return { ok: true };
-    } finally { starting = false; }
+  let autoT = 0, autoRun = 0;
+  const posOf = (g) => ({ p: [g.coords.longitude, g.coords.latitude], accuracy: g.coords.accuracy });
+  const getPos = (high) => Platform.currentPosition({ enableHighAccuracy: high, maximumAge: 10000, timeout: high ? 20000 : 8000 }).then(posOf);
+  // הודעה מתחת לשם המסלול: מעומעמת, נעלמת לבד; המקום שלה שמור מראש (בתצוגה) – הדוק לא קופץ
+  function routeNote(m) {
+    const el = $('r-note');
+    el.textContent = m; el.classList.toggle('on', !!m);
+    clearTimeout(routeNote.t);
+    if (m) routeNote.t = setTimeout(() => el.classList.remove('on'), 5000);
   }
-  $('r-go').addEventListener('click', async () => {
-    if (!active) return;
-    if (active.nav) return; // בניווט ▶ מוסתר – יוצאים ב"יציאה"
-    if (goWait) return;
-    const r = await tryStart();
-    if (r.ok || r.busy) return;
-    goSay(!r.pos ? 'לא נמצא מיקום · נסו שוב' : farMsg(r.off));
-  });
+  function autoStop() { clearTimeout(autoT); autoT = 0; autoRun++; }
+  async function autoCheck(note = false) {
+    clearTimeout(autoT); autoT = 0;
+    if (!showingRoute() || active.nav || document.hidden || !Platform.hasGeo()) return;
+    const run = ++autoRun, again = (ms) => { if (run === autoRun) autoT = setTimeout(() => autoCheck(false), ms); };
+    const near = (pos) => { const r = Geo.locate(route, pos.p, null); return { r, ok: !!r && r.off <= Math.max(NEAR_ROUTE, pos.accuracy || 0) }; };
+    try {
+      let pos = watchId != null && lastPos ? lastPos : null; // ה-GPS כבר דלוק ("מיקום") – משתמשים בו
+      if (!pos) {
+        const rough = await getPos(false).catch(() => null);
+        if (run !== autoRun) return;
+        const rr = rough && Geo.locate(route, rough.p, null);
+        if (rr && rr.off - rough.accuracy > 2000) { if (note) routeNote(`${Geo.fmtDist(rr.off)} ממך · הניווט יתחיל לבד ליד המסלול`); return again(120000); }
+        pos = await getPos(true);
+      }
+      if (run !== autoRun || !showingRoute() || active.nav) return;
+      const { r, ok } = near(pos);
+      if (ok) return beginNav(pos);
+      if (note && r) routeNote(`${Geo.fmtDist(r.off)} ממך · הניווט יתחיל לבד ליד המסלול`);
+      again(r && r.off < 2000 ? 60000 : 120000);
+    } catch (e) {
+      if (run !== autoRun) return;
+      if (e?.code === 1) { if (note) routeNote('אין הרשאת מיקום · הניווט לא יתחיל לבד'); return; } // בלי הרשאה – לא שואלים שוב ושוב
+      if (note) routeNote('המיקום לא נמצא · ננסה שוב');
+      again(60000);
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autoStop(); else if (showingRoute() && !active.nav) autoCheck(true); });
+  function beginNav(pos) {
+    autoStop(); routeNote('');
+    active.nav = true; prevAlong = null; paceLog = null;
+    syncRotate();
+    db.set('active', active);
+    startGps();
+    if (pos && !lastPos) onPosition({ coords: { longitude: pos.p[0], latitude: pos.p[1], accuracy: pos.accuracy } });
+    // הניווט מתחיל בהדגשה מלאה של המסלול (השלב הראשון בסליידר)
+    layerPrefs.sat = 0; layerPrefs.focus = 1; applyLayers();
+    navigator.vibrate?.(30);
+    // מתחת לספר: המפה קופצת אליך בלי הנפשה, והמעקב מתחיל כשהספר נסגר (בזמן הקריאה – המפה עומדת)
+    if (sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
+    else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
+    enableOrientation().then((on) => { if (on && !compassMode && active?.nav) { compassMode = true; updateCompassIcon(); } });
+    setDockOpen(false);
+    updateStatus();
+  }
   // ---------- כיול אישי: זמן התנועה בפועל (בלי עצירות) מול ההערכה, על הקטע שהלכת ----------
   let paceLog = null; // { from, along, moving(ms), t, p }
   function logPace(along) {
@@ -4063,10 +4068,12 @@
     const { sT, sB, Hc, rad } = bk;
     rInfo.style.height = p * Hc + 'px';
     rInfo.style.opacity = Math.min(1, p * 1.6);
-    sheet.style.clipPath = `inset(${p * Math.max(0, sB - Hc - sT)}px 0px ${p * Hc}px 0px round ${rad})`;
-    // התוכן מופיע מוקדם בפתיחה ונעלם מאוחר בסגירה: מלא עד חצי הדרך, ונעלם רק בסוף (פעם 1 − 2.2p – הופיע רק אחרי חצי הדרך)
-    const o = String(Math.max(0, Math.min(1, (0.95 - p) / 0.45)));
-    for (const el of [sPages, sGrip, sNote]) el.style.opacity = o;
+    // משטח שעולה מעל הדוק (v291): הספר כולו – עם הידית והתוכן – זז למעלה עם הקצה העליון שלו, והחלק שעדיין "מתחת"
+    // נחתך 8 פיקסלים מעל ראש הדוק. (פעם: התוכן עמד במקומו והחלון נפתח מעליו כמו מסכה – הידית נראתה רק בסוף,
+    // והתוכן דהה פנימה; "צריך להרגיש כמו משטח שעולה למעלה בזמן שהדוק יורד")
+    const sh = p * Math.max(0, sB - Hc - sT);
+    sheet.style.transform = sh ? `translateY(${sh}px)` : '';
+    sheet.style.clipPath = `inset(0px 0px ${sh + p * Hc}px 0px round ${rad})`;
   }
   // מניע את p אל היעד – רציף מהמקום שבו הוא (גם באמצע משיכה או הנפשה הפוכה)
   function bookAnim(to, done) {
@@ -4097,6 +4104,7 @@
     Object.assign(sheet.style, { transition: 'none', top: '', left: '', right: '', transform: '' });
     sheet.hidden = false;
     document.body.classList.add('story-open');
+    map.stop(); clearTimeout(farTimer); // המפה נעצרת מתחת לספר
     $('st-chip').classList.add('on');
     if (!wasOpen) { bk.p = 1; bookMeasure(); bookApply(1); }
   }
@@ -4117,8 +4125,7 @@
   function bookReset() {
     cancelAnimationFrame(bk.raf); bk.raf = 0; bk.p = 1;
     rInfo.style.height = ''; rInfo.style.opacity = '';
-    sheet.style.clipPath = ''; sheet.style.bottom = '';
-    for (const el of [sPages, sGrip, sNote]) el.style.opacity = '';
+    sheet.style.clipPath = ''; sheet.style.bottom = ''; sheet.style.transform = '';
   }
   function closeSheet(now = false) {
     if (!sheetOpen() || (sheetClosing && !now)) return;
@@ -4129,6 +4136,7 @@
       document.body.classList.remove('story-open');
       if (story) { story.sel = -1; drawStory(); renderRouteInfo(); }
       if (sheetFollow) { sheetFollow = false; if (active?.nav) setFollow(true); }
+      startCamera(); checkFar();
       setTimeout(syncBack);
     };
     if (now) return done();
@@ -4234,8 +4242,6 @@
 
   // ---------- כפתורים ותפריט ----------
   // "כל המסלול": דלוק (כחול, כמו המיקום) כשהמפה מציגה את כל המסלול אחרי נגיעה בו; גרירה/זום ביד – כבה
-  $('btn-fit').addEventListener('click', () => { setFollow(false); fitRoute(); $('btn-fit').classList.add('pressed'); });
-  map.on('movestart', (e) => { if (e.originalEvent) $('btn-fit').classList.remove('pressed'); });
 
   // ---------- סיבוב ומצפן ----------
   let compassMode = false;
@@ -4292,6 +4298,8 @@
   }
   function cameraStep() {
     camRaf = 0;
+    // הספר פתוח – המפה עומדת (בלי סיבוב ובלי מעקב); בסגירה הלולאה חוזרת (closeSheet → startCamera)
+    if (sheetOpen() && !sheetClosing) return;
     if (touching || map.isEasing?.()) { if (compassMode || follow) { camLast = performance.now(); startCamera(); } return; }
     const opts = {};
     let moving = false;
@@ -4330,10 +4338,10 @@
   const SOFT = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function checkFar() {
     clearTimeout(farTimer);
-    if (!showingRoute() || follow) return; // במעקב – המפה ממילא עליך
+    if (!showingRoute() || follow || sheetOpen()) return; // במעקב – המפה ממילא עליך; הספר פתוח – המפה עומדת
     const nav = active.nav && watchId != null;
     farTimer = setTimeout(() => {
-      if (!showingRoute() || follow) return;
+      if (!showingRoute() || follow || sheetOpen()) return;
       if (touching || map.isMoving?.()) return checkFar();
       if (nav) {
         // חזרה למיקום שמתחילה רך ונגמרת רך (ולא קפיצה מהירה בהתחלה); אחרי זה – מעקב רגיל
@@ -4788,7 +4796,8 @@
     let down = false;
     const at = (e) => {
       const r = tr.getBoundingClientRect();
-      let f = Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 100) / 100;
+      // אופקי (v291): 0 בקצה הימני, 1 בשמאלי
+      let f = Math.round(Math.max(0, Math.min(1, (r.right - e.clientX) / r.width)) * 100) / 100;
       // סנאפ עדין לשלבים שבאמצע ולקצוות; רטט קצר כשנתפס בשלב
       const mid = sliderStops().slice(1, -1).find((s) => Math.abs(f - s) < 0.05);
       if (mid != null) f = mid; else if (f < 0.03) f = 0; else if (f > 0.97) f = 1;
@@ -4801,8 +4810,8 @@
     };
     // רק מהידית (פעם: נגיעה בכל מקום על הקו הזיזה – נגיעות בטעות): נגיעה רחוקה מהידית לא עושה כלום
     tr.addEventListener('pointerdown', (e) => {
-      const r = tr.getBoundingClientRect(), y = r.top + sliderVal() * r.height;
-      if (Math.abs(e.clientY - y) > 22) return;
+      const r = tr.getBoundingClientRect(), x = r.right - sliderVal() * r.width;
+      if (Math.abs(e.clientX - x) > 22) return;
       down = true; tr.setPointerCapture(e.pointerId);
     });
     tr.addEventListener('pointermove', (e) => down && at(e));
@@ -4822,11 +4831,13 @@
   function renderDock() {
     const m = dockMode();
     const modeChanged = !!lastMode && lastMode !== m;
+    // מסלול פתוח בתצוגה – בודקים אם אתה לידו (הניווט מתחיל לבד); יוצאים ממנו – הבדיקות נעצרות
+    if (m === 'route' && !active.nav) { if (renderDock.ar !== active) { renderDock.ar = active; routeNote(''); autoCheck(true); } }
+    else if (renderDock.ar) { renderDock.ar = null; autoStop(); }
     if (modeChanged) { dockEl.classList.add('morph'); clearTimeout(renderDock.t); renderDock.t = setTimeout(() => dockEl.classList.remove('morph'), 400); }
     lastMode = m;
     for (const sec of $('dock-in').querySelectorAll(':scope > section')) sec.hidden = sec.dataset.mode !== m;
     dockEl.dataset.mode = m;
-    $('btn-fit').hidden = !(active || plan?.wps.length > 1); // מרכוז על כל המסלול – רק כשיש מסלול
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     $('search').classList.toggle('collapsed', m !== 'lib');
@@ -5030,7 +5041,7 @@
     document.documentElement.style.setProperty('--dock-h', h + 'px');
   }).observe(dockIn);
   // מיקום/מצפן צמודים לדוק – לפי הגובה בפועל בכל פריים (גם בזמן הנפשה וגרירה), בלי השהיה
-  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-now', dockEl.offsetHeight + 'px')).observe(dockEl);
+  new ResizeObserver(() => { document.documentElement.style.setProperty('--dock-now', dockEl.offsetHeight + 'px'); try { syncBar(); } catch { /* לפני ההפעלה */ } }).observe(dockEl);
   renderDock();
 
   // ---------- כלים: עיגול ☰ בקצה הימני של שורת החיפוש (וכשאין חיפוש – באותו מקום) ----------
@@ -5070,21 +5081,26 @@
     }
     layoutTools.shown = now; // (מאפיין ולא let – נקרא גם מ-renderDock לפני שהשורה הזו רצה)
     col.style.height = Math.max(0, show.length * 50 - 10) + 'px'; // --kt (40) + רווח 10
-    // הסליידר (אורך קבוע) מתחת לכפתורים – מצטייר אחריהם; בהיר/כהה מתחתיו – גדל אחרי שהקו הצטייר
-    const drawFrom = open ? all.length * STAGGER : 0;
-    $('sat-v').style.setProperty('--draw', '220ms');
-    $('sat-v').style.setProperty('--dd', drawFrom + 'ms');
+    // בהיר/כהה – מתחת לכפתורים, גדל אחריהם (הסליידר עבר לשורה שליד הדוק – v291)
     const th = $('btn-theme');
-    th.style.setProperty('--d', open ? drawFrom + 240 + 'ms' : '0ms');
+    th.style.setProperty('--d', open ? all.length * STAGGER + 'ms' : '0ms');
     th.classList.toggle('on', open);
     // מיקום – תמיד; מצפן – רק כשהמפה מסובבת או במצב מצפן; כשהדוק תופס את רוב המסך – נעלמים
     try { $('btn-compass').classList.toggle('show', compassMode || Math.abs(map.getBearing()) > 0.5); } catch { /* לפני ההפעלה */ }
-    // מיקום/מצפן נעלמים כשהדוק תופס את רוב המסך, או כשהתפריט הפתוח מגיע עד אליהם (בניווט: הדוק גבוה, ועוד "כל המסלול" –
-    // בהיר/כהה ישב מתחת למצפן, והנגיעה נתפסה בו)
-    const fr = $('fabs').getBoundingClientRect(), kr = document.querySelector('#controls .ktools').getBoundingClientRect();
-    const kBottom = kr.top + col.offsetHeight + 10 + 172 + 10 + 40; // העמודה כשפתוחה: כפתורים, סליידר, בהיר/כהה
-    $('fabs').classList.toggle('away', ($('dock')?.offsetHeight || 0) > innerHeight * 0.55 || (open && kBottom > fr.top - 8)
-      || (dockMode() === 'lib' && dock.libOpen)); // רשימת המסלולים פתוחה – בלי מיקום/מצפן
+    syncBar();
+  }
+  // השורה שליד הדוק (מיקום/מצפן, הסליידר): נעלמת רק כשהיא מגיעה לכלים – לעמודה הפתוחה או ל-☰/שורת החיפוש
+  // (v291: "כל עוד אין התנגשות"; פעם: גם כשהדוק תפס יותר מ-55% מהמסך וכשרשימת המסלולים פתוחה). נקרא גם בכל שינוי גובה של הדוק
+  function syncBar() {
+    const col = document.querySelector('#controls .kcol'), open = $('controls').classList.contains('open');
+    const kr = document.querySelector('#controls .ktools').getBoundingClientRect(), mr = $('btn-menu').getBoundingClientRect();
+    const kBottom = open ? kr.top + col.offsetHeight + 10 + 40 : mr.bottom; // העמודה כשפתוחה: כפתורים, בהיר/כהה
+    const hits = (r, x0, x1, y1) => r.right > x0 - 8 && r.left < x1 + 8 && r.top < y1 + 8;
+    const fr = $('fabs').getBoundingClientRect();
+    $('fabs').classList.toggle('away', hits(fr, Math.min(kr.left, mr.left), Math.max(kr.right, mr.right), kBottom) || fr.top < mr.bottom + 8);
+    // הסליידר – רק כשמגיע לשורת החיפוש / ל-☰ (באותו גובה)
+    const sr = $('sat-v').getBoundingClientRect();
+    $('sat-v').classList.toggle('away', sr.top < mr.bottom + 8 || hits(sr, kr.left, kr.right, kBottom));
   }
   function setKnife(on) {
     knifeOpen = on;

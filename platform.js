@@ -11,6 +11,8 @@
     /** onPos({coords}), onErr({code}) – כמו watchPosition. מחזיר מזהה לעצירה */
     watchPosition: (onPos, onErr, opts) => nav.geolocation.watchPosition(onPos, onErr, opts),
     clearWatch: (id) => nav.geolocation.clearWatch(id),
+    /** מיקום אחד (בלי מעקב) – Promise של {coords}; נכשל עם {code} */
+    currentPosition: (opts) => new Promise((res, rej) => nav.geolocation.getCurrentPosition(res, rej, opts)),
 
     // ---- מסך דולק ----
     /** מחזיר נעילה עם release() ו-addEventListener('release'), או null כשאין */
