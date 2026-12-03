@@ -854,3 +854,14 @@ html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: linear-gradient(rgb(10
 .r-note.on { opacity: .85; transition: opacity .25s, height .3s; }
 .r-note.nav { height: 0; }
 html.ui-dark body .r-note { color: #aeb4ba; }
+/* v292: הסימנים הקטנים – כהים בתמה הבהירה, בהירים בכהה (ידיות המשיכה, קווי הקצה של קנה המידה, השלבים בסליידר).
+   (פעם: לבנים גם ביום – על הזכוכית הבהירה כמעט לא נראו) */
+.grip::before, .ss-grip::before, #dock[data-mode="lib"]::before { background: rgba(43,48,53,.38); box-shadow: none; }
+.maplibregl-ctrl-scale::before, .maplibregl-ctrl-scale::after { background: rgba(43,48,53,.5); }
+#sat-v .vs-mid { background: rgba(43,48,53,.55); }
+html.ui-dark body .grip::before, html.ui-dark body .ss-grip::before, html.ui-dark body #dock[data-mode="lib"]::before { background: rgba(255,255,255,.6); }
+html.ui-dark body .maplibregl-ctrl-scale::before, html.ui-dark body .maplibregl-ctrl-scale::after { background: rgba(255,255,255,.75); }
+html.ui-dark body #sat-v .vs-mid { background: rgba(255,255,255,.9); }
+/* ידית הספר יושבת על התמונה – ביום עם הילה בהירה דקה, שתיראה גם על תמונה כהה */
+.ss-grip::before { box-shadow: 0 0 0 1px rgba(255,255,255,.45); }
+html.ui-dark body .ss-grip::before { box-shadow: none; }
