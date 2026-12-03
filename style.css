@@ -830,6 +830,7 @@ html.ui-dark body #sat-v .vs-track::before { background: #6f777f; box-shadow: 0 
 #sat-v .vs-thumb { position: absolute; top: 50%; right: calc(var(--f) * 100%); width: 18px; height: 18px; translate: 50% -50%; border-radius: 50%;
   background: var(--green); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 html.ui-dark body #sat-v .vs-fill, html.ui-dark body #sat-v .vs-thumb { background: #4caf50; }
+html.glass.g-tools.ui-dark #sat-v .vs-fill, html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: #4caf50; }
 html.ui-dark body #sat-v .vs-thumb { border-color: #23282e; }
 /* השלבים שבאמצע – קווים דקים לרוחב הקו: בשיטוט אחד (½), כשיש מסלול שניים (⅓, ⅔) */
 #sat-v .vs-mid { position: absolute; top: 50%; right: 50%; width: 1.5px; height: 10px; translate: 50% -50%; border-radius: 1px; background: rgba(255,255,255,.9); }
@@ -869,3 +870,11 @@ html.ui-dark body #sat-v .vs-line { background: rgb(255 255 255 / var(--mk-line,
 /* ידית הספר יושבת על התמונה – ביום עם הילה בהירה דקה, שתיראה גם על תמונה כהה */
 .ss-grip::before { box-shadow: 0 0 0 1px rgba(255,255,255,.45); }
 html.ui-dark body .ss-grip::before { box-shadow: none; }
+/* v294: הידית – ירוק מלא וקטנה יותר (14, בלי זכוכית); מה שבין הקצה לידית – הקו הדק שבאמצע הפס נהיה ירוק מלא ומעט עבה
+   ממנו (2.5) – במקום מילוי ירוק שקוף לכל רוחב הפס */
+#sat-v .vs-fill, html.glass.g-tools #sat-v .vs-fill, html.glass.g-tools.ui-dark #sat-v .vs-fill { top: 50%; bottom: auto; height: 2.5px; translate: 0 -50%;
+  border-radius: 1.25px; background: #2e7d4f; }
+#sat-v .vs-thumb, html.glass.g-tools #sat-v .vs-thumb, html.glass.g-tools.ui-dark #sat-v .vs-thumb { width: 14px; height: 14px; border: 0;
+  background: #2e7d4f; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+html.ui-dark body #sat-v .vs-fill, html.ui-dark body #sat-v .vs-thumb { background: #4caf50; }
+html.glass.g-tools.ui-dark #sat-v .vs-fill, html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: #4caf50; }
