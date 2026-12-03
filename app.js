@@ -488,7 +488,13 @@
     let pos = 0, u8;
     const varint = () => { let v = 0, sh = 0, b; do { b = u8[pos++]; v += (b & 0x7f) * 2 ** sh; sh += 7; } while (b & 0x80); return v; };
     const skip = (w) => { if (w === 0) varint(); else if (w === 2) pos += varint(); else if (w === 5) pos += 4; else pos += 8; };
-    const wv = (arr, v) => { while (v > 0x7f) { arr.push((v & 0x7f) | 0x80); v = Math.floor(v / 128); } arr.push(v); };
+    // כתיבה למאגר שגדל, והעתקה בבלוקים (set) – פעם בית-בית למערכי JS, שלוש פעמים: ~30 מ"ש לאריח בדף (פי 5 בטלפון)
+    const W = (n) => ({ b: new Uint8Array(n), p: 0 });
+    const room = (w, k) => { if (w.p + k <= w.b.length) return; let n = w.b.length * 2; while (n < w.p + k) n *= 2; const nb = new Uint8Array(n); nb.set(w.b.subarray(0, w.p)); w.b = nb; };
+    const wv = (w, v) => { room(w, 10); while (v > 0x7f) { w.b[w.p++] = (v & 0x7f) | 0x80; v = Math.floor(v / 128); } w.b[w.p++] = v; };
+    const raw = (w, a) => { room(w, a.length); w.b.set(a, w.p); w.p += a.length; };
+    const bytes = (w, field, a) => { wv(w, (field << 3) | 2); wv(w, a.length); raw(w, a); };
+    const fw = W(1024), tw = W(256);
     const layers = new Map();
     for (const buf of bufs) {
       u8 = buf; pos = 0;
@@ -510,43 +516,37 @@
         let M = layers.get(L.name);
         if (!M) layers.set(L.name, (M = { name: L.name, keys: [], vals: [], feats: [], extent: L.extent, version: L.version }));
         const ko = M.keys.length, vo = M.vals.length;
-        M.keys.push(...L.keys); M.vals.push(...L.vals);
+        for (const k of L.keys) M.keys.push(k);
+        for (const v of L.vals) M.vals.push(v);
         for (const fb of L.feats) {
           if (!ko && !vo) { M.feats.push(fb); continue; }
-          const save = [u8, pos]; u8 = fb; pos = 0;
-          const nf = [];
+          const save = [u8, pos]; u8 = fb; pos = 0; fw.p = 0;
           while (pos < u8.length) {
-            const t = varint(), f = t >> 3, w = t & 7;
+            const st = pos, t = varint(), f = t >> 3, w = t & 7;
             if (f === 2 && w === 2) { // tags: זוגות [מפתח, ערך]
-              const e = varint() + pos, tags = [];
-              let n = 0;
-              while (pos < e) tags.push(varint() + (n++ % 2 ? vo : ko));
-              const tb = []; for (const v of tags) wv(tb, v);
-              wv(nf, t); wv(nf, tb.length); nf.push(...tb);
-            } else {
-              const st = pos;
-              skip(w);
-              wv(nf, t); for (let i = st; i < pos; i++) nf.push(u8[i]);
-            }
+              const e = varint() + pos;
+              let n = 0; tw.p = 0;
+              while (pos < e) wv(tw, varint() + (n++ % 2 ? vo : ko));
+              wv(fw, t); wv(fw, tw.p); raw(fw, tw.b.subarray(0, tw.p));
+            } else { skip(w); raw(fw, u8.subarray(st, pos)); }
           }
-          M.feats.push(Uint8Array.from(nf));
+          M.feats.push(fw.b.slice(0, fw.p));
           [u8, pos] = save;
         }
       }
     }
-    const enc = new TextEncoder(), out = [];
-    const bytes = (arr, field, b) => { wv(arr, (field << 3) | 2); wv(arr, b.length); for (let i = 0; i < b.length; i++) arr.push(b[i]); };
+    const enc = new TextEncoder(), out = W(bufs.reduce((a, x) => a + x.length, 64) * 1.1 | 0), l = W(1 << 16);
     for (const M of layers.values()) {
-      const l = [];
+      l.p = 0;
       wv(l, 15 << 3); wv(l, M.version);
       bytes(l, 1, enc.encode(M.name));
       for (const f of M.feats) bytes(l, 2, f);
       for (const k of M.keys) bytes(l, 3, k);
       for (const v of M.vals) bytes(l, 4, v);
       wv(l, 5 << 3); wv(l, M.extent);
-      bytes(out, 3, l);
+      bytes(out, 3, l.b.subarray(0, l.p));
     }
-    return Uint8Array.from(out);
+    return out.b.slice(0, out.p);
   }
   maplibregl.addProtocol('svt', async (params) => {
     const [z, x, y] = params.url.slice(6).split('?')[0].split('/').map(Number);
@@ -597,7 +597,7 @@
   let vtRefT = 0;
   function vtRefresh() {
     clearTimeout(vtRefT);
-    vtRefT = setTimeout(() => { if (map.getSource('osm')) map.refreshTiles('osm'); }, 150);
+    vtRefT = setTimeout(() => { vtPre.gen++; if (map.getSource('osm')) map.refreshTiles('osm'); }, 150);
   }
   const map = new maplibregl.Map({
     container: 'map',
@@ -616,6 +616,61 @@
     fadeDuration: 500,
   });
   map.touchPitch?.disable?.();
+  // "מוכנות" (v299): כשהזום חוצה מספר שלם, MapLibre עובר לאריחים של הזום הבא – והפענוח שלהם (מה-Worker) רץ בדף:
+  // בטלפון ~300 מ"ש שבהם המפה לא זזה, ואז קפיצה (בזום, בשמות ובסמלים – "רואים את נקודת הטריגר"). לכן כשהמפה עומדת
+  // האריחים של זום אחד למעלה ואחד למטה (סביב מרכז המסך) נטענים מראש, אחד-אחד, ונכנסים למטמון של MapLibre –
+  // וכשהזום חוצה, הם כבר שם. נגיעה במפה עוצרת; לא בניווט (חיסכון בסוללה – שם הזום כמעט לא משתנה).
+  // (פנימי של MapLibre 5 – tileManagers, _outOfViewCache; אם ישתנה – פשוט לא עושה כלום)
+  const vtPre = { gen: 0, busy: false, t: 0 };
+  function vtPrefetchIds() {
+    const tm = map.style?.tileManagers?.osm;
+    if (!tm?._outOfViewCache || !tm._inViewTiles || !tm._source?.loadTile) return null;
+    const live = tm._inViewTiles.getAllIds().map((id) => tm._inViewTiles.getTileById(id)).find((t) => t?.hasData?.());
+    if (!live) return null;
+    const OID = live.tileID.constructor, z = map.getZoom(), tz0 = Math.floor(z), MAXZ = tm._source.maxzoom;
+    const c = map.getCenter(), el = map.getContainer(), W = el.clientWidth, H = el.clientHeight;
+    const ids = [], seen = new Set();
+    // זום אאוט: הזום הקודם, בשטח שרואים בחצי הדרך אליו; זום אין: הזום הבא, בשטח שרואים בו (סביב המרכז)
+    for (const [tz, at] of [[tz0 - 1, tz0 - 0.5], [tz0 + 1, tz0 + 1]]) {
+      if (tz < tm._source.minzoom || tz > 16) continue;
+      const ws = 512 * 2 ** at, ts = ws / 2 ** tz;
+      const cx = ((c.lng + 180) / 360) * ws, cy = ((1 - Math.log(Math.tan(Math.PI / 4 + (c.lat * Math.PI) / 360)) / Math.PI) / 2) * ws;
+      const xs = [], ys = [];
+      for (let x = Math.floor((cx - W / 2) / ts); x <= Math.floor((cx + W / 2) / ts); x++) xs.push(x);
+      for (let y = Math.floor((cy - H / 2) / ts); y <= Math.floor((cy + H / 2) / ts); y++) ys.push(y);
+      const near = (v, mid) => Math.abs(v + 0.5 - mid / ts);
+      xs.sort((a, b) => near(a, cx) - near(b, cx)); ys.sort((a, b) => near(a, cy) - near(b, cy));
+      const cand = xs.flatMap((x) => ys.map((y) => [x, y])).sort((a, b) => near(a[0], cx) + near(a[1], cy) - near(b[0], cx) - near(b[1], cy));
+      for (const [x, y] of cand) {
+        const dz = Math.max(0, tz - MAXZ), id = new OID(tz, 0, tz - dz, x >> dz, y >> dz);
+        if (seen.has(id.key) || tm._inViewTiles.getTileById(id.key) || tm._outOfViewCache.has(id)) continue;
+        seen.add(id.key); ids.push(id);
+      }
+    }
+    return { tm, Tile: live.constructor, ids };
+  }
+  async function vtPrefetch() {
+    if (vtPre.busy || document.hidden || active?.nav || map.getZoom() < 8.5) return;
+    const r = vtPrefetchIds();
+    if (!r?.ids.length) return;
+    vtPre.busy = true;
+    const gen = vtPre.gen;
+    try {
+      for (const id of r.ids) {
+        if (map.isMoving() || gen !== vtPre.gen || document.hidden) break;
+        if (r.tm._inViewTiles.getTileById(id.key) || r.tm._outOfViewCache.has(id)) continue;
+        const t = new r.Tile(id, 512 * id.overscaleFactor());
+        try { await r.tm._source.loadTile(t); } catch { continue; }
+        if (gen !== vtPre.gen || !t.hasData() || r.tm._inViewTiles.getTileById(id.key) || r.tm._outOfViewCache.has(id)) { r.tm._unloadTile(t); continue; }
+        t.timeAdded = performance.now();
+        r.tm._state?.initializeTileState?.(t, map.painter);
+        r.tm._outOfViewCache.add(id, t, t.getExpiryTimeout());
+      }
+    } catch (e) { console.warn('vt prefetch', e); }
+    vtPre.busy = false;
+  }
+  map.on('idle', () => { clearTimeout(vtPre.t); vtPre.t = setTimeout(vtPrefetch, 300); });
+  map.on('movestart', () => clearTimeout(vtPre.t));
   // זום אאוט נגמר כשכל ישראל (מאילת עד החרמון) על המסך – לפי גודל המסך, מעל הדוק הסגור
   const ISRAEL = [[34.2, 29.45], [35.95, 33.35]];
   // וגם תזוזה: אי אפשר לגרור אל מחוץ למעטפת של כל הארץ – המלבן שרואים בזום הכי רחוק (setMaxBounds)
