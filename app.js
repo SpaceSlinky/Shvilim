@@ -855,20 +855,40 @@
     if (map.hasImage(e.id)) return;
     if (e.id.startsWith('poi-')) map.addImage(e.id, poiIcon(e.id.slice(4)), { pixelRatio: 2 });
   });
-  const POI_ICON = { spring: ['💧', '#1e88e5'], water: ['🚰', '#1e88e5'], viewpoint: ['🔭', '#e53935'], picnic_site: ['🧺', '#43a047'],
-    camp_site: ['⛺', '#43a047'], parking: ['P', '#3949ab'], ruins: ['🏛️', '#795548'], archaeological_site: ['🏺', '#795548'],
-    cave_entrance: ['🕳️', '#424242'], attraction: ['⭐', '#f9a825'] };
+  // סמלים מצוירים (לא אימוג'י – בכל טלפון אותו דבר; 🚰 יצא בסמסונג כתם אפור): קופסה של 24, בצבע הטבעת ('c'),
+  // חורים בלבן ('w'), גוון בהיר של הצבע ('l')
+  const POI_ICON = {
+    spring: ['#1e88e5', [['c', 'M12 2.5C10 5.5 5.5 10.5 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10.5 14 5.5 12 2.5z'], ['w', 'M9 14.5a3 3 0 0 0 2.2 2.9l-.4 1.5A4.5 4.5 0 0 1 7.5 14.5z']]],
+    water: ['#1e88e5', [['c', 'M6 3h8v2.2H6z'], ['c', 'M8.8 5h2.4v2H8.8z'], ['c', 'M2.5 7h11a5 5 0 0 1 5 5v2h-4v-1.6a1.4 1.4 0 0 0-1.4-1.4H2.5z'],
+      ['c', 'M16.5 16.2c-1 1.5-1.9 2.6-1.9 3.6a1.9 1.9 0 0 0 3.8 0c0-1-.9-2.1-1.9-3.6z']]],
+    viewpoint: ['#e53935', [['c', 'M4.5 6h5v5.5H4.5zM14.5 6h5v5.5h-5zM9 9.5h6v4H9z'], ['c', 'M7 10.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM17 10.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10z'],
+      ['w', 'M7 13a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5zM17 13a2.5 2.5 0 1 1 0 5a2.5 2.5 0 1 1 0-5z']]],
+    picnic_site: ['#43a047', [['c', 'M3 7h18v2.4H3z'], ['c', 'M7.4 9.4h2.4L6.6 20.5H4.2zM14.2 9.4h2.4l3.2 11.1h-2.4z'], ['c', 'M2 14.2h20v2.3H2z']]],
+    camp_site: ['#43a047', [['c', 'M12 3.5L1.8 20.5h20.4z'], ['w', 'M12 11.5l-4 9h8z']]],
+    ruins: ['#795548', [['c', 'M2.5 19h19v2.5h-19z'], ['c', 'M3.5 5h6v2h-6zM4.8 7h3.4v12H4.8z'], ['c', 'M10.3 19v-6.5l1.1-1 .9 1 1-1.4.9 1.2V19z'],
+      ['c', 'M15.8 9h3.4v10h-3.4zM16.8 9l.6-1.2.8.9.9-1.4.1 1.7z']]],
+    archaeological_site: ['#795548', [['c', 'M8.5 2.5h7v2h-1.2v2.3c2.8 1.1 4.7 4 4.7 7.2 0 3.4-2 6-4.3 7.5h-5.4C7 20 5 17.4 5 14c0-3.2 1.9-6.1 4.7-7.2V4.5H8.5z'],
+      ['w', 'M7.3 12.5h9.4v1.4H7.3z']]],
+    cave_entrance: ['#424242', [['l', 'M1 20.5L8.5 6.5l3.5 4.5 3-3.5 8 13z'], ['c', 'M7.5 20.5v-4a4.5 4.5 0 0 1 9 0v4z']]],
+    attraction: ['#f9a825', [['c', 'M12 2.5l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17.4l-6.1 3.5 1.5-6.8-5.2-4.6 6.9-.7z']]],
+  };
+  const tint = (hex, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k)
+    .toString(16).padStart(2, '0')).join('');
   function poiIcon(t) {
-    const [ch, col] = POI_ICON[t] || ['•', '#43a047'];
     const S = 64, c = document.createElement('canvas');
     c.width = c.height = S;
     const g = c.getContext('2d');
+    const park = t === 'parking', [col, parts] = park ? ['#3949ab', null] : POI_ICON[t] || ['#43a047', [['c', 'M12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10z']]];
     g.beginPath(); g.arc(S / 2, S / 2, 27, 0, 2 * Math.PI);
-    g.fillStyle = ch === 'P' ? col : '#ffffff'; g.fill();
-    g.lineWidth = 5; g.strokeStyle = ch === 'P' ? '#ffffff' : col; g.stroke();
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (ch === 'P') { g.fillStyle = '#fff'; g.font = 'bold 36px "Noto Sans Hebrew", sans-serif'; g.fillText('P', S / 2, S / 2 + 2); }
-    else { g.font = '32px "Noto Sans Hebrew", sans-serif'; g.fillText(ch, S / 2, S / 2 + 2); }
+    g.fillStyle = park ? col : '#ffffff'; g.fill();
+    g.lineWidth = 5; g.strokeStyle = park ? '#ffffff' : col; g.stroke();
+    if (park) {
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = 'bold 36px "Noto Sans Hebrew", sans-serif'; g.fillText('P', S / 2, S / 2 + 2);
+    } else {
+      const k = 1.42; g.setTransform(k, 0, 0, k, S / 2 - 12 * k, S / 2 - 12 * k);
+      for (const [f, d] of parts) { g.fillStyle = f === 'w' ? '#ffffff' : f === 'l' ? tint(col, 0.55) : col; g.fill(new Path2D(d)); }
+    }
     return g.getImageData(0, 0, S, S);
   }
   map.on('error', (e) => console.warn(e.error || e));
