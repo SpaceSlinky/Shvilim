@@ -121,9 +121,9 @@
   // אריח – ובביטוי עם תוצאה לכל ישות (פעם poiSize לפי rz) העוגנים הם הזומים השלמים, כך שהגדילה נמרחה ליניארית על פני
   // זום שלם, והשקיפות (גם היא לכל ישות) עלתה באותו קצב – רואים בעיקר פייד. עכשיו שכבה לכל דרגת כניסה (POI_LV: rz מעוגל
   // ל-0.2), והביטויים בה לפי הזום בלבד: גודל – שני עוגנים בדיוק (מ-15% בכניסה למלא אחרי POI_GROW – מחושב במדויק בכל
-  // זום), שקיפות – מלאה כבר אחרי POI_FADE (רואים את הסמל גדל, לא דוהה). הסדר בין השכבות – הנכנסת קודם למעלה (ממוקמת
+  // זום), בלי פייד (v304) – רואים את הסמל גדל. הסדר בין השכבות – הנכנסת קודם למעלה (ממוקמת
   // ראשונה בהתנגשות), כמו symbol-sort-key. בלי גדילה נוספת לפי הזום (פעם 0.5→0.7): עוגן שלישי היה שובר את הדיוק
-  const POI_FULL = 0.62, POI_S0 = 0.15, POI_FADE = 0.25;
+  const POI_FULL = 0.62, POI_S0 = 0.05; // v304 ("תבטל את הפייד, אני רוצה לראות רגע"): בלי פייד – רק גדילה, מכמעט כלום
   const POI_LV = (i) => 12.5 + 0.2 * i;
   const poiZ0 = (i) => POI_LV(i) - REVEAL_LEAD;
   const poiSizeAt = (i, z) => POI_FULL * (POI_S0 + (1 - POI_S0) * Math.max(0, Math.min(1, (z - poiZ0(i)) / POI_GROW)));
@@ -270,7 +270,7 @@
           layout: { 'icon-image': park ? 'poi-parking' : ['concat', 'poi-', ['get', 't']],
             'icon-size': ['interpolate', ['linear'], ['zoom'], z0, POI_FULL * POI_S0, z0 + POI_GROW, POI_FULL],
             'symbol-sort-key': POI_RZ, 'icon-padding': poiPad(i), 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
-          paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], z0, 0, z0 + POI_FADE, 1] } };
+          paint: {} };
       }),
       { id: 'peak', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'peak']], minzoom: 12,
         layout: { 'text-field': ['concat', '▲', ['case', ['has', 'n'], ['concat', '\n', ['get', 'n']], ''],
