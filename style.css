@@ -236,6 +236,8 @@ html.ui-dark body .scrub-head { color: #ffab40; }
 
 /* המסלול */
 .grip { display: block; width: 44px; height: 14px; margin: -6px auto 0; padding: 0; border: 0; background: none; touch-action: none; position: relative; }
+/* אזור תפיסה גדול מהידית (v309, "מעט להגדיל את טווח התפיסה") – בלי לשנות את הפריסה */
+.grip::after { content: ""; position: absolute; inset: -8px -34px; }
 .grip::before { content: ""; position: absolute; left: 50%; top: 5px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: #c9c9c9; }
 .r-more { height: 0; overflow: hidden; }
 #dock.open .r-more { height: auto; }
@@ -706,8 +708,10 @@ html.ui-dark body .ss-note { color: #ffb74d; }
 #story-sheet.closing .ss-pages, #story-sheet.closing .ss-grip { opacity: 0; transition: opacity .2s; }
 html.ui-dark body #story-sheet { background: #262c32; color: #e9ecef; }
 html.glass.g-dock #story-sheet { background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); box-shadow: var(--g-shadow) !important; }
+/* הספר פתוח – המפה לא זזה ולא מגיבה לנגיעות (v309, "המפה לא אמורה לזוז בטעות") */
+body.story-open #map .maplibregl-canvas-container { pointer-events: none; }
 body.story-open #fabs, body.story-open #sat-v, body.story-open .maplibregl-ctrl-bottom-left { opacity: 0; pointer-events: none; }
-.ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 28px; z-index: 3; cursor: grab; touch-action: none; }
+.ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 3; cursor: grab; touch-action: none; }
 .ss-grip::before { content: ""; position: absolute; left: 50%; top: 8px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
 /* עמוד לכל נקודה: הגלריה למעלה, הטקסט נגלל בתוך העמוד; החלקה לצד – דפדוף (JS) */
 .ss-pages { position: relative; flex: 1; min-height: 0; overflow: hidden; }
