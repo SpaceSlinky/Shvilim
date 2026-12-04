@@ -88,7 +88,10 @@
   const SHARED_OFFSET = zwShared(1.5, 4.5, (w) => ['*', w * SHARED_STEP, SHARED_V]);
   // שמות על המפה: קו מתאר חד ושקוף (בלי טשטוש, בלי פס/גראד מתחת). הצבעים לפי הרקע ולא רק לפי התמה:
   // על מפה בהירה – טקסט כהה וקו בהיר; על רקע כהה (לילה, או כשהתצלום כבר שולט) – טקסט בהיר וקו כהה (applyLabels)
-  const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-icon', 'parking-icon', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'area-label'];
+  // סמלים: שכבה לכל "דרגת כניסה" (ראו POI_LV) – poi-icon-<i>, parking-icon-<i>
+  const POI_LAYERS = [...[0, 1, 2, 3, 4, 5].map((i) => ['poi-icon-' + i, i, false]), ...[5, 6, 7].map((i) => ['parking-icon-' + i, i, true])];
+  const POI_IDS = POI_LAYERS.filter((l) => !l[2]).map((l) => l[0]), PARK_IDS = POI_LAYERS.filter((l) => l[2]).map((l) => l[0]);
+  const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-label', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'area-label'];
   const HALO_LIGHT = 'rgba(255,255,255,.7)', HALO_DARK = 'rgba(20,24,28,.7)', HALO_W = 1.4;
   const SAT_DARK = 0.7; // מכאן (תצלום 70% מתחת למפה – satParts().under) הרקע נחשב כהה
   const halo = { 'text-halo-color': '#fff', 'text-halo-width': 1.6 };
@@ -114,17 +117,19 @@
   const POI_GROW = 0.8;
   const POI_RZ = ['+', ['match', ['get', 't'], ['viewpoint', 'spring', 'cave_entrance', 'attraction', 'archaeological_site', 'ruins'], 12.5, 'parking', 13.4, 13],
     ['case', ['has', 'n'], ['*', 0.3, spread], 0.5]];
-  const poiBase = (z) => 0.5 + (Math.min(POI_ZMAX, Math.max(12.5, z)) - 12.5) * 0.08; // הגודל הרגיל: 0.5 ב-12.5 → 0.7 ב-15
-  const POI_ZMAX = 15, POI_MAX = poiBase(POI_ZMAX);
-  const poiAt = (z, rz) => ['*', poiBase(z), ['+', 0.3, ['*', 0.7, ['max', 0, ['min', 1, ['/', ['+', ['-', z, rz], REVEAL_LEAD], POI_GROW]]]]]];
-  const poiSize = (rz) => ['interpolate', ['linear'], ['zoom'],
-    ...Array.from({ length: 15 }, (_, i) => 12.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), poiAt(+z.toFixed(1), rz)]), 16, poiBase(16)];
-  // v302 ("עדיין יש קפיצות"): MapLibre בונה את "קופסת ההתנגשות" של סמל פעם אחת לכל אריח, בגודל שיהיה לו בזום השלם הבא
-  // (layoutIconSize ב-z+1) – ולא בגודל שמצויר עכשיו. סמל שגדל (POI_GROW, poiBase) – הקופסה קפצה בכל מעבר זום שלם, וסמלים
-  // נעלמו/הופיעו בבת אחת (נמדד: במעבר של 0.01 זום סביב 13/14 – פי 5–10 שינויים מאשר ב-0.03 שלפניו). עכשיו הריפוד משלים את
-  // הקופסה לגודל קבוע – הגודל המלא (POI_MAX) + 3 – בכל זום, כך שההתנגשויות משתנות רק עם המרחק בין הסמלים, ברצף
-  const POI_PAD = (rz) => ['step', ['zoom'], ...[12, 13, 14, 15].flatMap((z, i) => [
-    ...(i ? [z] : []), ['max', 0, ['+', 3, ['*', 16, ['-', POI_MAX, poiAt(z + 1, rz)]]]]])];
+  // v303 ("הסמלים מופיעים בעיקר בפייד. ביקשתי סקייל"): ב-MapLibre גודל סמל (icon-size) מחושב רק בשני "עוגנים" לכל
+  // אריח – ובביטוי עם תוצאה לכל ישות (פעם poiSize לפי rz) העוגנים הם הזומים השלמים, כך שהגדילה נמרחה ליניארית על פני
+  // זום שלם, והשקיפות (גם היא לכל ישות) עלתה באותו קצב – רואים בעיקר פייד. עכשיו שכבה לכל דרגת כניסה (POI_LV: rz מעוגל
+  // ל-0.2), והביטויים בה לפי הזום בלבד: גודל – שני עוגנים בדיוק (מ-15% בכניסה למלא אחרי POI_GROW – מחושב במדויק בכל
+  // זום), שקיפות – מלאה כבר אחרי POI_FADE (רואים את הסמל גדל, לא דוהה). הסדר בין השכבות – הנכנסת קודם למעלה (ממוקמת
+  // ראשונה בהתנגשות), כמו symbol-sort-key. בלי גדילה נוספת לפי הזום (פעם 0.5→0.7): עוגן שלישי היה שובר את הדיוק
+  const POI_FULL = 0.62, POI_S0 = 0.15, POI_FADE = 0.25;
+  const POI_LV = (i) => 12.5 + 0.2 * i;
+  const poiZ0 = (i) => POI_LV(i) - REVEAL_LEAD;
+  const poiSizeAt = (i, z) => POI_FULL * (POI_S0 + (1 - POI_S0) * Math.max(0, Math.min(1, (z - poiZ0(i)) / POI_GROW)));
+  // קופסת ההתנגשות (v302): MapLibre בונה אותה פעם לכל אריח בגודל שבזום השלם הבא (layoutIconSize ב-z+1), לא בגודל שמצויר –
+  // הריפוד משלים אותה לגודל המלא בכל זום, כך שההתנגשויות לא קופצות במעבר זום שלם
+  const poiPad = (i) => ['step', ['zoom'], ...[12, 13, 14].flatMap((z, k) => [...(k ? [z] : []), +(3 + 16 * (POI_FULL - poiSizeAt(i, z + 1))).toFixed(2)])];
   const RZ_MAJOR = ['match', ['get', 't'], 'city', 10.15, 'town', 10.3, ['+', 10.6, ['*', 0.8, spread]]]; // באריחים – רק מזום 10 (vt-worker): הפייד מתחיל ב-10 בדיוק, לא באמצע (פעם עיר 9.8 – בזום אאוט נחתכה ב-10 מ-57%)
   const RZ_MINOR = ['+', 12.15, ['*', 1, spread]]; // באריחים מזום 12
   // המעטפת: מופיעה 8.5–9, נעלמת 10.3–11 (בדיוק כשהשבילים המסומנים מופיעים, 10–10.7)
@@ -251,17 +256,22 @@
         paint: { 'text-color': '#222', 'text-opacity': fadeIn(13), ...halo } },
       // סמל והשם שלו – סמל אחד (v300): פעם שתי שכבות, והשם (שמוקם קודם) "דחק" את הסמל שלו כשהסמל גדל בזום –
       // הסמל נעלם והופיע באותו מקום. השם – מזום 14 (אריח 14), אופציונלי: אין לו מקום – הסמל נשאר בלעדיו
-      ...[['poi-icon', ['all', k('poi'), ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']], ['concat', 'poi-', ['get', 't']]],
-        ['parking-icon', ['all', k('poi'), ['==', ['get', 't'], 'parking']], 'poi-parking']].map(([id, filter, img]) => (
-        { id, type: 'symbol', source: 'osm', filter, minzoom: 12.3,
-          layout: { 'icon-image': img, 'icon-size': poiSize(POI_RZ), 'symbol-sort-key': POI_RZ,
-            'icon-padding': POI_PAD(POI_RZ), 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true],
-            'text-field': ['step', ['zoom'], '', 14, ['coalesce', ['get', 'n'], '']], 'text-font': FONT, 'text-size': 12,
-            'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-max-width': 8, 'text-optional': true,
-            // השם לא תופס מקום לאחרים (v302): פעם השמות נכנסו לחישוב בבת אחת בזום 14 (גם שקופים) ודחקו סמלים קיימים
-            'text-ignore-placement': true },
-          paint: { 'icon-opacity': reveal(POI_RZ), 'text-color': '#333',
-            'text-opacity': reveal(['+', 14.15, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } })),
+      // שמות הסמלים – שכבה משלהם, מתחת לשכבות הסמלים, כך שממוקמים אחריהם: שם אף פעם לא דוחק סמל (v300 – שם בשכבה שמעל
+      // דחק את הסמל שלו; v302 – שם באותו סמל שלא תופס מקום – שמות נכתבו זה על זה), ושמות לא חופפים זה לזה
+      { id: 'poi-label', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['has', 'n'], ['!=', ['get', 't'], 'peak']], minzoom: 14,
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 1.4],
+          'text-max-width': 8, 'symbol-sort-key': POI_RZ },
+        paint: { 'text-color': '#333', 'text-opacity': reveal(['+', 14.15, ['*', 0.6, ['-', POI_RZ, 12.5]]]), ...halo } },
+      ...POI_LAYERS.slice().sort((x, y) => y[1] - x[1]).map(([id, i, park]) => {
+        const z0 = poiZ0(i);
+        return { id, type: 'symbol', source: 'osm', minzoom: Math.max(12.3, z0),
+          filter: ['all', k('poi'), park ? ['==', ['get', 't'], 'parking'] : ['all', ['!=', ['get', 't'], 'peak'], ['!=', ['get', 't'], 'parking']],
+            ['==', ['round', ['/', ['-', POI_RZ, 12.5], 0.2]], i]],
+          layout: { 'icon-image': park ? 'poi-parking' : ['concat', 'poi-', ['get', 't']],
+            'icon-size': ['interpolate', ['linear'], ['zoom'], z0, POI_FULL * POI_S0, z0 + POI_GROW, POI_FULL],
+            'symbol-sort-key': POI_RZ, 'icon-padding': poiPad(i), 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
+          paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], z0, 0, z0 + POI_FADE, 1] } };
+      }),
       { id: 'peak', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'peak']], minzoom: 12,
         layout: { 'text-field': ['concat', '▲', ['case', ['has', 'n'], ['concat', '\n', ['get', 'n']], ''],
           ['case', ['has', 'e'], ['concat', '\n', ['to-string', ['get', 'e']]], '']],
@@ -447,7 +457,7 @@
     ['water-label', 'text-color', '#2a74b5', '#7dbbec'],
     ['road-label', 'text-color', '#555555', '#b9b9b9'],
     ['trail-label', 'text-color', '#222222', '#eeeeee'],
-    ...['poi-icon', 'parking-icon'].map((id) => [id, 'text-color', '#333333', '#dddddd']),
+    ['poi-label', 'text-color', '#333333', '#dddddd'],
     ['peak', 'text-color', '#6d4c2f', '#d9b48c'],
     ['place-minor', 'text-color', '#444444', '#cccccc'],
     ['place-major', 'text-color', '#222222', '#f2f2f2'],
@@ -1669,7 +1679,7 @@
     if (!infoPop || infoPop.getElement().contains(e.target)) return;
     infoPop.remove(); infoPop = null; infoClosedAt = Date.now();
   }, true);
-  const INFO_LAYERS = ['trail', 'bike', 'path-bike', 'path', 'track', 'minor', 'medium', 'major', 'water', 'poi-icon', 'peak'];
+  const INFO_LAYERS = ['trail', 'bike', 'path-bike', 'path', 'track', 'minor', 'medium', 'major', 'water', ...POI_IDS, 'peak'];
   map.on('click', (e) => {
     if (e.shvSel || inMaps() || plan || Date.now() - longPressAt < 800) return;
     if (storyHit(e.point)) return; // נקודה של מסלול סיפור – הכרטיס שלה ולא המידע
@@ -4597,13 +4607,13 @@
     tracks: ['track'],
     roads: ['major-casing', 'major', 'medium-casing', 'medium', 'minor-casing', 'minor', 'road-label'],
     water: ['water', 'water-label'],
-    poi: ['poi-icon', 'peak'],
+    poi: [...POI_IDS, 'poi-label', 'peak'],
     bike: ['bike', 'path-bike'],
     places: ['place-minor', 'place-major', 'ov-city', 'ovh-place'],
-    parking: ['parking-icon'],
+    parking: PARK_IDS,
     route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts', 'story-pt', 'story-num'],
   };
-  const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
+  const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
   const layerPrefs = Object.assign(
  { sat: 0, labels: true, smooth: true, dimDay: 0.55, dimNight: 0.5, ...Object.fromEntries(Object.keys(GROUPS).map((g) => [g, true])) },
     (() => { try { return JSON.parse(localStorage.getItem('layers')) || {}; } catch { return {}; } })());
