@@ -129,7 +129,11 @@
   const poiSizeAt = (i, z) => POI_FULL * (POI_S0 + (1 - POI_S0) * Math.max(0, Math.min(1, (z - poiZ0(i)) / POI_GROW)));
   // קופסת ההתנגשות (v302): MapLibre בונה אותה פעם לכל אריח בגודל שבזום השלם הבא (layoutIconSize ב-z+1), לא בגודל שמצויר –
   // הריפוד משלים אותה לגודל המלא בכל זום, כך שההתנגשויות לא קופצות במעבר זום שלם
-  const poiPad = (i) => ['step', ['zoom'], ...[12, 13, 14].flatMap((z, k) => [...(k ? [z] : []), +(3 + 16 * (POI_FULL - poiSizeAt(i, z + 1))).toFixed(2)])];
+  // מאריחי זום 15 (קנה מידה 100 מ' ומטה) – הקופסה מתכווצת לנקודה (ריפוד שלילי של חצי סמל): סמלים לא מסתירים זה את זה,
+  // ולכן גם לא נכנסים/יוצאים בפייד של ההתנגשות כשמתקרבים (v305). לא icon-allow-overlap לפי זום – ערך layout כזה
+  // לא מחושב מחדש בזמן אנימציית זום (נמדד: ב-15.5 עדיין "אסור"), והריפוד מחושב לכל אריח – יציב.
+  const POI_PT = -9.9;
+  const poiPad = (i) => ['step', ['zoom'], ...[12, 13, 14].flatMap((z, k) => [...(k ? [z] : []), +(3 + 16 * (POI_FULL - poiSizeAt(i, z + 1))).toFixed(2)]), 15, POI_PT];
   const RZ_MAJOR = ['match', ['get', 't'], 'city', 10.15, 'town', 10.3, ['+', 10.6, ['*', 0.8, spread]]]; // באריחים – רק מזום 10 (vt-worker): הפייד מתחיל ב-10 בדיוק, לא באמצע (פעם עיר 9.8 – בזום אאוט נחתכה ב-10 מ-57%)
   const RZ_MINOR = ['+', 12.15, ['*', 1, spread]]; // באריחים מזום 12
   // המעטפת: מופיעה 8.5–9, נעלמת 10.3–11 (בדיוק כשהשבילים המסומנים מופיעים, 10–10.7)
@@ -269,7 +273,7 @@
             ['==', ['round', ['/', ['-', POI_RZ, 12.5], 0.2]], i]],
           layout: { 'icon-image': park ? 'poi-parking' : ['concat', 'poi-', ['get', 't']],
             'icon-size': ['interpolate', ['linear'], ['zoom'], z0, POI_FULL * POI_S0, z0 + POI_GROW, POI_FULL],
-            'symbol-sort-key': POI_RZ, 'icon-padding': poiPad(i), 'icon-allow-overlap': ['step', ['zoom'], false, 15.5, true] },
+            'symbol-sort-key': POI_RZ, 'icon-padding': poiPad(i) },
           paint: {} };
       }),
       { id: 'peak', type: 'symbol', source: 'osm', filter: ['all', k('poi'), ['==', ['get', 't'], 'peak']], minzoom: 12,
