@@ -2342,24 +2342,27 @@
     const pad = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD; // בדוק – צמוד לצדדים ולתחתית
     const lo = p.min - 3, hi = p.max + 3;
     const clampD = (d) => Math.max(0, Math.min(d, p.total));
-    const X = (d) => pad.l + (clampD(d) / (p.total || 1)) * (W - pad.l - pad.r);
+    // marks.view = [v0, v1] – רק הקטע של המסלול שרואים במפה (זום אופקי); בלי – כל המסלול
+    const v0 = marks.view ? marks.view[0] : 0, vw = marks.view ? marks.view[1] - marks.view[0] : p.total;
+    const X = (d) => pad.l + ((clampD(d) - v0) / (vw || 1)) * (W - pad.l - pad.r);
     const Y = (e) => pad.t + (1 - (e - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
     const ext = pad === PPAD_DOCK, n = p.ele.length; // ריפוד המסלול – הקו ממשיך שטוח עד הקצוות
+    const xs = ext ? Math.min(0, X(0)) : X(0), xe = ext ? Math.max(W, X(p.total)) : X(p.total); // בזום – הקצוות מחוץ למסך
     const area = () => {
-      g.beginPath(); g.moveTo(ext ? 0 : X(0), H);
-      if (ext) g.lineTo(0, Y(p.ele[0]));
+      g.beginPath(); g.moveTo(xs, H);
+      if (ext) g.lineTo(xs, Y(p.ele[0]));
       p.dist.forEach((d, i) => g.lineTo(X(d), Y(p.ele[i])));
-      if (ext) g.lineTo(W, Y(p.ele[n - 1]));
-      g.lineTo(ext ? W : X(p.total), H); g.closePath();
+      if (ext) g.lineTo(xe, Y(p.ele[n - 1]));
+      g.lineTo(xe, H); g.closePath();
     };
     const line = () => {
       g.beginPath();
-      if (ext) g.moveTo(0, Y(p.ele[0]));
+      if (ext) g.moveTo(xs, Y(p.ele[0]));
       p.dist.forEach((d, i) => (i || ext ? g.lineTo : g.moveTo).call(g, X(d), Y(p.ele[i])));
-      if (ext) g.lineTo(W, Y(p.ele[n - 1]));
+      if (ext) g.lineTo(xe, Y(p.ele[n - 1]));
     };
     const band = (x0, x1, fn) => { g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, H); g.clip(); fn(); g.restore(); };
-    const xAt = marks.at != null ? X(marks.at) : ext ? 0 : X(0);
+    const xAt = marks.at != null ? X(marks.at) : xs;
     g.lineWidth = 2;
     // מה שנשאר: ירוק, ובעליות – לפי כמה הן תלולות, מירוק דרך צהוב וכתום עד אדום (`gradeFill`); ירידות – ירוק
     const slope = gradeFill(g, p, X, W, night);
@@ -2390,6 +2393,7 @@
       const groups = [];
       for (const m of marks.story) {
         const x = X(m.d), last = groups[groups.length - 1];
+        if (x < -6 || x > W + 6) continue; // בזום – נקודות מחוץ לקטע
         if (last && x - last.x1 < 18) { last.ms.push(m); last.x1 = x; } else groups.push({ ms: [m], x0: x, x1: x });
       }
       // התווית של האצבע (הגובה / הפרש הגובה) – איפה היא למעלה, לפי אותו חישוב כמו בציור שלה למטה
@@ -2461,10 +2465,21 @@
         g.fillText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'", x, 12);
       }
     }
+    // בזום: פס דק בתחתית – כל המסלול, והקטע שרואים מודגש (איפה אני בתוך המסלול)
+    if (marks.view) {
+      const bx = (d) => 10 + (d / (p.total || 1)) * (W - 20), y = H - 4.5;
+      g.lineCap = 'round'; g.lineWidth = 3;
+      g.strokeStyle = night ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.14)';
+      g.beginPath(); g.moveTo(bx(0), y); g.lineTo(bx(p.total), y); g.stroke();
+      g.strokeStyle = night ? 'rgba(255,255,255,.85)' : 'rgba(30,36,41,.7)';
+      const a = bx(marks.view[0]), b = Math.max(bx(marks.view[1]), a + 3);
+      g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke();
+      g.lineCap = 'butt';
+    }
   }
 
   // נגיעה בגרף: גרירת האצבע בוחרת נקודה לאורך המסלול; שתי אצבעות – טווח (onPick(a, b)); בעזיבה – onEnd
-  function attachScrub(canvas, getProfile, onPick, onEnd) {
+  function attachScrub(canvas, getProfile, onPick, onEnd, getView) {
     canvas.style.touchAction = 'none';
     const fingers = new Map();
     const emit = () => {
@@ -2477,8 +2492,8 @@
       if (!p) return null;
       const r = canvas.getBoundingClientRect();
       const pd = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD;
-      const f = (e.clientX - r.left - pd.l) / (r.width - pd.l - pd.r);
-      return Math.max(0, Math.min(1, f)) * p.total;
+      const f = (e.clientX - r.left - pd.l) / (r.width - pd.l - pd.r), v = getView?.();
+      return v ? Math.max(0, Math.min(p.total, v[0] + f * (v[1] - v[0]))) : Math.max(0, Math.min(1, f)) * p.total;
     };
     canvas.addEventListener('pointerdown', (e) => {
       const d = toD(e);
@@ -2742,13 +2757,60 @@
       setStats([['אורך', Geo.fmtDist(total)], ['↗ עלייה', prof ? mtr(prof.gain) : wait], ['↘ ירידה', prof ? mtr(prof.loss) : wait],
         ['⏱ זמן', t != null ? fmtTime(t) : wait]]);
     }
-    drawProfile($('ri-profile'), prof, { at: atP, touch: scrub?.b, from: scrub?.a, story: storyMarks() });
+    profMarks = { at: atP, touch: scrub?.b, from: scrub?.a, story: storyMarks() };
+    profView = routeView();
+    drawRouteProfile();
     renderStoryBtn();
   }
+  // הגרף בדוק מראה את מה שהמפה מראה (זום אופקי בלי מחווה חדשה): כשמתקרבים במפה – רק הקטע של המסלול שעל המסך;
+  // כשכל המסלול על המסך – כולו. פס דק בתחתית הגרף – איפה הקטע בתוך המסלול
+  let profMarks = {}, profView = null, pvRaf = 0, pvSamp = null;
+  const drawRouteProfile = () => drawProfile($('ri-profile'), prof, { ...profMarks, view: profView });
+  function routeView() {
+    if (!route || !prof || route.pts.length < 2 || !map) return null;
+    // נקודות לאורך המסלול כל ~20 מ' (מחושב פעם אחת למסלול)
+    if (pvSamp?.route !== route) {
+      const pts = [];
+      for (let i = 0, last = -1e9; i < route.pts.length; i++) if (route.cum[i] - last >= 20 || i === route.pts.length - 1) { pts.push(i); last = route.cum[i]; }
+      pvSamp = { route, pts };
+    }
+    // מה שרואים: המסך מעל הדוק. מסלול שנכנס למסך כמה פעמים (מעגל, הלוך-חזור) – הקטע הרציף הקרוב למרכז
+    const c = map.getContainer(), W = c.clientWidth, dk = $('dock');
+    const H = Math.min(c.clientHeight, dk ? dk.getBoundingClientRect().top - c.getBoundingClientRect().top : 1e9);
+    const cx = W / 2, cy = H / 2;
+    const runs = []; let run = null;
+    for (const i of pvSamp.pts) {
+      const q = map.project(route.pts[i]), d = route.cum[i];
+      if (q.x >= 0 && q.x <= W && q.y >= 0 && q.y <= H) {
+        const r2 = (q.x - cx) ** 2 + (q.y - cy) ** 2;
+        if (run && d - run.b < 150) { run.b = d; run.r = Math.min(run.r, r2); } // יציאה קצרה מהמסך – אותו קטע
+        else runs.push((run = { a: d, b: d, r: r2 }));
+      }
+    }
+    let a = Infinity, b = -Infinity;
+    if (runs.length) { const best = runs.reduce((x, y) => (y.r < x.r ? y : x)); a = best.a; b = best.b; }
+    const T = route.total || 1, k = prof.total / T;
+    if (a === Infinity || (a <= 0.02 * T && b >= 0.98 * T)) return null; // לא על המסך / כולו – כל המסלול
+    const MIN = Math.min(T, 300); // לא פחות מ-300 מ' לרוחב הגרף
+    if (b - a < MIN) { const m = (a + b) / 2; a = Math.max(0, Math.min(T - MIN, m - MIN / 2)); b = a + MIN; }
+    return [a * k, b * k];
+  }
+  const sameView = (u, v) => (!u && !v) || (u && v && Math.abs(u[0] - v[0]) < 1 && Math.abs(u[1] - v[1]) < 1);
+  map.on('move', () => {
+    if (pvRaf || !active || !prof || dockMode() !== 'route') return;
+    pvRaf = requestAnimationFrame(() => {
+      pvRaf = 0;
+      if (!dock.open) return; // הגרף סגור – יחושב כשנפתח (renderRouteInfo)
+      const v = routeView();
+      if (sameView(v, profView)) return;
+      profView = v;
+      drawRouteProfile();
+    });
+  });
   attachScrub($('ri-profile'), () => prof, (a, b) => {
     scrub = b == null ? { b: a } : { a, b };
     renderRouteInfo();
-  }, () => { clearScrub(); renderRouteInfo(); });
+  }, () => { clearScrub(); renderRouteInfo(); }, () => profView);
 
   // יציאה – מכותרת הדוק: בניווט – עוצרים את הניווט; אחרת – חוזרים לרשימה, כמו שהייתה
   async function exitRoute() {
@@ -4447,7 +4509,8 @@
       const ms = storyMarks();
       if (!s0 || !ms || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8 || e.timeStamp - s0.t > 400) return;
       const r = cv.getBoundingClientRect();
-      const X = (d) => r.left + PPAD_DOCK.l + (d / (prof.total || 1)) * (r.width - PPAD_DOCK.l - PPAD_DOCK.r);
+      const v0 = profView ? profView[0] : 0, vw = profView ? profView[1] - profView[0] : prof.total;
+      const X = (d) => r.left + PPAD_DOCK.l + ((d - v0) / (vw || 1)) * (r.width - PPAD_DOCK.l - PPAD_DOCK.r);
       let best = -1, bd = 16;
       ms.forEach((m, i) => { const dx = Math.abs(X(m.d) - e.clientX); if (dx < bd) { bd = dx; best = i; } });
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
