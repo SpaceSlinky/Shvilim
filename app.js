@@ -3,6 +3,11 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const CARMEL = [34.94, 32.60, 35.13, 32.84]; // הכרמל, כולל שוויצריה הקטנה (מערב, דרום, מזרח, צפון)
+  // עיגול מאוחד של מסלול סיפור: מספרים ברצף – "3–5"; לא ברצף (למשל 1, 2 ו-7 בתחילת מעגל) – "1·2·7" (v311; פעם "1–7" –
+  // נראה כאילו כולן בפנים)
+  const STORY_RUN = ['==', ['+', ['-', ['get', 'hi'], ['get', 'lo']], 1], ['get', 'point_count']];
+  const STORY_LIST = ['slice', ['concat', ...Array.from({ length: 20 }, (_, k) =>
+    ['case', ['==', ['%', ['floor', ['/', ['get', 'mask'], 2 ** k]], 2], 1], '·' + (k + 1), ''])], 1];
   const FONT = ['Noto Sans Regular'];
   const GLYPHS = 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf';
   const RTL_PLUGIN = 'https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js';
@@ -150,9 +155,11 @@
       dim: { type: 'geojson', data: { type: 'Feature', properties: {},
         geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } },
       wpts: { type: 'geojson', data: empty },
-      // נקודות צמודות מתאחדות לעיגול אחד ("2–3"); s – נבחרת, d – כבר עברת (בניווט)
+      // נקודות צמודות מתאחדות לעיגול אחד ("2–3", ולא ברצף – "1·2·7"); s – נבחרת, d – כבר עברת (בניווט);
+      // mask – אילו מספרים בעיגול (ביט לכל נקודה)
       story: { type: 'geojson', data: empty, cluster: true, clusterRadius: 24, clusterMaxZoom: 17,
-        clusterProperties: { lo: ['min', ['get', 'n']], hi: ['max', ['get', 'n']], sel: ['max', ['get', 's']], done: ['min', ['get', 'd']] } },
+        clusterProperties: { lo: ['min', ['get', 'n']], hi: ['max', ['get', 'n']], sel: ['max', ['get', 's']], done: ['min', ['get', 'd']],
+          mask: ['+', ['^', 2, ['-', ['get', 'n'], 1]]] } },
       acc: { type: 'geojson', data: empty },
       // רקעים אונליין (דורשים אינטרנט)
       // תצלום אוויר: דרך esrifb:// – איפה שיש רזולוציה גבוהה מציגים אותה; איפה ש-Esri מחזיר תמונת
@@ -318,13 +325,15 @@
       // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה); המספר – בכל זום (v310, "תמיד צריכים
       // להופיע מספרי הנקודות"; פעם: מרחוק נקודות קטנות בלי מספר, מספר מזום 13); צמודות – עיגול אחד "2–3"
       { id: 'story-pt', type: 'circle', source: 'story',
-        paint: { 'circle-radius': ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], 13, ['has', 'point_count'], 12, 10.5],
+        paint: { 'circle-radius': ['case', ['has', 'point_count'], ['max', ['case', ['==', ['get', 'sel'], 1], 13, 12], ['case', STORY_RUN, 0, ['*', 5, ['get', 'point_count']]]],
+            ['==', ['get', 's'], 1], 13, 10.5],
           'circle-color': ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], '#e65100', '#1f5f3a'],
           'circle-opacity': ['case', ['==', ['coalesce', ['get', 'done'], ['get', 'd']], 1], 0.45, 1],
           'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
           'circle-stroke-opacity': ['case', ['==', ['coalesce', ['get', 'done'], ['get', 'd']], 1], 0.45, 1] } },
       { id: 'story-num', type: 'symbol', source: 'story',
-        layout: { 'text-field': ['case', ['has', 'point_count'], ['concat', ['to-string', ['get', 'lo']], '–', ['to-string', ['get', 'hi']]], ['to-string', ['get', 'n']]],
+        layout: { 'text-field': ['case', ['!', ['has', 'point_count']], ['to-string', ['get', 'n']],
+            STORY_RUN, ['concat', ['to-string', ['get', 'lo']], '–', ['to-string', ['get', 'hi']]], STORY_LIST],
           'text-font': FONT, 'text-size': ['case', ['has', 'point_count'], 10.5, 11.5], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#ffffff' } },
       // האצבע על הגרף: הקטע המסומן – רצועה מלאה בצבע השביל לכל הרוחב (בלי מסגרת לבנה; שביל לבן – לבן עם קו מתאר כהה דק),
