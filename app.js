@@ -1143,6 +1143,21 @@
       // עדכון שקט של האזור הישן ביותר
       const old = dlAreas().sort((a, b) => a.t - b.t)[0];
       if (old && Date.now() - old.t > REFRESH_MS && netOk()) setTimeout(() => downloadArea(old.b, { quiet: true }), 8000);
+      // תיקון "אסור להולכי רגל" (v313: access=no + foot=yes – סגור לרכב בלבד): פעם אחת מרעננים בשקט כל משבצת
+      // שמורה שהקובץ שלה השתנה מאז שירדה, אחת אחרי השנייה (הורדה של המשתמש קודמת)
+      if (!localStorage.getItem('fnFix') && netOk()) setTimeout(async () => {
+        try {
+          const list = dlAreas().filter((a) => Math.abs(a.b[2] - a.b[0] - CELL) < 1e-6);
+          const ch = list.length ? await OSM.changedSince(list) : [];
+          for (let i = 0; i < list.length; i++) {
+            if (!ch[i]) continue;
+            while (dlJob) await dlJob.done.catch(() => 0);
+            if (!netOk()) return; // ננסה בפתיחה הבאה
+            await downloadArea(list[i].b, { quiet: true });
+          }
+          localStorage.setItem('fnFix', '1');
+        } catch { /* ננסה בפתיחה הבאה */ }
+      }, 15000);
       // נתוני הגובה של כל האזורים השמורים – משלימים ברקע מה שחסר (מה שכבר במטמון חוזר מיד, בלי רשת)
       if (netOk()) setTimeout(() => Promise.all(dlAreas().map((ar) => Elev.prefetch(ar.b).catch(() => 0)))
         .then(() => { if (active && prof === false) loadProfile(); }), 12000);
@@ -4133,9 +4148,12 @@
   function parkHtml(pk) {
     const d = route?.pts?.length ? Geo.haversine(pk.coord, route.pts[0]) : 0;
     const walk = d > 120 ? `<p class="ss-pk-walk">${Geo.fmtDist(d)} הליכה מהחניה לתחילת המסלול</p>` : '';
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${pk.coord[1]},${pk.coord[0]}`;
+    // באנדרואיד – geo: (הטלפון שואל באיזו אפליקציה: גוגל מפות, Waze…); אחרת – גוגל מפות באתר
+    const [lon, lat] = pk.coord, android = /Android/i.test(navigator.userAgent);
+    const url = android ? `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(pk.name.replace(/[()]/g, ''))})`
+      : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
     return `<section class="ss-park"><h4>איפה מחנים</h4><p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>${walk}
-      <a class="ss-go" href="${url}" target="_blank" rel="noopener">${PARK_NAV_SVG}ניווט לחניה</a></section>`;
+      <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}ניווט לחניה</a></section>`;
   }
   function chapterHtml(p, i) {
     const ele = storyEle(p);
