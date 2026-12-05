@@ -151,7 +151,7 @@
         geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } },
       wpts: { type: 'geojson', data: empty },
       // נקודות צמודות מתאחדות לעיגול אחד ("2–3"); s – נבחרת, d – כבר עברת (בניווט)
-      story: { type: 'geojson', data: empty, cluster: true, clusterRadius: 18, clusterMaxZoom: 17,
+      story: { type: 'geojson', data: empty, cluster: true, clusterRadius: 24, clusterMaxZoom: 17,
         clusterProperties: { lo: ['min', ['get', 'n']], hi: ['max', ['get', 'n']], sel: ['max', ['get', 's']], done: ['min', ['get', 'd']] } },
       acc: { type: 'geojson', data: empty },
       // רקעים אונליין (דורשים אינטרנט)
@@ -315,16 +315,15 @@
           'circle-color': ['match', ['get', 'kind'], 'start', '#1a9b3c', '#c62828'] } },
       { id: 'wpts', type: 'circle', source: 'wpts',
         paint: { 'circle-radius': 6, 'circle-color': '#f39c12', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } },
-      // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה)
-      // מרחוק – נקודות קטנות בלי מספר; מקרוב (13+) – עם המספר
+      // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה); המספר – בכל זום (v310, "תמיד צריכים
+      // להופיע מספרי הנקודות"; פעם: מרחוק נקודות קטנות בלי מספר, מספר מזום 13); צמודות – עיגול אחד "2–3"
       { id: 'story-pt', type: 'circle', source: 'story',
-        paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], 6, 4],
-            13, ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], 13, ['has', 'point_count'], 12, 10]],
+        paint: { 'circle-radius': ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], 13, ['has', 'point_count'], 12, 10.5],
           'circle-color': ['case', ['==', ['coalesce', ['get', 'sel'], ['get', 's']], 1], '#e65100', '#1f5f3a'],
           'circle-opacity': ['case', ['==', ['coalesce', ['get', 'done'], ['get', 'd']], 1], 0.45, 1],
-          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 13, 2], 'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
           'circle-stroke-opacity': ['case', ['==', ['coalesce', ['get', 'done'], ['get', 'd']], 1], 0.45, 1] } },
-      { id: 'story-num', type: 'symbol', source: 'story', minzoom: 13,
+      { id: 'story-num', type: 'symbol', source: 'story',
         layout: { 'text-field': ['case', ['has', 'point_count'], ['concat', ['to-string', ['get', 'lo']], '–', ['to-string', ['get', 'hi']]], ['to-string', ['get', 'n']]],
           'text-font': FONT, 'text-size': ['case', ['has', 'point_count'], 10.5, 11.5], 'text-allow-overlap': true, 'text-ignore-placement': true },
         paint: { 'text-color': '#ffffff' } },
@@ -4368,17 +4367,32 @@
   sGrip.addEventListener('pointermove', (e) => bookDrag.move(e));
   sGrip.addEventListener('pointerup', (e) => bookDrag.end(e)); sGrip.addEventListener('pointercancel', (e) => bookDrag.end(e));
 
-  // נגיעה בנקודה במפה (גם בעיגול מאוחד) – הסיפור שלה
-  map.on('click', (e) => {
-    if (!story || plan || !map.getLayer('story-pt')) return;
-    const { x, y } = e.point;
-    const f = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ['story-pt'] })[0];
-    if (!f) return;
-    const n = f.properties.point_count ? f.properties.lo : f.properties.n;
-    if (sheetOpen()) { if (n - 1 !== pageI) showPage(n - 1, n - 1 > pageI ? 1 : -1); }
-    else openSheet(n - 1);
-  });
-  const storyHit = (pt) => !!(story && map.getLayer('story-pt') && map.queryRenderedFeatures([[pt.x - 14, pt.y - 14], [pt.x + 14, pt.y + 14]], { layers: ['story-pt'] }).length);
+  // נגיעה בנקודה במפה (גם בעיגול מאוחד) – הסיפור שלה, כבר בנגיעה הראשונה (v310, "רק מגע שני פותח"): לפי האצבע עצמה
+  // (pointerdown/up על המפה – לא יותר מ-10 פיקסלים ו-600 מ"ש, אצבע אחת) ולא לפי ה-click של MapLibre; אזור הנגיעה – 22
+  // פיקסלים לכל צד (בגודל אצבע), והנקודה הקרובה לאצבע
+  const STORY_HIT = 22;
+  const storyAt = (pt) => {
+    if (!story || plan || !map.getLayer('story-pt')) return null;
+    const fs = map.queryRenderedFeatures([[pt.x - STORY_HIT, pt.y - STORY_HIT], [pt.x + STORY_HIT, pt.y + STORY_HIT]], { layers: ['story-pt'] });
+    let best = null, bd = Infinity;
+    for (const f of fs) { const q = map.project(f.geometry.coordinates), d = Math.hypot(q.x - pt.x, q.y - pt.y); if (d < bd) { bd = d; best = f; } }
+    return best;
+  };
+  const storyHit = (pt) => !!storyAt(pt);
+  { const el = map.getCanvasContainer();
+    let t0 = null, down = 0;
+    el.addEventListener('pointerdown', (e) => { down++; t0 = down === 1 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
+    const up = (e) => {
+      down = Math.max(0, down - 1);
+      const s0 = t0; t0 = null;
+      if (e.type !== 'pointerup' || !s0 || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 10 || e.timeStamp - s0.t > 600) return;
+      const r = el.getBoundingClientRect();
+      const f = storyAt({ x: s0.x - r.left, y: s0.y - r.top });
+      if (!f || sheetOpen()) return;
+      openSheet((f.properties.point_count ? f.properties.lo : f.properties.n) - 1);
+    };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
   // נגיעה קצרה במספר שעל הגרף – הסיפור של הנקודה
   { const cv = $('ri-profile');
     let t0 = null;
