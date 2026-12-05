@@ -104,7 +104,10 @@ out center tags;`;
         const props = t.waterway ? { k: 'water' } : { k: 'road', r: ROAD_CLASS[t.highway] || 'minor', h: t.highway };
         if (t.waterway && n && photoRef(t)) props.ph = photoRef(t);
         if (!t.waterway) {
-          if (t.foot === 'no' || t.access === 'no' || t.access === 'private') props.fn = 1;
+          // אסור להולכי רגל: foot=no, או access=no/private בלי היתר מפורש להולכים (access=no + foot=yes/designated –
+          // דרך סגורה לרכב בלבד, נפוץ בדרכי יער; פעם סומנה "אסור להולכי רגל" – למשל בשביל נחל רקפת)
+          const footOk = ['yes', 'designated', 'permissive'].includes(t.foot);
+          if (t.foot === 'no' || ((t.access === 'no' || t.access === 'private') && !footOk)) props.fn = 1;
           // שביל ייעודי לאופניים (סינגל) – בתכנון הליכה משתמשים בו רק אם ביקשו
           // (פעם גם mtb:scale לבד הספיק – אבל זה רק דרגת קושי לרוכבים, לא איסור להולכים)
           if (!hikeWays.has(el.id) && !['designated', 'yes', 'permissive'].includes(t.foot)

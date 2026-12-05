@@ -729,6 +729,16 @@ body.story-open #fabs, body.story-open #sat-v, body.story-open .maplibregl-ctrl-
 .ss-n { flex: none; color: #e65100; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ss-ch h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; }
 .ss-meta { font-size: 13px; color: #7a8288; margin: 2px 0 8px; }
+.ss-park { margin: 2px 0 12px; padding: 10px 12px 12px; border-radius: 14px; background: rgba(46,125,79,.08); font-size: 14.5px; line-height: 1.5; }
+html.ui-dark body .ss-park { background: rgba(129,199,132,.1); }
+.ss-park h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
+html.ui-dark body .ss-park h4 { color: #81c784; }
+.ss-park p { margin: 0; }
+.ss-park .ss-pk-walk { font-size: 13px; color: #7a8288; margin-top: 2px; }
+.ss-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 14px; border-radius: 999px; background: #2e7d4f; color: #fff;
+  font-size: 14px; text-decoration: none; }
+html.ui-dark body .ss-go { background: #388e3c; }
+.ss-go svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 .ss-body { font-size: 15.5px; line-height: 1.6; }
 .ss-body p { margin: 0 0 10px; }
 .ss-body .ss-teaser { font-weight: 600; }

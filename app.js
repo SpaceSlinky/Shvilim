@@ -157,6 +157,7 @@
       wpts: { type: 'geojson', data: empty },
       // נקודות צמודות מתאחדות לעיגול אחד ("2–3", ולא ברצף – "1·2·7"); s – נבחרת, d – כבר עברת (בניווט);
       // mask – אילו מספרים בעיגול (ביט לכל נקודה)
+      park: { type: 'geojson', data: empty }, // חניה של מסלול סיפור (story.park)
       story: { type: 'geojson', data: empty, cluster: true, clusterRadius: 24, clusterMaxZoom: 17,
         clusterProperties: { lo: ['min', ['get', 'n']], hi: ['max', ['get', 'n']], sel: ['max', ['get', 's']], done: ['min', ['get', 'd']],
           mask: ['+', ['^', 2, ['-', ['get', 'n'], 1]]] } },
@@ -324,6 +325,9 @@
         paint: { 'circle-radius': 6, 'circle-color': '#f39c12', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } },
       // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה); המספר – בכל זום (v310, "תמיד צריכים
       // להופיע מספרי הנקודות"; פעם: מרחוק נקודות קטנות בלי מספר, מספר מזום 13); צמודות – עיגול אחד "2–3"
+      // איפה מחנים (v312) – סמל החניה הרגיל, מתחת לנקודות הסיפור
+      { id: 'story-park', type: 'symbol', source: 'park',
+        layout: { 'icon-image': 'poi-parking', 'icon-size': 0.62, 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
       { id: 'story-pt', type: 'circle', source: 'story',
         paint: { 'circle-radius': ['case', ['has', 'point_count'], ['max', ['case', ['==', ['get', 'sel'], 1], 13, 12], ['case', STORY_RUN, 0, ['*', 5, ['get', 'point_count']]]],
             ['==', ['get', 's'], 1], 13, 10.5],
@@ -1716,7 +1720,8 @@
       if (seen.has(id)) continue;
       seen.add(id);
       let line = '';
-      if (p.k === 'road') line = p.b ? 'שביל לאופניים בלבד – לא להליכה' : p.fn ? 'אסור להולכי רגל' : HW[p.h] || 'דרך';
+      if (p.k === 'road') line = p.b ? 'שביל לאופניים בלבד – לא להליכה' : p.fn && !colors.length ? 'אסור להולכי רגל' : HW[p.h] || 'דרך';
+      // (fn עם שביל מסומן עליו – מותר, כמו בניתוב: ב-OSM לפעמים access=no על דרך יער שעובר בה שביל)
       else if (p.k === 'water') line = 'נחל';
       else if (p.k === 'bike') line = 'מסלול אופניים';
       else if (p.k === 'poi') line = KIND[p.t === 'water' ? 'water_poi' : p.t] || p.t;
@@ -3941,6 +3946,7 @@
   // הטקסט מעבירה עמוד (בעברית – ימינה = הבא, באנגלית – שמאלה). משיכה למטה מהידית / "חזור" – חזרה לניווט.
   // (פעם: גלילה אחת רציפה עם תמונה נעולה שהפרק הבא דוחף – "לא עובד טוב"; לפני כן ~85% ומפה ברצועה למעלה)
   const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>';
+  const PARK_NAV_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l7 18-7-4-7 4z" transform="rotate(45 12 12)"/></svg>';
   let story = null; // { pts: [{ name, coord, at, n, … }], sel, seen }
   function setStory(a) {
     const sp = a?.story?.points;
@@ -3958,12 +3964,15 @@
       return { ...p, at: route.cum[j] };
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
-    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v };
+    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? a.story.park : null };
     if (navigator.onLine) prepStory(sp, a.story.v);
     drawStory(); renderStoryBtn();
   }
   const storyDone = (i) => !!(story && (story.seen.has(i) || (active?.nav && prevAlong != null && story.pts[i].at < prevAlong - 40)));
   function drawStory() {
+    // P על המפה – רק כשהחניה לא בתחילת המסלול (אחרת מתחת לנקודה 1; בעמוד הראשון כתוב איפה)
+    const pk = story?.park, far = pk && route?.pts?.length && Geo.haversine(pk.coord, route.pts[0]) > 80;
+    map.getSource('park')?.setData(!far ? empty : { type: 'Feature', geometry: { type: 'Point', coordinates: story.park.coord }, properties: {} });
     map.getSource('story')?.setData(!story ? empty : { type: 'FeatureCollection', features: story.pts.map((p, i) => ({ type: 'Feature',
       geometry: { type: 'Point', coordinates: p.coord }, properties: { n: p.n, s: i === story.sel ? 1 : 0, d: storyDone(i) ? 1 : 0 } })) });
   }
@@ -4119,6 +4128,15 @@
   let pageI = -1;
   const rtl = () => getComputedStyle(document.documentElement).direction === 'rtl';
   const sec = (title, inner) => `<section><h4>${title}</h4>${inner}</section>`;
+  // איפה מחנים (v312, "בסיפור הדרך צריך להבין איפה מחנים את הרכב בכדי להתחיל") – בעמוד הראשון: שם החניה, איך מגיעים,
+  // כמה הולכים ממנה להתחלה (כשרחוק), וכפתור ניווט אליה (גוגל מפות – פותח את אפליקציית הניווט)
+  function parkHtml(pk) {
+    const d = route?.pts?.length ? Geo.haversine(pk.coord, route.pts[0]) : 0;
+    const walk = d > 120 ? `<p class="ss-pk-walk">${Geo.fmtDist(d)} הליכה מהחניה לתחילת המסלול</p>` : '';
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${pk.coord[1]},${pk.coord[0]}`;
+    return `<section class="ss-park"><h4>איפה מחנים</h4><p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>${walk}
+      <a class="ss-go" href="${url}" target="_blank" rel="noopener">${PARK_NAV_SVG}ניווט לחניה</a></section>`;
+  }
   function chapterHtml(p, i) {
     const ele = storyEle(p);
     const meta = [`${p.n} מתוך ${story.pts.length}`, p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
@@ -4132,7 +4150,7 @@
     return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
       <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div></header>
       <div class="ss-meta">${meta}</div>
-      <div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
+      ${i === 0 && story.park ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
         p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
         p.history ? sec('היסטוריה', `<p>${esc(p.history)}</p>`) : ''}${p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
         p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
@@ -4631,7 +4649,7 @@
     bike: ['bike', 'path-bike'],
     places: ['place-minor', 'place-major', 'ov-city', 'ovh-place'],
     parking: PARK_IDS,
-    route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts', 'story-pt', 'story-num'],
+    route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts', 'story-park', 'story-pt', 'story-num'],
   };
   const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
   const layerPrefs = Object.assign(
