@@ -4565,6 +4565,8 @@
           Object.assign(old, { story: j.story, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
           changed = true;
         }
+        // v316, "אין צורך לכתוב 'הסיפור של' לפני מסלול עם מידע" – ה-✦ כבר אומר את זה; רק לשם המקורי (שם ששונה – נשאר)
+        if (old.name === 'הסיפור של ' + j.name) { old.name = j.name; changed = true; }
       } else if (!localStorage.getItem(seenKey)) {
         const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
         lib.push({ ...j, len, created: Date.now(), updated: Date.now() });
