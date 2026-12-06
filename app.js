@@ -4041,7 +4041,7 @@
       return { ...p, at: route.cum[j] };
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
-    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? a.story.park : null };
+    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? a.story.park : null, land: a.story.land || '' };
     if (navigator.onLine) prepStory(sp, a.story.v);
     drawStory(); renderStoryBtn();
   }
