@@ -4094,6 +4094,8 @@
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
   // המועמדות: התגית של הנקודה, ואם מעט – מהסביבה בוויקישיתוף
   async function storyPhotos(p) {
+    // רשימה שנבחרה בעין (v315 – "תמונות של המקום עצמו": בלי אנשים, תמונות פרטיות וחרקים) – רק היא, בלי תמונות מהסביבה
+    if (Array.isArray(p.pics)) return p.pics.map((t) => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(t.replace(/ /g, '_')));
     let list = [];
     if (p.ph) try { list = await photoUrls(p.ph); } catch { /* ignore */ }
     if (list.length < 3) try { list = [...list, ...(await nearbyPhotos({ lng: p.coord[0], lat: p.coord[1] }))]; } catch { /* ignore */ }
@@ -4205,6 +4207,19 @@
   let pageI = -1;
   const rtl = () => getComputedStyle(document.documentElement).direction === 'rtl';
   const sec = (title, inner) => `<section><h4>${title}</h4>${inner}</section>`;
+  // פרק עם שכבות: הפסקה הראשונה תמיד גלויה, השאר מאחורי "להרחבה", ובסוף הטקסט המורחב "לצמצום" (v315).
+  // מה שנפתח נשאר פתוח גם בעמודים הבאים (מי שפתח גיאולוגיה בנקודה 1 רוצה אותה גם ב-2)
+  const ssOpen = new Set();
+  const CHEV = (up) => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${up ? 'M2.5 7.5 6 4l3.5 3.5' : 'M2.5 4.5 6 8l3.5-3.5'}"/></svg>`;
+  function xsec(k, title, text) {
+    const ps = String(text).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (!ps.length) return '';
+    const P = (x) => `<p>${esc(x)}</p>`;
+    if (ps.length === 1) return sec(title, P(ps[0]));
+    const on = ssOpen.has(k);
+    return `<section class="ss-x${on ? ' open' : ''}" data-k="${k}"><h4>${title}</h4>${P(ps[0])}<div class="ss-more"><div>${ps.slice(1).map(P).join('')}`
+      + `<button class="ss-tg ss-less">לצמצום ${CHEV(true)}</button></div></div><button class="ss-tg ss-exp">להרחבה ${CHEV(false)}</button></section>`;
+  }
   // איפה מחנים (v312, "בסיפור הדרך צריך להבין איפה מחנים את הרכב בכדי להתחיל") – בעמוד הראשון: שם החניה, איך מגיעים,
   // כמה הולכים ממנה להתחלה (כשרחוק), וכפתור ניווט אליה (גוגל מפות – פותח את אפליקציית הניווט)
   function parkHtml(pk) {
@@ -4232,7 +4247,9 @@
       <div class="ss-meta">${meta}</div>
       ${i === 0 && story.park ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
         p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
-        p.history ? sec('היסטוריה', `<p>${esc(p.history)}</p>`) : ''}${p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
+        i === 0 && story.land ? xsec('land', 'איך נוצר הנוף', story.land) : ''}${p.history ? xsec('history', 'היסטוריה', p.history) : ''}${
+        p.geology ? xsec('geology', 'גיאולוגיה', p.geology) : ''}${p.legend ? xsec('legend', 'אגדות ומסורות', p.legend) : ''}${
+        p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
         p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
       ${next}</article>`;
   }
@@ -4330,7 +4347,19 @@
       }
     };
     sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
-    sPages.addEventListener('click', (e) => { if (e.target.closest('button.ss-next')) showPage(pageI + 1, 1); });
+    sPages.addEventListener('click', (e) => {
+      if (e.target.closest('button.ss-next')) return showPage(pageI + 1, 1);
+      const tg = e.target.closest('button.ss-tg');
+      if (!tg) return;
+      const x = tg.closest('.ss-x'), pg = tg.closest('.ss-page'), open = tg.classList.contains('ss-exp');
+      x.classList.toggle('open', open);
+      if (open) ssOpen.add(x.dataset.k); else ssOpen.delete(x.dataset.k);
+      // סגירה מהסוף: אם ראש הפרק כבר מעל המסך – גוללים אליו, כדי לא "ללכת לאיבוד" כשהטקסט מתקפל
+      if (!open && pg) {
+        const top = x.getBoundingClientRect().top - pg.getBoundingClientRect().top;
+        if (top < 0) pg.scrollTo({ top: pg.scrollTop + top - 8, behavior: 'smooth' });
+      }
+    });
   }
   // הספר והדוק – נדנדה אחת: כשהספר מתארך הדוק מתקצר (הנתונים והגרף מתקפלים – נשארים השם והאייקונים), והפוך.
   // מצב אחד, p (0 = הספר פתוח, 1 = סגור), מניע את שניהם באותו פריים: גובה החלק שמתקפל בדוק (`#r-info`) וה"חלון"

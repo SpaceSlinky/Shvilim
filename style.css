@@ -747,6 +747,15 @@ html.ui-dark body .ss-go { background: #388e3c; }
 html.ui-dark body .ss-body h4 { color: #81c784; }
 .ss-body ul { margin: 0; padding-inline-start: 18px; }
 .ss-body li { margin-bottom: 4px; }
+/* פרק עם שכבות: "להרחבה" / "לצמצום" – טקסט לחיץ שקט (אפור), והטקסט המורחב נפתח ברכות (v315) */
+.ss-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1); }
+.ss-more > div { overflow: hidden; min-height: 0; }
+.ss-x.open .ss-more { grid-template-rows: 1fr; }
+.ss-x.open .ss-exp { display: none; }
+.ss-tg { display: inline-flex; align-items: center; gap: 4px; margin: -4px 0 2px; padding: 4px 0; border: 0; background: none; font: inherit;
+  font-size: 14px; font-weight: 500; color: #6b737a; cursor: pointer; }
+.ss-tg svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+html.ui-dark body .ss-tg { color: #a3abb2; }
 .ss-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
 html.ui-dark body .ss-src a { color: #7db7ec; }
 .ss-next { display: block; width: 100%; margin: 14px 0 4px; padding: 12px 0 4px; border: 0; border-top: 1px solid rgba(128,128,128,.22); background: none;
