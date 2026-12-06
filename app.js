@@ -4041,7 +4041,9 @@
       return { ...p, at: route.cum[j] };
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
-    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? a.story.park : null, land: a.story.land || '' };
+    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? a.story.park : null, land: a.story.land || '',
+      nature: a.story.nature || '', species: a.story.species || [] };
+    if (navigator.onLine) setTimeout(() => prepSpecies(a.story).catch(() => {}), 0);
     if (navigator.onLine) prepStory(sp, a.story.v);
     drawStory(); renderStoryBtn();
   }
@@ -4190,11 +4192,30 @@
     const keep = new Set((await libLoad()).filter((r) => r.story?.points?.length).map((r) => storyKey(r.story.points, r.story.v)));
     if (active?.story?.points?.length) keep.add(storyKey(active.story.points, active.story.v));
     for (const k of await db.keys('sph:')) if (!keep.has(k)) db.del(k).catch(() => {});
+    const keepSp = new Set([...(await libLoad()), active].flatMap((r) => spUrls(r?.story)).map(spKey));
+    for (const k of await db.keys('spi:')) if (!keepSp.has(k)) db.del(k).catch(() => {});
   }
+  // תמונות המינים (טבע, v317) – קטנות (~240), נשמרות בטלפון: spi:<hash של הכתובת>
+  const spKey = (u) => 'spi:' + strHash(u);
+  const spUrls = (st) => [...(st?.species || []), ...(st?.points || []).flatMap((p) => p.species || [])].map((x) => x.img).filter(Boolean);
+  const spMem = new Map();
+  function spImg(u) {
+    if (!spMem.has(u)) spMem.set(u, (async () => {
+      let b = await db.get(spKey(u)).catch(() => null);
+      if (!b && navigator.onLine) {
+        const r = await fetch(u).catch(() => null);
+        if (r?.ok) { b = await r.blob(); if (/^image\//.test(b.type)) db.set(spKey(u), b).catch(() => {}); else b = null; }
+      }
+      if (!b) { spMem.delete(u); return null; }
+      return URL.createObjectURL(b);
+    })());
+    return spMem.get(u);
+  }
+  async function prepSpecies(st) { for (const u of spUrls(st)) await spImg(u); }
   // ברקע, כשיש רשת: כל מסלולי הסיפור שברשימה (כך שהתמונות כבר בטלפון לפני שיוצאים)
   async function prefetchStories() {
     if (!navigator.onLine || navigator.connection?.saveData) return;
-    for (const r of await libLoad()) if (r.story?.points?.length) prepStory(r.story.points, r.story.v);
+    for (const r of await libLoad()) if (r.story?.points?.length) { prepStory(r.story.points, r.story.v); prepSpecies(r.story).catch(() => {}); }
   }
   // עלייה/ירידה וגובה – מהפרופיל של המסלול (כשיש)
   const profD = (at) => (prof && route?.total ? (at * prof.total) / route.total : null);
@@ -4211,14 +4232,22 @@
   // מה שנפתח נשאר פתוח גם בעמודים הבאים (מי שפתח גיאולוגיה בנקודה 1 רוצה אותה גם ב-2)
   const ssOpen = new Set();
   const CHEV = (up) => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${up ? 'M2.5 7.5 6 4l3.5 3.5' : 'M2.5 4.5 6 8l3.5-3.5'}"/></svg>`;
-  function xsec(k, title, text) {
-    const ps = String(text).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
-    if (!ps.length) return '';
+  // v317: "הרחב"/"צמצם" (פעם "להרחבה"/"לצמצום"); `more` – תוכן נוסף בחלק המורחב (רשימת המינים בטבע)
+  function xsec(k, title, text, more = '') {
+    const ps = String(text || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (!ps.length && !more) return '';
     const P = (x) => `<p>${esc(x)}</p>`;
-    if (ps.length === 1) return sec(title, P(ps[0]));
+    if (ps.length <= 1 && !more) return sec(title, P(ps[0]));
     const on = ssOpen.has(k);
-    return `<section class="ss-x${on ? ' open' : ''}" data-k="${k}"><h4>${title}</h4>${P(ps[0])}<div class="ss-more"><div>${ps.slice(1).map(P).join('')}`
-      + `<button class="ss-tg ss-less">לצמצום ${CHEV(true)}</button></div></div><button class="ss-tg ss-exp">להרחבה ${CHEV(false)}</button></section>`;
+    return `<section class="ss-x${on ? ' open' : ''}" data-k="${k}"><h4>${title}</h4>${ps.length ? P(ps[0]) : ''}<div class="ss-more"><div>${ps.slice(1).map(P).join('')}${more}`
+      + `<button class="ss-tg ss-less">צמצם ${CHEV(true)}</button></div></div><button class="ss-tg ss-exp">הרחב ${CHEV(false)}</button></section>`;
+  }
+  // טבע (v317): מינים שאפשר לפגוש במסלול – תמונה קטנה, שם, משפט (כולל העונה), וקישור; התמונות נשמרות בטלפון (spImg)
+  function speciesHtml(list) {
+    if (!list?.length) return '';
+    return '<ul class="ss-sp">' + list.map((x) => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener"><img data-sp="${esc(x.img)}" alt="">`
+      + `<span><b>${esc(x.n)}</b>${x.t ? `<span class="ss-sp-t">${esc(x.t)}</span>` : ''}${x.by ? `<small>${esc(x.by)}</small>` : ''}</span></a></li>`).join('') + '</ul>'
+      + (list.some((x) => /inaturalist/.test(x.img || '')) ? '<p class="ss-sp-src">העונות והתמונות – לפי תצפיות מאומתות ב-iNaturalist</p>' : '');
   }
   // איפה מחנים (v312, "בסיפור הדרך צריך להבין איפה מחנים את הרכב בכדי להתחיל") – בעמוד הראשון: שם החניה, איך מגיעים,
   // כמה הולכים ממנה להתחלה (כשרחוק), וכפתור ניווט אליה (גוגל מפות – פותח את אפליקציית הניווט)
@@ -4229,7 +4258,7 @@
     const [lon, lat] = pk.coord, android = /Android/i.test(navigator.userAgent);
     const url = android ? `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(pk.name.replace(/[()]/g, ''))})`
       : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
-    return `<section class="ss-park"><h4>איפה מחנים</h4><p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>${walk}
+    return `<section class="ss-park"><h4>הגעה</h4><p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>${walk}
       <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}ניווט לחניה</a></section>`;
   }
   function chapterHtml(p, i) {
@@ -4247,8 +4276,9 @@
       <div class="ss-meta">${meta}</div>
       ${i === 0 && story.park ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
         p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
-        i === 0 && story.land ? xsec('land', 'איך נוצר הנוף', story.land) : ''}${p.history ? xsec('history', 'היסטוריה', p.history) : ''}${
-        p.geology ? xsec('geology', 'גיאולוגיה', p.geology) : ''}${p.legend ? xsec('legend', 'אגדות ומסורות', p.legend) : ''}${
+        xsec('geology', 'גיאולוגיה', [i === 0 && story.land, p.geology].filter(Boolean).join('\n\n'))}${
+        xsec('nature', 'טבע', [i === 0 && story.nature, p.nature].filter(Boolean).join('\n\n'), speciesHtml([...(i === 0 ? story.species : []), ...(p.species || [])]))}${
+        p.history ? xsec('history', 'היסטוריה', p.history) : ''}${p.legend ? xsec('legend', 'אגדות ומסורות', p.legend) : ''}${
         p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
         p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
       ${next}</article>`;
@@ -4284,6 +4314,7 @@
     pg.className = 'ss-page';
     pg.innerHTML = chapterHtml(story.pts[i], i);
     loadHero(pg.firstElementChild);
+    pg.querySelectorAll('img[data-sp]').forEach((im) => spImg(im.dataset.sp).then((u) => { if (u) im.src = u; else im.remove(); }));
     return pg;
   }
   // מעבר לעמוד i; dir: 1 – הבא, -1 – הקודם, 0 – בלי הנפשה. בעברית העמוד הבא נכנס משמאל והנוכחי יוצא ימינה (כמו האצבע)

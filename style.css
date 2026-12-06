@@ -754,6 +754,16 @@ html.ui-dark body .ss-body h4 { color: #81c784; }
 .ss-x.open .ss-exp { display: none; }
 .ss-tg { display: inline-flex; align-items: center; gap: 4px; margin: -4px 0 2px; padding: 4px 0; border: 0; background: none; font: inherit;
   font-size: 14px; font-weight: 500; color: #6b737a; cursor: pointer; }
+.ss-sp { list-style: none; margin: 4px 0 10px; padding: 0; }
+.ss-sp li + li { border-top: 1px solid rgba(0,0,0,.07); }
+html.ui-dark body .ss-sp li + li { border-top-color: rgba(255,255,255,.08); }
+.ss-sp a { display: flex; gap: 12px; align-items: center; padding: 8px 0; color: inherit; text-decoration: none; }
+.ss-sp img { flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: rgba(127,127,127,.15); }
+.ss-sp a > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
+.ss-sp b { font-weight: 600; font-size: 15px; }
+.ss-sp .ss-sp-t { font-size: 14px; }
+.ss-sp-src { font-size: 12px; color: #8a9197; margin: -4px 0 10px; }
+.ss-sp small { font-size: 11px; color: #8a9197; direction: ltr; text-align: right; }
 .ss-tg svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 html.ui-dark body .ss-tg { color: #a3abb2; }
 .ss-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
