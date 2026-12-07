@@ -2932,7 +2932,13 @@
         fx = cx; put(d); renderRouteInfo();
         if (!raf) raf = requestAnimationFrame(tick);
       },
-      end() { cancelAnimationFrame(raf); raf = 0; setRange(sel.a, sel.b); },
+      end() {
+        cancelAnimationFrame(raf); raf = 0;
+        // v330: שתי הידיות בקצוות של כל המסלול – יוצאים ממצב טווח ("משיכת הנקודות חזרה לקצוות… יציאה ממצב טווח")
+        const tol = Math.max(20, prof.total * 0.01);
+        if (sel.a <= tol && sel.b >= prof.total - tol) return cancelRange();
+        setRange(sel.a, sel.b);
+      },
     };
   });
   $('r-zoom').addEventListener('click', cancelRange);
