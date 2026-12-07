@@ -69,8 +69,61 @@
     } catch (e) { Elev.lastError = navigator.onLine ? 'אין חיבור לשרת' : 'אין אינטרנט'; return false; }
   }
   async function dropCell(k) {
-    grids.delete(k); tiles.clear();
-    await idb('readwrite', (st) => st.delete('elev:' + k)).catch(() => {});
+    grids.delete(k); tiles.clear(); shades.delete(k);
+    await idb('readwrite', (st) => { st.delete('elev:' + k); st.delete('shade:' + k); }).catch(() => {});
+  }
+
+  // ---------- צל (עצים) לפי משבצת – tiles/<i>_<j>.s.bin, נבנה ב-tools/shade_build.py מ-ESA WorldCover ----------
+  // רשת ביטים 600×600 (1/6000°), שורה אחרי שורה מצפון לדרום; 1 = עצים. נשמר ב-IndexedDB (`shade:i_j`, דחוס)
+  const shades = new Map(); // "i_j" -> Promise<{w,h,bits:Uint8Array}|null>
+  async function decodeShade(buf) {
+    const raw = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const hd = new DataView(raw.buffer, 0, 20);
+    if (hd.getInt32(0, true) !== 0x31444853) return null;
+    return { w: hd.getInt32(12, true), h: hd.getInt32(16, true), bits: raw.subarray(20) };
+  }
+  function shadeGrid(k) {
+    if (!shades.has(k)) shades.set(k, idb('readonly', (st) => st.get('shade:' + k)).then((buf) => (buf ? decodeShade(buf) : null)).catch(() => null));
+    return shades.get(k);
+  }
+  async function prefetchShade(k) {
+    if (await idb('readonly', (st) => st.count('shade:' + k)).catch(() => 0)) return true;
+    const idx = await root.OSM?.tileIndex?.().catch(() => null);
+    if (!idx?.[k]?.[4]) return false;
+    try {
+      const res = await fetch(new URL(`tiles/${k}.s.bin?v=1`, root.location?.href).href);
+      if (!res.ok) return false;
+      const buf = await res.arrayBuffer();
+      await idb('readwrite', (st) => st.put(buf, 'shade:' + k));
+      shades.delete(k);
+      return true;
+    } catch (e) { return false; }
+  }
+  // לכל נקודה: 1 – בצל (לפחות 3 מ-9 התאים סביבה, ~50 מ', עצים: שביל ביער עובר ברווח שבין העצים), 0 – חשוף,
+  // 255 – לא ידוע (אין קובץ צל למשבצת). null – כמעט כל המסלול בלי נתונים
+  async function shadeOf(pts) {
+    if (!pts?.length) return null;
+    const keys = [...new Set(pts.map((p) => cellKey(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL))))];
+    const gs = new Map();
+    await Promise.all(keys.map(async (k) => { const g = await shadeGrid(k); if (g) gs.set(k, g); }));
+    const R = 6000;
+    const bit = (X, Y) => { // X, Y – תאים עולמיים (מערב→מזרח, דרום→צפון)
+      const i = Math.floor(X / 600), j = Math.floor(Y / 600), g = gs.get(i + '_' + j);
+      if (!g) return -1;
+      const c = X - i * 600, r = 599 - (Y - j * 600), n = r * g.w + c;
+      return (g.bits[n >> 3] >> (7 - (n & 7))) & 1;
+    };
+    const out = new Uint8Array(pts.length);
+    let known = 0;
+    for (let q = 0; q < pts.length; q++) {
+      const X = Math.floor(pts[q][0] * R), Y = Math.floor(pts[q][1] * R);
+      let t = 0, k = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const b = bit(X + dx, Y + dy); if (b >= 0) { k++; t += b; } }
+      if (k < 5) { out[q] = 255; continue; }
+      known++;
+      out[q] = t * 9 >= 3 * k ? 1 : 0;
+    }
+    return known >= pts.length * 0.7 ? out : null;
   }
   // אריח z13 מהמשבצות השמורות: { v, full } – full כשכל הפיקסלים מכוסים
   async function tileFromCells(x, y) {
@@ -148,6 +201,7 @@
     // משבצת שלמה עם קובץ גובה – בקשה אחת במקום ~25 אריחים
     if (Math.abs(e - w - CELL) < 1e-6 && Math.abs(nn - s - CELL) < 1e-6) {
       const k = cellKey(Math.round(w / CELL), Math.round(s / CELL));
+      await prefetchShade(k);
       if (await prefetchCell(k)) { onStep?.(1); return 1; }
     }
     const x0 = Math.floor(worldX(w) / 256), x1 = Math.floor(worldX(e) / 256);
@@ -234,9 +288,9 @@
       if (v - ref >= TH) { gain += v - ref; ref = v; }
       else if (ref - v >= TH) { loss += ref - v; ref = v; }
     }
-    return { dist, ele, gain, loss, min: Math.min(...ele), max: Math.max(...ele), total };
+    return { dist, ele, pts, gain, loss, min: Math.min(...ele), max: Math.max(...ele), total };
   }
 
-  const Elev = { prefetch, prefetchUrls, profile, tileUrls, dropCell, Z, lastError: '' };
+  const Elev = { prefetch, prefetchUrls, profile, shadeOf, tileUrls, dropCell, Z, lastError: '' };
   root.Elev = Elev;
 })(typeof self !== 'undefined' ? self : globalThis);

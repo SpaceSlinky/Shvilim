@@ -49,9 +49,14 @@ jobs:
           # גובה לכל משבצת (קובץ אחד דחוס): לא משתנה – לוקחים מה-release הקודם, ובונים רק מה שחסר
           mkdir -p tiles "$RUNNER_TEMP/prev"
           gh release download tiles -p tiles.tgz -D "$RUNNER_TEMP/prev" && tar xzf "$RUNNER_TEMP/prev/tiles.tgz" -C "$RUNNER_TEMP/prev" --wildcards '*.e.bin' && cp "$RUNNER_TEMP"/prev/tiles/*.e.bin tiles/ || echo "אין עדיין קובצי גובה"
+          # צל (עצים, ESA WorldCover) – כמו הגובה: מה-release הקודם, ובונים רק מה שחסר
+          [ -f "$RUNNER_TEMP/prev/tiles.tgz" ] && tar xzf "$RUNNER_TEMP/prev/tiles.tgz" -C "$RUNNER_TEMP/prev" --wildcards '*.s.bin' && cp "$RUNNER_TEMP"/prev/tiles/*.s.bin tiles/ || echo "אין עדיין קובצי צל"
           rm -rf "$RUNNER_TEMP/prev"
           pip install -q numpy pillow
           python3 tools/elev_build.py tiles
+          pip install -q tifffile imagecodecs
+          python3 tools/shade_build.py tiles "$RUNNER_TEMP/wc"
+          rm -rf "$RUNNER_TEMP/wc"
           node --max-old-space-size=6000 tools/tiles_build.js "$RUNNER_TEMP/all.jsonl" tiles "$RUNNER_TEMP/prev.json"
           du -sh tiles
           tar czf "$RUNNER_TEMP/tiles.tgz" tiles

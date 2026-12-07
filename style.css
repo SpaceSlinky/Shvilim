@@ -897,17 +897,54 @@ html.ui-dark body .r-note { color: #aeb4ba; }
 html.ui-dark body .r-note.w1 { color: #e6e9ec; }
 html.ui-dark body .r-note.w2 { color: #ff8a80; }
 svg.cw { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-#cond-dlg h2 { text-align: center; color: inherit; font-size: 18px; }
-#cond-dlg h2.w2 { color: #c62828; }
-html.ui-dark body #cond-dlg h2.w2 { color: #ff8a80; }
-#cd-items { list-style: none; margin: 0 0 12px; padding: 0; }
-#cd-items li { position: relative; padding: 5px 14px 5px 0; font-size: 15px; line-height: 1.45; }
-#cd-items li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
-#cd-items li.w2 b { color: #c62828; }
-html.ui-dark body #cd-items li.w2 b { color: #ff8a80; }
-#cd-rows { font-size: 13.5px; line-height: 1.5; opacity: .8; }
-#cd-src { margin: 8px 0 0; font-size: 11.5px; opacity: .6; }
-#cond-dlg .cd-close { width: auto; margin: 12px auto 0; padding: 9px 28px; border-radius: 999px; }
+/* v320: אייקונים של מזג האוויר – קו דק, צבע אחד לכל סוג (גשם/מים – תכלת, שמש – צהוב, רוח/עננים/שעה – אפור, עצים – ירוק) */
+svg.wi { width: 14px; height: 14px; vertical-align: -2.5px; margin-inline-end: 3px; fill: none; stroke: currentColor; stroke-width: 1.4;
+  stroke-linejoin: round; stroke-linecap: round; flex: none; }
+.ic-rain, .ic-water { color: #0a9fc4; }
+.ic-sun { color: #e0a100; }
+.ic-wind, .ic-cloud, .ic-clock, .ic-moon, .ic-walk { color: #858d94; }
+.ic-tree, .ic-ok { color: #2e7d4f; }
+html.ui-dark body .ic-rain, html.ui-dark body .ic-water { color: #4dd0e1; }
+html.ui-dark body .ic-sun { color: #ffd54f; }
+html.ui-dark body .ic-wind, html.ui-dark body .ic-cloud, html.ui-dark body .ic-clock, html.ui-dark body .ic-moon, html.ui-dark body .ic-walk { color: #aeb4ba; }
+html.ui-dark body .ic-tree, html.ui-dark body .ic-ok { color: #81c784; }
+.r-note .cs { font-weight: 400; }
+/* "לפני היציאה" – עמוד בספר (v320; במקום החלון #cond-dlg) */
+.ss-prep { padding-bottom: 18px; font-size: 15px; line-height: 1.5; }
+.ss-prep > header { display: block; padding-top: 16px; }
+.pp-kick { font-size: 13px; color: #7a8288; }
+.ss-prep h3.pp-v { display: flex; align-items: center; gap: 6px; font-size: 20px; margin: 2px 0 12px; }
+.pp-v svg { width: 20px; height: 20px; margin: 0; stroke-width: 1.5; }
+.pp-v.w2 { color: #c62828; }
+html.ui-dark body .pp-v.w2 { color: #ff8a80; }
+.pp-days { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.pp-day { padding: 9px 12px; border-radius: 14px; background: rgba(0,0,0,.04); font-size: 13.5px; line-height: 1.5; color: #5d656c; }
+html.ui-dark body .pp-day { background: rgba(255,255,255,.06); color: #b9bfc5; }
+.pp-dn { font-size: 13px; color: #7a8288; }
+.pp-t { font-size: 19px; color: #2b3035; display: flex; align-items: center; gap: 4px; margin: 1px 0 2px; }
+html.ui-dark body .pp-t { color: #eef0f2; }
+.pp-t svg.wi { width: 20px; height: 20px; }
+/* מקרא לפס הצל שמתחת לגרף (אותם צבעים כמו ב-drawProfile) */
+.pp-leg { display: block; font-size: 12px; color: #8a9197; }
+.pp-leg i { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin: 0 2px 0 3px; vertical-align: 2px; }
+.pp-leg .lg-s { background: #2e7d4f; } .pp-leg .lg-e { background: rgba(214,160,40,.55); }
+html.ui-dark body .pp-leg .lg-s { background: #4caf50; } html.ui-dark body .pp-leg .lg-e { background: rgba(255,214,120,.55); }
+.pp-sec { margin-top: 12px; }
+.pp-sec h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
+html.ui-dark body .pp-sec h4 { color: #81c784; }
+.pp-items, .pp-route { list-style: none; margin: 0; padding: 0; }
+.pp-items li { position: relative; padding: 4px 14px 4px 0; }
+.pp-items li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
+.pp-items li.w2 b { color: #c62828; }
+html.ui-dark body .pp-items li.w2 b { color: #ff8a80; }
+.pp-route li { display: flex; align-items: baseline; gap: 3px; padding: 3px 0; }
+.pp-route svg.wi { width: 16px; height: 16px; vertical-align: -3px; position: relative; top: 2px; }
+.ss-prep .ss-park { margin-top: 14px; }
+.pp-story { display: flex; align-items: center; gap: 6px; margin: 14px auto 0; padding: 7px 16px; border-radius: 999px; border: 1px solid rgba(0,0,0,.14);
+  background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+html.ui-dark body .pp-story { border-color: rgba(255,255,255,.2); }
+.pp-story svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
+.pp-src { margin: 14px 0 0; font-size: 11.5px; color: #8a9197; }
 /* v292: הסימנים הקטנים – כהים בתמה הבהירה, בהירים בכהה (ידיות המשיכה, קווי הקצה של קנה המידה, השלבים בסליידר).
    (פעם: לבנים גם ביום – על הזכוכית הבהירה כמעט לא נראו) */
 .grip::before, .ss-grip::before, #dock[data-mode="lib"]::before { background: rgb(43 48 53 / var(--mk-grip, .38)); box-shadow: none; }

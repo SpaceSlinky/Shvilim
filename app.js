@@ -2138,7 +2138,40 @@
       prof = p || false; updateStatus(); renderRouteInfo();
       if (cond.key === a) condRender(); // זמן ההליכה – עכשיו לפי הגובה
       if (p) { a.gain = Math.round(p.gain); a.loss = Math.round(p.loss); if (a.libId && !a.edits?.length) libUpdateStats(a.libId, p); }
+      if (p) Elev.shadeOf(p.pts).then((sh) => {
+        if (active !== a || prof !== p || !sh) return;
+        p.shade = smoothShade(sh); p.shadeSt = shadeStats(p);
+        drawRouteProfile();
+        if (cond.key === a) condRender();
+      }).catch(() => {});
     });
+  }
+  // צל לאורך המסלול (עצים – ESA WorldCover; Elev.shadeOf): לכל דגימה 1/0/255. החלקה – רוב ב-±2 דגימות (~30 מ'),
+  // כך שקרחת קטנה ביער או עץ בודד בשטח פתוח לא "מפצלים" את הפס
+  function smoothShade(sh) {
+    const out = new Uint8Array(sh.length);
+    for (let i = 0; i < sh.length; i++) {
+      if (sh[i] === 255) { out[i] = 255; continue; }
+      let t = 0, k = 0;
+      for (let j = Math.max(0, i - 2); j <= Math.min(sh.length - 1, i + 2); j++) if (sh[j] !== 255) { k++; t += sh[j]; }
+      out[i] = t * 2 > k ? 1 : 0;
+    }
+    return out;
+  }
+  // כמה מהמסלול בצל, והקטע החשוף הארוך ביותר (ומה הוא עולה)
+  function shadeStats(p) {
+    const sh = p.shade;
+    let shaded = 0, known = 0, best = { len: 0, gain: 0, from: 0 }, run = null;
+    for (let i = 1; i < sh.length; i++) {
+      const d = p.dist[i] - p.dist[i - 1];
+      if (sh[i] === 255) { run = null; continue; }
+      known += d;
+      if (sh[i]) { shaded += d; run = null; continue; }
+      if (!run) run = { len: 0, gain: 0, from: p.dist[i - 1] };
+      run.len += d; run.gain += Math.max(0, p.ele[i] - p.ele[i - 1]);
+      if (run.len > best.len) best = { ...run };
+    }
+    return known ? { pct: Math.round((shaded / known) * 100), exposed: best } : null;
   }
   addEventListener('online', () => { if (active && prof === false) { Elev.lastError = ''; loadProfile(); } });
 
@@ -2466,9 +2499,23 @@
         g.fillText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'", x, 12);
       }
     }
+    // צל לאורך המסלול: פס דק בתחתית הגרף – ירוק כהה בצל (עצים), בהיר בשטח חשוף; לא ידוע – כלום
+    if (p.shade && canvas.id === 'ri-profile') {
+      const sh = p.shade, h = 4;
+      const cols = night ? ['rgba(255,214,120,.55)', '#4caf50'] : ['rgba(214,160,40,.55)', '#2e7d4f'];
+      let i0 = 0;
+      for (let i = 1; i <= sh.length; i++) {
+        if (i < sh.length && sh[i] === sh[i0]) continue;
+        if (sh[i0] !== 255) {
+          const x0 = i0 === 0 ? xs : X(p.dist[i0]), x1 = i === sh.length ? xe : X(p.dist[i]);
+          if (x1 >= 0 && x0 <= W) { g.fillStyle = cols[sh[i0]]; g.fillRect(x0, H - h, x1 - x0 + 0.5, h); }
+        }
+        i0 = i;
+      }
+    }
     // בזום: פס דק בתחתית – כל המסלול, והקטע שרואים מודגש (איפה אני בתוך המסלול)
     if (marks.view) {
-      const bx = (d) => 10 + (d / (p.total || 1)) * (W - 20), y = H - 4.5;
+      const bx = (d) => 10 + (d / (p.total || 1)) * (W - 20), y = H - (p.shade ? 8.5 : 4.5);
       g.lineCap = 'round'; g.lineWidth = 3;
       g.strokeStyle = night ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.14)';
       g.beginPath(); g.moveTo(bx(0), y); g.lineTo(bx(p.total), y); g.stroke();
@@ -2885,7 +2932,7 @@
   // שורה אחת מתחת לשם (במקום שמור להודעות): ✓ / שימו לב / לא מומלץ; נגיעה – הפירוט
   const cond = { key: null, line: null, wx: null, bed: null };
   const WX_TTL = 3600e3, WX_MAX_AGE = 12 * 3600e3;
-  const wxKey = (c) => 'wx:' + c.map((v) => (Math.round(v * 20) / 20).toFixed(2)).join('_');
+  const wxKey = (c) => 'wx2:' + c.map((v) => (Math.round(v * 20) / 20).toFixed(2)).join('_');
   function wxLoad(c) { try { const j = JSON.parse(localStorage.getItem(wxKey(c))); return j?.d ? j : null; } catch { return null; } }
   async function wxFetch(c) {
     const old = wxLoad(c);
@@ -2893,7 +2940,7 @@
     if (!navigator.onLine) return old;
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${c[1].toFixed(3)}&longitude=${c[0].toFixed(3)}`
-        + '&hourly=precipitation,precipitation_probability&daily=sunrise,sunset,temperature_2m_max,precipitation_sum'
+        + '&hourly=precipitation,precipitation_probability&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code'
         + '&past_days=7&forecast_days=3&timezone=Asia%2FJerusalem';
       const r = await fetch(u);
       if (!r.ok) throw new Error(r.status);
@@ -2902,7 +2949,8 @@
       const j = { t: Date.now(), d };
       try {
         // רק ה-10 האחרונים
-        const ks = Object.keys(localStorage).filter((k) => k.startsWith('wx:'));
+        Object.keys(localStorage).filter((k) => k.startsWith('wx:')).forEach((k) => localStorage.removeItem(k)); // לפני v320
+        const ks = Object.keys(localStorage).filter((k) => k.startsWith('wx2:'));
         if (ks.length > 10) ks.map((k) => [k, JSON.parse(localStorage.getItem(k))?.t || 0]).sort((a, b) => a[1] - b[1]).slice(0, ks.length - 10).forEach(([k]) => localStorage.removeItem(k));
         localStorage.setItem(wxKey(c), JSON.stringify(j));
       } catch {}
@@ -2982,8 +3030,10 @@
       tom, past3: sum(idx - 72, idx), past7: sum(0, idx), // עד עכשיו (מה שכבר ירד, לפי המודל)
       night: tom ? sum(idx, from) : 0,                      // מה שעוד יירד עד הבוקר
       rain: sum(from, to), prob: pmax(from, to),
-      tmax: D.temperature_2m_max[day], sunrise: ms(D.sunrise[day]), sunset: ms(D.sunset[day]),
-      tom2: day + 1 < D.time.length ? { rain: D.precipitation_sum[day + 1], tmax: D.temperature_2m_max[day + 1] } : null,
+      tmax: D.temperature_2m_max[day], tmin: D.temperature_2m_min?.[day], wind: D.wind_speed_10m_max?.[day], code: D.weather_code?.[day],
+      sunrise: ms(D.sunrise[day]), sunset: ms(D.sunset[day]),
+      tom2: day + 1 < D.time.length ? { rain: D.precipitation_sum[day + 1], tmax: D.temperature_2m_max[day + 1], tmin: D.temperature_2m_min?.[day + 1],
+        wind: D.wind_speed_10m_max?.[day + 1], code: D.weather_code?.[day + 1] } : null,
     };
   }
   const hm = (ms) => { const t = new Date(ms); return `⁦${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}⁩`; };
@@ -2994,28 +3044,33 @@
   // הכללים (v319, "רצף מילים בלי פעולות או המלצות ברורות… וכפילות מידע"; נבדק מול קורא בלי ידע מוקדם):
   // לכל אחד – רמה (2 לא לצאת, 1 הכנה, 0 טיפ), מה לעשות (מודגש), למה (קצר), ותגית לשורה בדוק.
   // בלי מילים של מטיילים ("אפיק" → "בתוך ערוץ הנחל"); "לא לצאת" – בלי עצות הכנה לידו (אחרת יוצאים "עם נעליים מתאימות")
-  function condItems(w, bed, dur) {
+  function condItems(w, bed, dur, sh) {
     const out = [], B = bed?.bed || 0, wet = w.past3 + w.night, when = w.tom ? 'מחר' : 'עד הערב';
-    const fell = wet >= 30 || w.past7 >= 60 ? 'ירד הרבה גשם בימים האחרונים' : 'ירד גשם בימים האחרונים';
+    // כמה ירד – פעם אחת, בתוך הסיבה (v320: בלי שורה נפרדת שחוזרת על זה)
+    const fell = wet >= 15 ? `ירדו ${mm(wet)} גשם בשלושת הימים האחרונים` : `ירדו ${mm(w.past7)} גשם בשבוע האחרון`;
     const rw = (w.prob < 50 ? 'ייתכן ' : 'צפוי ') + rainWord(w.rain);
-    const it = (lvl, act, why, tag) => out.push({ lvl, act, why, tag });
+    const it = (lvl, act, why, tag, ic) => out.push({ lvl, act, why, tag, ic });
     if (B >= 300 && w.prob >= 50 && (w.rain >= 20 || (w.rain >= 10 && wet >= 20))) { // גשם חזק, או על קרקע רוויה
-      it(2, 'לא במסלול הזה', `${rw} ${when}, ו-${kmBed(B)} מהמסלול עוברים בתוך ערוץ הנחל. שיטפון יכול להגיע פתאום מגשם רחוק, גם כשאצלכם לא יורד.`, 'גשם וסכנת שיטפון');
+      it(2, 'לא במסלול הזה', `${rw} ${when}, וחלק מהמסלול עובר בתוך ערוץ הנחל. שיטפון יכול להגיע פתאום, גם בלי גשם במקום.`, 'גשם וסכנת שיטפון', 'rain');
       it(0, 'אפשר במקום זה:', 'מסלול שלא יורד לנחל, או יום אחר', '');
-    } else if (w.rain >= 2) it(1, 'מעיל גשם', `${rw} ${when}`, rainWord(w.rain));
+    } else if (w.rain >= 2) it(1, 'מעיל גשם', `${rw} ${when}`, rainWord(w.rain), 'rain');
     if (B >= 200 && (wet >= 15 || w.past7 >= 40))
-      it(1, 'נעליים לבוץ ומים', `${fell}, ו-${kmBed(B)} מהמסלול עוברים בתוך ערוץ הנחל. יהיו מים, בוץ ושלוליות עמוקות.`, 'בוץ ומים בנחל');
-    else if (wet >= 20) it(1, 'נעליים לבוץ', `${fell} – יהיו בוץ ושלוליות בשבילים`, 'בוץ');
+      it(1, 'נעליים לבוץ ומים', `${fell}, וחלק מהמסלול עובר בתוך ערוץ הנחל. יהיו מים, בוץ ושלוליות עמוקות.`, 'בוץ ומים בנחל', 'water');
+    else if (wet >= 20) it(1, 'נעליים לבוץ', `${fell} – יהיו בוץ ושלוליות בשבילים`, 'בוץ', 'water');
     const L = Math.max(2, Math.ceil(dur / 60)), T = Math.round(w.tmax), hr = new Date().getHours();
-    if (w.tmax >= 36) it(2, 'לא ללכת בשעות החום', `צפויים עד ${T}°. אם בכל זאת – להתחיל ללכת עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, ולקחת לפחות ${L + 1} ליטר מים לאדם.`, `חם מאוד, עד ${T}°`);
-    else if (w.tmax >= 30) it(1, 'מים וכובע', `לפחות ${L} ליטר לאדם. צפויים עד ${T}°, ` + (w.tom || hr < 10 ? 'לכן כדאי להתחיל מוקדם ולסיים לפני הצהריים.' : 'וזה החלק החם של היום – ללכת לאט ולנוח בצל, או לדחות לשעות אחר הצהריים.'), `חם, עד ${T}°`);
+    // צל (v320): במסלול חשוף (פחות מ-30% בצל עצים) – החום מורגש יותר, ושמים לב כבר מ-28°
+    const exp = sh && sh.pct < 30, open = exp ? ' רוב הדרך בלי צל.' : '';
+    if (w.tmax >= 36) it(2, 'לא ללכת בשעות החום', `צפויים עד ${T}°.${open} אם בכל זאת – להתחיל ללכת עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, ולקחת לפחות ${L + 1} ליטר מים לאדם.`, `חם מאוד, עד ${T}°`, 'sun');
+    else if (w.tmax >= 30 || (exp && w.tmax >= 28)) it(1, 'מים וכובע', `לפחות ${L} ליטר לאדם. צפויים עד ${T}°,${open ? ' ורוב הדרך בלי צל –' : ''} ` + (w.tom || hr < 10 ? 'לכן כדאי להתחיל מוקדם ולסיים לפני הצהריים.' : 'וזה החלק החם של היום – ללכת לאט ולנוח בצל, או לדחות לשעות אחר הצהריים.'), `חם, עד ${T}°`, 'sun');
     // חושך: מסיימים אחרי השקיעה. הזמן – מתחילת ההליכה, לא מהיציאה מהבית
     if (dur) {
       const latest = w.sunset - dur * 60e3;
       if (!w.tom && Date.now() > latest)
-        it(1, 'פנס לכל אחד', `אם מתחילים ללכת עכשיו, תסיימו בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). או לבחור מסלול קצר יותר.`, 'תסיימו אחרי השקיעה');
-      else if (latest - Date.now() < 2 * 3600e3 || w.tom)
-        it(0, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לא כולל את הנסיעה למסלול.`, w.tom ? '' : `להתחיל ללכת עד ${hm(latest)}`);
+        it(1, 'פנס לכל אחד', `אם מתחילים ללכת עכשיו, תסיימו בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). או לבחור מסלול קצר יותר.`, 'תסיימו אחרי השקיעה', 'moon');
+      else if (latest - Date.now() < 2 * 3600e3 && !w.tom) // מגבלת שעה – הכנה, לא "טוב בלי תנאים"
+        it(1, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לא כולל את הנסיעה למסלול.`, `להתחיל ללכת עד ${hm(latest)}`, 'clock');
+      else if (w.tom)
+        it(0, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לא כולל את הנסיעה למסלול.`, '', 'clock');
     }
     out.sort((x, y) => y.lvl - x.lvl);
     return out[0]?.lvl === 2 ? out.filter((x) => x.lvl !== 1) : out;
@@ -3027,25 +3082,48 @@
   }
   const WARN_SVG = '<svg class="cw" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>';
   const STOP_SVG = '<svg class="cw" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></svg>';
+  // אייקונים של מזג האוויר והמסלול (v320, "אייקונים פשוטים בקו עדין וצבע אחד פשוט, סיאן-תכלת לגשם, שמש צהובה, רוח אפורה"):
+  // קו דק, וצבע אחד לכל סוג (`.ic-*` ב-style.css)
+  const WX_IC = {
+    sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+    cloud: '<path d="M7 17.5h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.2A3.8 3.8 0 0 0 7 17.5z"/>',
+    rain: '<path d="M7 13.5h10a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.9-1.1A3.5 3.5 0 0 0 7 13.5z"/><path d="M9 16.5l-1 3M13 16.5l-1 3M17 16.5l-1 3"/>',
+    wind: '<path d="M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 17h8"/>',
+    water: '<path d="M3 10c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0M3 15c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/>',
+    moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+    clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+    tree: '<path d="M12 21v-5.5"/><path d="M12 3.5c-3.3 0-5.5 2.6-5.5 5.6 0 3.3 2.6 6.4 5.5 6.4s5.5-3.1 5.5-6.4c0-3-2.2-5.6-5.5-5.6z"/>',
+    walk: '<circle cx="13" cy="4.5" r="1.6"/><path d="M10.5 21l2-6 2.5 2.5v3.5M8 12.5l1.5-4 3.5-1 2.5 3.5 2.5 1M12.5 15l-1-5.5"/>',
+  };
+  const wxIc = (k) => `<svg class="wi ic-${k}" viewBox="0 0 24 24" aria-hidden="true">${WX_IC[k]}</svg>`;
+  // השמיים ביום: גשם / מעונן / שמש (weather_code של Open-Meteo: 3 ומעלה – מעונן)
+  const skyOf = (d) => (d.rain >= 0.5 ? 'rain' : d.code >= 3 ? 'cloud' : 'sun');
+  // טמפרטורה כמנעד – "14–20°", תמיד משמאל לימין (המספר הנמוך משמאל)
+  const tRange = (d) => (d.tmin != null ? `⁦${Math.round(d.tmin)}–${Math.round(d.tmax)}°⁩` : `עד ${Math.round(d.tmax)}°`);
+  const WINDY = 30; // קמ"ש – "רוח חזקה" בשורה
   function condRender() {
     cond.line = null;
     const w = cond.wx && Date.now() - cond.wx.t < WX_MAX_AGE ? wxNow(cond.wx) : null;
+    cond.w = w;
     if (w) {
-      const items = condItems(w, cond.bed, condDur()), lvl = items.reduce((m, x) => Math.max(m, x.lvl), 0), day = w.tom ? 'מחר' : 'היום';
-      cond.items = items; cond.w = w; cond.lvl = lvl;
+      const items = condItems(w, cond.bed, condDur(), prof?.shadeSt), lvl = items.reduce((m, x) => Math.max(m, x.lvl), 0), day = w.tom ? 'מחר' : 'היום';
+      cond.items = items; cond.lvl = lvl;
       cond.title = [`טוב לצאת ${day}`, 'אפשר לצאת, עם הכנה', `לא מומלץ לצאת ${day}`][lvl];
-      let txt;
-      const tags = items.filter((x) => x.lvl === lvl && x.tag).map((x) => x.tag);
-      if (lvl === 2) txt = `לא לצאת${w.tom ? '' : ' היום'} · ${tags[0]}`;
-      else if (lvl === 1) txt = `אפשר לצאת · ${tags.slice(0, 2).join(', ')}${tags.length > 2 ? ' ועוד' : ''}`;
+      // השורה בדוק: ההכרעה, ואחריה הסיבות – כל אחת עם האייקון שלה
+      const seg = (ic, t) => `<span class="cs">${wxIc(ic)}${esc(t)}</span>`;
+      const tags = items.filter((x) => x.lvl === lvl && x.tag);
+      let head, segs;
+      if (lvl === 2) { head = `לא לצאת${w.tom ? '' : ' היום'}`; segs = [seg(tags[0].ic, tags[0].tag)]; }
+      else if (lvl === 1) { head = 'אפשר לצאת'; segs = tags.slice(0, 2).map((x) => seg(x.ic, x.tag)); if (tags.length > 2) segs.push('<span class="cs">ועוד</span>'); }
       else {
-        const tip = items.find((x) => x.tag);
-        txt = tip ? `טוב לצאת · ${tip.tag}` : `טוב לצאת${w.tom ? '' : ' היום'} · עד ${Math.round(w.tmax)}°, ${w.rain < 0.5 ? 'בלי גשם' : 'אולי טפטוף'}`;
+        head = `טוב לצאת${w.tom ? '' : ' היום'}`;
+        segs = [`<span class="cs">${wxIc(skyOf(w))}${tRange(w)}${w.rain >= 0.5 ? ' ' + esc(rainWord(w.rain)) : ''}</span>`];
       }
       // אחרי השקיעה – הבדיקה למחר, ו"מחר" בתחילת השורה (שלא יקראו אותה כהיום)
-      cond.line = { lvl, html: (w.tom ? 'מחר: ' : '') + [esc('✓ '), WARN_SVG, STOP_SVG][lvl] + esc(txt) };
+      cond.line = { lvl, html: (w.tom && lvl ? 'מחר: ' : '') + [esc('✓ '), WARN_SVG, STOP_SVG][lvl] + esc(head) + ' · ' + segs.join(', ') };
     }
     noteDraw();
+    if (sheetOpen() && pageI === PREP) refreshPrep();
   }
   async function condCheck() {
     const a = active, rt = route;
@@ -3059,25 +3137,60 @@
     if (active !== a) return;
     cond.wx = j; condRender();
   }
-  // הפירוט: ההכרעה, מה לעשות ולמה, ושורת נתונים קצרה (כל מספר – פעם אחת)
+  // ---- "לפני היציאה" – עמוד בספר לכל מסלול (v320; במקום החלון של v318): ההכרעה, היום ומחר, מה להכין ולמה,
+  // המסלול (צל, ערוץ הנחל, זמן), הגעה, ומקור. נגיעה בשורה בדוק – הספר בעמוד הזה; ✦ – הסיפור; ספר פתוח – מתחלף
+  const PREP = -1;
+  const hasPrep = () => !!(active && route && (cond.w || story?.park));
+  function prepHtml() {
+    const w = cond.w, P = [];
+    const sym = w ? [`<svg class="wi ic-ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16 9.5"/></svg>`, WARN_SVG, STOP_SVG][cond.lvl] : '';
+    P.push(`<header><div class="pp-kick">לפני היציאה</div><h3 class="pp-v w${w ? cond.lvl : 0}">${w ? sym + esc(cond.title) : esc(active.name || '')}</h3></header>`);
+    if (w) {
+      const rain = (v) => (v < 0.5 ? 'בלי גשם' : rainWord(v));
+      const card = (name, d, sun) => `<div class="pp-day"><div class="pp-dn">${name}</div><div class="pp-t">${wxIc(skyOf(d))}${tRange(d)}</div>`
+        + `<div>${esc(rain(d.rain))}</div>${d.wind >= WINDY ? `<div>${wxIc('wind')}רוח חזקה</div>` : ''}${sun ? `<div>${esc(sun)}</div>` : ''}</div>`;
+      P.push('<div class="pp-days">' + card(w.tom ? 'מחר' : 'היום', w, `${w.tom ? `זריחה ${hm(w.sunrise)} · ` : ''}שקיעה ${hm(w.sunset)}`)
+        + (w.tom2 ? card(w.tom ? 'מחרתיים' : 'מחר', w.tom2) : '') + '</div>');
+      const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'אין צורך בהכנה מיוחדת', why: 'לא צפוי גשם ולא חם מדי' }, ...cond.items];
+      P.push(`<section class="pp-sec"><h4>${cond.lvl === 2 ? 'מה לעשות' : 'מה להכין'}</h4><ul class="pp-items">`
+        + items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('') + '</ul></section>');
+    }
+    // המסלול: צל, ערוץ הנחל, זמן ההליכה
+    const R = [], st = prof?.shadeSt, bed = cond.bed;
+    if (st) {
+      // במילים, בלי אחוז ("בערך 87%" – מספר מדויק עם "בערך" סותר)
+      const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'מעט צל עצים' : 'כמעט בלי צל';
+      R.push(`${wxIc('tree')}<span>${pw}<small class="pp-leg">בפס שמתחת לגרף: <i class="lg-s"></i>צל <i class="lg-e"></i>שמש</small></span>`);
+      const ex = st.exposed;
+      if (st.pct >= 10 && ex.len >= 300) R.push(`${wxIc('sun')}הקטע הארוך ביותר בשמש: ${Geo.fmtDist(ex.len)}${ex.gain >= 30 ? `, בעלייה של ${Math.round(ex.gain)} מ'` : ''}`);
+    }
+    if (bed?.bed >= 50) R.push(`${wxIc('water')}${kmBed(bed.bed)} בתוך ערוץ הנחל`);
+    const dur = condDur();
+    if (dur) R.push(`${wxIc('walk')}${durWords(dur)} הליכה (בלי זמן למנוחות)`);
+    if (R.length) P.push(`<section class="pp-sec"><h4>המסלול</h4><ul class="pp-route">${R.map((x) => `<li>${x}</li>`).join('')}</ul></section>`);
+    P.push(arriveHtml());
+    const src = [];
+    if (w) { const age = Math.round((Date.now() - cond.wx.t) / 60000); src.push(`התחזית: Open-Meteo, עודכנה ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}`); }
+    if (st) src.push('נתוני הצל: ESA');
+    if (src.length) P.push(`<p class="pp-src">${src.map(esc).join(' · ')}</p>`);
+    return `<article class="ss-ch ss-prep" data-i="${PREP}">${P.join('')}</article>`;
+  }
+  // משך במילים: "כשעה וחצי", "כ-3 שעות ורבע", "כ-40 דקות"
+  function durWords(min) {
+    if (min < 50) return `כ-${Math.max(5, Math.round(min / 5) * 5)} דקות`;
+    const q = Math.round(min / 15), h = Math.floor(q / 4), r = q % 4;
+    const hw = h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שעות`;
+    return (h <= 2 ? 'כ' : 'כ-') + hw + ['', ' ורבע', ' וחצי', ' ושלושה רבעים'][r];
+  }
+  function refreshPrep() {
+    const pg = sPages.querySelector('.ss-page:not(.out) .ss-prep');
+    if (pg) pg.outerHTML = prepHtml();
+  }
+  // נגיעה בשורה: הספר נפתח בעמוד "לפני היציאה"; פתוח בעמוד אחר – מתחלף אליו; פתוח בו – נסגר
   $('r-note').addEventListener('click', () => {
     if (!cond.line || routeNote.m) return;
-    const w = cond.w, d = $('cond-dlg');
-    $('cd-title').textContent = cond.title;
-    $('cd-title').className = 'w' + cond.lvl;
-    const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'אין צורך בהכנה מיוחדת', why: 'לא צפוי גשם ולא חם מדי' }, ...cond.items];
-    $('cd-items').innerHTML = items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('');
-    const rain = (v) => (v < 0.5 ? 'בלי גשם' : `${rainWord(v)} (${mm(v)})`);
-    const wet = w.past3 + w.night;
-    const rows = [
-      `${w.tom ? 'מחר' : 'היום'}: עד ${Math.round(w.tmax)}°, ${rain(w.rain)} · ${w.tom ? `זריחה ${hm(w.sunrise)}, ` : ''}שקיעה ${hm(w.sunset)}`,
-      w.tom2 ? `${w.tom ? 'מחרתיים' : 'מחר'}: עד ${Math.round(w.tom2.tmax)}°, ${w.tom2.rain < 0.5 ? 'בלי גשם' : rainWord(w.tom2.rain)}` : '',
-      wet >= 5 ? `בשלושת הימים האחרונים ירדו ${mm(wet)} גשם` : '',
-    ].filter(Boolean);
-    $('cd-rows').innerHTML = rows.map((r) => `<div>${esc(r)}</div>`).join('');
-    const age = Math.round((Date.now() - cond.wx.t) / 60000);
-    $('cd-src').textContent = `מקור התחזית: Open-Meteo · עודכנה ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}`;
-    d.showModal();
+    if (!sheetOpen()) return openSheet(PREP);
+    if (pageI === PREP) closeSheet(); else showPage(PREP, -1);
   });
   // התחזית מתעדכנת: בחזרה לאפליקציה, וכל עוד המסלול פתוח – בדיקה כל 10 דק' (רשת – רק כשהתשובה בת שעה; בינתיים
   // מתעדכנים "לצאת עד" והמעבר למחר אחרי השקיעה)
@@ -4285,7 +4398,7 @@
     const nx = story && active?.nav && storyNext();
     const here = !!(nx && nx.d <= 40);
     b.classList.toggle('here', here);
-    b.classList.toggle('on', !!story && sheetOpen());
+    b.classList.toggle('on', !!story && sheetOpen() && pageI !== PREP);
     nb.hidden = !nx;
     nb.classList.toggle('here', here);
     if (nx) $('st-name').textContent = `✦ ${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}`;
@@ -4303,7 +4416,7 @@
   // ✦ – הספר (נגיעה שוב / "חזור" – נסגר); הנקודה הבאה (בניווט) – הספר בפרק שלה. הספר לא מתחיל ניווט – זה ▶
   $('st-chip').addEventListener('click', () => {
     if (!story) return;
-    if (sheetOpen()) return closeSheet();
+    if (sheetOpen()) return pageI === PREP ? showPage(sheetPage(), 1) : closeSheet();
     openSheet(sheetPage());
   });
   $('st-next').addEventListener('click', () => { const nx = storyNext(); if (nx) openSheet(nx.i); });
@@ -4440,7 +4553,8 @@
   const sheet = $('story-sheet'), sPages = sheet.querySelector('.ss-pages'), sNote = sheet.querySelector('.ss-note');
   const sheetOpen = () => !sheet.hidden;
   let sheetFollow = false; // בניווט: המעקב אחרי המיקום מושהה בזמן הקריאה, וחוזר בסגירה
-  let pageI = -1;
+  let pageI = null; // העמוד הפתוח: PREP (-1) – "לפני היציאה", 0… – נקודות הסיפור
+  const pgMin = () => (hasPrep() ? PREP : 0), pgMax = () => (story ? story.pts.length - 1 : PREP);
   const rtl = () => getComputedStyle(document.documentElement).direction === 'rtl';
   const sec = (title, inner) => `<section><h4>${title}</h4>${inner}</section>`;
   // פרק עם שכבות: הפסקה הראשונה תמיד גלויה, השאר מאחורי "להרחבה", ובסוף הטקסט המורחב "לצמצום" (v315).
@@ -4473,8 +4587,14 @@
     const [lon, lat] = pk.coord, android = /Android/i.test(navigator.userAgent);
     const url = android ? `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(pk.name.replace(/[()]/g, ''))})`
       : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
-    return `<section class="ss-park"><h4>הגעה</h4><p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>${walk}
-      <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}ניווט לחניה</a></section>`;
+    return `<section class="ss-park"><h4>הגעה</h4>${pk.name ? `<p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>` : ''}${walk}
+      <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}${pk.name ? 'ניווט לחניה' : 'ניווט לתחילת המסלול'}</a></section>`;
+  }
+  // "הגעה" בעמוד "לפני היציאה": החניה של הסיפור, ובמסלול אחר – ניווט לתחילת המסלול
+  function arriveHtml() {
+    const go = story ? `<button class="pp-story">${STORY_SVG}סיפור המסלול</button>` : '';
+    if (story?.park) return parkHtml(story.park) + go;
+    return (route?.pts?.length ? parkHtml({ coord: route.pts[0], name: '' }) : '') + go;
   }
   function chapterHtml(p, i) {
     const ele = storyEle(p);
@@ -4489,7 +4609,7 @@
     return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
       <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div></header>
       <div class="ss-meta">${meta}</div>
-      ${i === 0 && story.park ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
+      ${i === 0 && story.park && !hasPrep() ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
         p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
         xsec('geology', 'גיאולוגיה', [i === 0 && story.land, p.geology].filter(Boolean).join('\n\n'))}${
         xsec('nature', 'טבע', [i === 0 && story.nature, p.nature].filter(Boolean).join('\n\n'), speciesHtml([...(i === 0 ? story.species : []), ...(p.species || [])]))}${
@@ -4521,12 +4641,14 @@
     });
   }
   function setSel(i) {
+    if (i === PREP) i = -1;
     if (!story || story.sel === i) return;
     story.sel = i; drawStory(); renderRouteInfo();
   }
   function makePage(i) {
     const pg = document.createElement('div');
     pg.className = 'ss-page';
+    if (i === PREP) { pg.innerHTML = prepHtml(); return pg; }
     pg.innerHTML = chapterHtml(story.pts[i], i);
     loadHero(pg.firstElementChild);
     pg.querySelectorAll('img[data-sp]').forEach((im) => spImg(im.dataset.sp).then((u) => { if (u) im.src = u; else im.remove(); }));
@@ -4534,11 +4656,11 @@
   }
   // מעבר לעמוד i; dir: 1 – הבא, -1 – הקודם, 0 – בלי הנפשה. בעברית העמוד הבא נכנס משמאל והנוכחי יוצא ימינה (כמו האצבע)
   function showPage(i, dir = 0) {
-    if (!story || i < 0 || i >= story.pts.length) return;
+    if (i < pgMin() || i > pgMax()) return;
     const old = sPages.querySelector('.ss-page:not(.out)');
     const nu = makePage(i);
     sPages.appendChild(nu);
-    pageI = i; setSel(i);
+    pageI = i; setSel(i); renderStoryBtn();
     if (!dir || !old) { old?.remove(); return; }
     const sgn = (rtl() ? 1 : -1) * dir; // לאן זז התוכן: 1 – ימינה
     nu.style.transform = `translateX(${-sgn * 100}%)`;
@@ -4566,7 +4688,7 @@
         else { if (Math.abs(dy) > 10) g = null; return; }
       }
       const W = sPages.clientWidth, next = rtl() ? dx > 0 : dx < 0, to = pageI + (next ? 1 : -1);
-      const can = to >= 0 && to < story.pts.length;
+      const can = to >= pgMin() && to <= pgMax();
       if (g.to !== to) { g.nb?.remove(); g.nb = null; g.to = to; if (can) { g.nb = makePage(to); g.nb.style.transition = 'none'; sPages.appendChild(g.nb); } }
       g.pg.style.transition = 'none';
       g.pg.style.transform = `translateX(${can ? dx : dx * 0.25}px)`;
@@ -4585,7 +4707,7 @@
         st.pg.classList.add('out');
         st.pg.style.transform = `translateX(${Math.sign(dx) * W}px)`;
         st.nb.style.transform = 'translateX(0)';
-        pageI = st.to; setSel(st.to);
+        pageI = st.to; setSel(st.to); renderStoryBtn();
         setTimeout(() => st.pg.remove(), 300);
       } else {
         st.pg.style.transform = 'translateX(0)';
@@ -4595,6 +4717,7 @@
     sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
     sPages.addEventListener('click', (e) => {
       if (e.target.closest('button.ss-next')) return showPage(pageI + 1, 1);
+      if (e.target.closest('button.pp-story')) return showPage(0, 1);
       const tg = e.target.closest('button.ss-tg');
       if (!tg) return;
       const x = tg.closest('.ss-x'), pg = tg.closest('.ss-page'), open = tg.classList.contains('ss-exp');
@@ -4668,7 +4791,7 @@
   // הכנת הספר בעמוד i, סגור (p = 1) ומוכן להיפתח – בהנפשה (openSheet) או עם האצבע (משיכה למעלה מהדוק)
   function prepSheet(i = 0) {
     sPages.replaceChildren();
-    story.sel = -1;
+    if (story) story.sel = -1;
     showPage(i);
     const wasOpen = sheetOpen() && bk.p < 1;
     sheetClosing = false;
@@ -4677,7 +4800,7 @@
     sheet.hidden = false;
     document.body.classList.add('story-open');
     map.stop(); clearTimeout(farTimer); // המפה נעצרת מתחת לספר
-    $('st-chip').classList.add('on');
+    renderStoryBtn();
     if (!wasOpen) { bk.p = 1; bookMeasure(); bookApply(1); }
   }
   // הספר נפתח (בסוף הנפשה או משיכה): בניווט – המעקב מושהה בזמן הקריאה
@@ -4686,7 +4809,7 @@
     setTimeout(syncBack);
   }
   function openSheet(i = 0) {
-    if (!story) return;
+    if (i === PREP ? !hasPrep() : !story) return;
     prepSheet(i);
     bookAnim(0);
     sheetOpened();
@@ -4703,7 +4826,7 @@
     if (!sheetOpen() || (sheetClosing && !now)) return;
     const done = () => {
       sheetClosing = false;
-      sheet.hidden = true; sPages.replaceChildren(); pageI = -1; sNote.hidden = true;
+      sheet.hidden = true; sPages.replaceChildren(); pageI = null; sNote.hidden = true;
       bookReset();
       document.body.classList.remove('story-open');
       if (story) { story.sel = -1; drawStory(); renderRouteInfo(); }
