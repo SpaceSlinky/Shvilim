@@ -306,6 +306,9 @@
       { id: 'sat-top', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מסלול פעיל: המפה מתחתיו דוהה, והמסלול מצויר בצבעי השבילים עם מסגרת לבנה (בלי קו מתאר כהה)
       { id: 'dim', type: 'fill', source: 'dim', layout: { visibility: 'none' }, paint: { 'fill-color': '#e6e1d1', 'fill-opacity': 0.55 } },
+      // טווח בגרף (שתי אצבעות, ונשאר אחרי העזיבה): רצועה רחבה ושקופה לאורך המסלול בין שני קווי הקצה, מתחת לקו
+      { id: 'scrub-band', type: 'line', source: 'scrub', filter: ['==', ['get', 'k'], 'band'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: { 'line-color': '#1f2a33', 'line-opacity': 0.18, 'line-width': 20, 'line-offset': SHARED_OFFSET } },
       { id: 'route-casing', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#3a3a3a', '#ffffff'], 'line-width': zw(4, 8.5), 'line-offset': SHARED_OFFSET } },
@@ -477,6 +480,7 @@
     // העמעום – בצבע הרקע של המפה: המפה דוהה אל הרקע שלה (כמו שקיפות), ולא משטח לבן/שחור מעליה (ביום – "בהיר מרקע המפה")
     ['dim', 'fill-color', '#e6e1d1', '#15191e'],
     ['route-walked', 'line-color', '#ffffff', '#1b1f24'],
+    ['scrub-band', 'line-color', '#1f2a33', '#ffffff'],
   ];
   for (const t of THEME.slice()) if (t[0] === 'ov-coast' || t[0] === 'ov-border') THEME.push(['ovh-' + t[0].slice(3), ...t.slice(1)]);
   // פתיחה בתמה האחרונה: הצבעים של הלילה כבר בסגנון ההתחלתי – בלי הבזק בהיר
@@ -2128,7 +2132,7 @@
     if (a.nav) { startGps(); setFollow(true); }
     updateStatus();
     prof = null;
-    clearScrub();
+    clearScrub(); resetRange();
     loadProfile();
   }
   // prof: null – מחשב; false – נכשל (אין נתוני גובה); אחרת – הפרופיל. כשנכשל – מנסים שוב כשהאינטרנט חוזר
@@ -2143,7 +2147,7 @@
       if (p) Elev.shadeOf(p.pts).then((sh) => {
         if (active !== a || prof !== p || !sh) return;
         p.shade = smoothShade(sh); p.shadeSt = shadeStats(p);
-        drawRouteProfile();
+        drawRouteProfile(); // גם "גרף • צל" מופיע
         if (cond.key === a) condRender();
       }).catch(() => {});
     });
@@ -2201,7 +2205,7 @@
     map.getSource('wpts').setData(empty);
     setStory(null);
     setWalked(null);
-    clearScrub();
+    clearScrub(); resetRange();
     applyLayers();
     renderDock();
     await db.del('active');
@@ -2360,6 +2364,21 @@
     stop(prevX, last);
     return { line, fill };
   }
+  // הגרף לפי הצל (מצב "גרף • צל"): בצל – אפור-צפחה כהה (כמו צל), בשמש – צהוב; לא ידוע – אפור בהיר. הקו והמילוי
+  function shadeFill(g, p, X, W, night) {
+    const C = night ? { 1: ['157,178,196', 0.3], 0: ['255,204,85', 0.24], 255: ['150,156,162', 0.14] }
+      : { 1: ['74,92,110', 0.34], 0: ['222,158,30', 0.3], 255: ['150,156,162', 0.14] };
+    const line = g.createLinearGradient(0, 0, W, 0), fill = g.createLinearGradient(0, 0, W, 0), sh = p.shade;
+    const stop = (x, v) => { const o = Math.max(0, Math.min(1, x / W)), [rgb, a] = C[v]; line.addColorStop(o, `rgb(${rgb})`); fill.addColorStop(o, `rgba(${rgb},${a})`); };
+    let i0 = 0;
+    for (let i = 1; i <= sh.length; i++) {
+      if (i < sh.length && sh[i] === sh[i0]) continue;
+      const x0 = i0 === 0 ? 0 : X(p.dist[i0]), x1 = i === sh.length ? W : X(p.dist[i]);
+      stop(x0, sh[i0]); stop(x1, sh[i0]); // קצוות חדים
+      i0 = i;
+    }
+    return { line, fill };
+  }
   // marks.at – ההתקדמות (מה שעברת דהוי); marks.touch – האצבע (הקטע עד אליה בכתום, והגובה בנקודה)
   function drawProfile(canvas, p, marks = {}) {
     const dpr = devicePixelRatio || 1;
@@ -2401,7 +2420,7 @@
     const xAt = marks.at != null ? X(marks.at) : xs;
     g.lineWidth = 2;
     // מה שנשאר: ירוק, ובעליות – לפי כמה הן תלולות, מירוק דרך צהוב וכתום עד אדום (`gradeFill`); ירידות – ירוק
-    const slope = gradeFill(g, p, X, W, night);
+    const slope = marks.mode === 'shade' && p.shade ? shadeFill(g, p, X, W, night) : gradeFill(g, p, X, W, night);
     band(xAt, W, () => {
       area(); g.fillStyle = slope.fill; g.fill();
       line(); g.strokeStyle = slope.line; g.stroke();
@@ -2501,23 +2520,9 @@
         g.fillText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'", x, 12);
       }
     }
-    // צל לאורך המסלול: פס דק בתחתית הגרף – ירוק כהה בצל (עצים), בהיר בשטח חשוף; לא ידוע – כלום
-    if (p.shade && canvas.id === 'ri-profile') {
-      const sh = p.shade, h = 4;
-      const cols = night ? ['rgba(255,214,120,.55)', '#4caf50'] : ['rgba(214,160,40,.55)', '#2e7d4f'];
-      let i0 = 0;
-      for (let i = 1; i <= sh.length; i++) {
-        if (i < sh.length && sh[i] === sh[i0]) continue;
-        if (sh[i0] !== 255) {
-          const x0 = i0 === 0 ? xs : X(p.dist[i0]), x1 = i === sh.length ? xe : X(p.dist[i]);
-          if (x1 >= 0 && x0 <= W) { g.fillStyle = cols[sh[i0]]; g.fillRect(x0, H - h, x1 - x0 + 0.5, h); }
-        }
-        i0 = i;
-      }
-    }
     // בזום: פס דק בתחתית – כל המסלול, והקטע שרואים מודגש (איפה אני בתוך המסלול)
     if (marks.view) {
-      const bx = (d) => 10 + (d / (p.total || 1)) * (W - 20), y = H - (p.shade ? 8.5 : 4.5);
+      const bx = (d) => 10 + (d / (p.total || 1)) * (W - 20), y = H - 4.5;
       g.lineCap = 'round'; g.lineWidth = 3;
       g.strokeStyle = night ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.14)';
       g.beginPath(); g.moveTo(bx(0), y); g.lineTo(bx(p.total), y); g.stroke();
@@ -2532,10 +2537,12 @@
   function attachScrub(canvas, getProfile, onPick, onEnd, getView) {
     canvas.style.touchAction = 'none';
     const fingers = new Map();
+    // שתי אצבעות: כשהראשונה עוזבת – הטווח נשאר (לא הופך לאצבע אחת), ובסוף – onEnd(הטווח)
+    let multi = false, lastR = null;
     const emit = () => {
       const v = [...fingers.values()];
-      if (v.length >= 2) onPick(Math.min(v[0], v[1]), Math.max(v[0], v[1]));
-      else if (v.length) onPick(v[0]);
+      if (v.length >= 2) { multi = true; lastR = [Math.min(v[0], v[1]), Math.max(v[0], v[1])]; onPick(lastR[0], lastR[1]); }
+      else if (v.length && !multi) onPick(v[0]);
     };
     const toD = (e) => {
       const p = getProfile();
@@ -2559,7 +2566,8 @@
     });
     for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => {
       if (!fingers.delete(e.pointerId)) return;
-      if (fingers.size) emit(); else onEnd?.();
+      if (fingers.size) emit();
+      else { const r = multi ? lastR : null; multi = false; lastR = null; onEnd?.(r); }
     });
   }
 
@@ -2683,7 +2691,7 @@
     const ra = profToRoute(p, r, a), rb = profToRoute(p, r, b);
     const feats = [];
     const mark = (d, k) => { const at = pieceAt(segs, d) || routeAt(r, d); if (at) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at.p }, properties: { k, rot: at.brg } }); };
-    if (both) { mark(ra, 'scrub-tick'); mark(rb, 'scrub-tick'); } else mark(rb, 'scrub-chev');
+    if (both) { feats.push(...overlayFeatures(segs, ra, rb, 'band')); mark(ra, 'scrub-tick'); mark(rb, 'scrub-tick'); } else mark(rb, 'scrub-chev');
     map.getSource('scrub')?.setData({ type: 'FeatureCollection', features: feats });
   }
   function clearScrub() { scrub = null; setScrubMap(null); }
@@ -2785,12 +2793,13 @@
     $('r-back').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'חזרה לרשימת המסלולים');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
-    if (scrub && prof && scrub.a != null) {
-      // שתי אצבעות: הטווח שביניהן
-      const L = legInfo(prof, scrub.a, scrub.b, bike, active.segs);
+    const rg = scrub?.a != null ? scrub : !scrub && sel ? sel : null;
+    if (rg && prof) {
+      // שתי אצבעות: הטווח שביניהן (גם אחרי העזיבה – `sel`)
+      const L = legInfo(prof, rg.a, rg.b, bike, active.segs);
       setStats([['טווח', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)],
-        ['הפרש גובה', signed(eleAt(prof, scrub.b) - eleAt(prof, scrub.a))]], true);
-      setScrubMap(active.segs, route, prof, scrub.a, scrub.b, true);
+        ['הפרש גובה', signed(eleAt(prof, rg.b) - eleAt(prof, rg.a))]], true);
+      setScrubMap(active.segs, route, prof, rg.a, rg.b, true);
     } else if (scrub && prof) {
       // האצבע על הגרף: מהמיקום שלך (בניווט, אם הנקודה לפניך) או מתחילת המסלול
       const from = atP != null && atP <= scrub.b ? atP : 0;
@@ -2807,69 +2816,69 @@
       setStats([['אורך', Geo.fmtDist(total)], ['↗ עלייה', prof ? mtr(prof.gain) : wait], ['↘ ירידה', prof ? mtr(prof.loss) : wait],
         ['⏱ זמן', t != null ? fmtTime(t) : wait]]);
     }
-    profMarks = { at: atP, touch: scrub?.b, from: scrub?.a, story: storyMarks() };
-    profView = routeView();
+    profMarks = { at: atP, touch: scrub ? scrub.b : sel?.b, from: scrub ? scrub.a : sel?.a, story: storyMarks() };
+    profView = zoomStack.length ? zoomStack[zoomStack.length - 1] : null;
     drawRouteProfile();
     renderStoryBtn();
   }
-  // הגרף בדוק מראה את מה שהמפה מראה (זום אופקי בלי מחווה חדשה): כשמתקרבים במפה – רק הקטע של המסלול שעל המסך;
-  // כשכל המסלול על המסך – כולו. פס דק בתחתית הגרף – איפה הקטע בתוך המסלול
-  let profMarks = {}, profView = null, pvRaf = 0, pvSamp = null;
-  const drawRouteProfile = () => drawProfile($('ri-profile'), prof, { ...profMarks, view: profView });
-  function routeView() {
-    if (!route || !prof || route.pts.length < 2 || !map) return null;
-    // נקודות לאורך המסלול כל ~20 מ' (מחושב פעם אחת למסלול)
-    // (גם באמצע קטע ישר וארוך – לפעמים 200 מ' בין שתי נקודות של הקו)
-    if (pvSamp?.route !== route) {
-      const pts = [], P = route.pts, C = route.cum;
-      for (let i = 0; i < P.length; i++) {
-        if (i) {
-          const L = C[i] - C[i - 1], n = Math.floor(L / 20);
-          for (let k = 1; k < n; k++) { const f = k / n; pts.push([[P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f], C[i - 1] + L * f]); }
-        }
-        pts.push([P[i], C[i]]);
-      }
-      pvSamp = { route, pts };
-    }
-    // מה שרואים: המסך מעל הדוק. מסלול שנכנס למסך כמה פעמים (מעגל, הלוך-חזור) – הקטע הרציף הקרוב למרכז
-    const c = map.getContainer(), W = c.clientWidth, dk = $('dock');
-    const H = Math.min(c.clientHeight, dk ? dk.getBoundingClientRect().top - c.getBoundingClientRect().top : 1e9);
-    const cx = W / 2, cy = H / 2;
-    const runs = []; let run = null;
-    let prevIn = false;
-    for (const [pt, d] of pvSamp.pts) {
-      const q = map.project(pt), inside = q.x >= 0 && q.x <= W && q.y >= 0 && q.y <= H;
-      if (inside) {
-        const r2 = (q.x - cx) ** 2 + (q.y - cy) ** 2;
-        if (run && (prevIn || d - run.b < 150)) { run.b = d; run.r = Math.min(run.r, r2); } // רציף, או יציאה קצרה מהמסך – אותו קטע
-        else runs.push((run = { a: d, b: d, r: r2 }));
-      }
-      prevIn = inside;
-    }
-    let a = Infinity, b = -Infinity;
-    if (runs.length) { const best = runs.reduce((x, y) => (y.r < x.r ? y : x)); a = best.a; b = best.b; }
-    const T = route.total || 1, k = prof.total / T;
-    if (a === Infinity || (a <= 0.02 * T && b >= 0.98 * T)) return null; // לא על המסך / כולו – כל המסלול
-    const MIN = Math.min(T, 300); // לא פחות מ-300 מ' לרוחב הגרף
-    if (b - a < MIN) { const m = (a + b) / 2; a = Math.max(0, Math.min(T - MIN, m - MIN / 2)); b = a + MIN; }
-    return [a * k, b * k];
+  // זום בגרף – רק כשמבקשים (v324, "אם מסמנים טווח הוא צריך להישאר… זכוכית מגדלת בשורת הפעולות"; פעם: הגרף הראה
+  // לבד את מה שעל המסך – "לא מרגיש מספיק אינטואיטיבי"): טווח בשתי אצבעות נשאר אחרי העזיבה (`sel`), על המפה – רצועה
+  // שקופה בין שני קווי הקצה, והמפה מתקרבת ברכות לטווח; 🔍+ – הגרף מראה רק אותו (`zoomStack`; בתוך זום אפשר לסמן
+  // שוב ולהיכנס עוד), 🔍− – כל המסלול. פס דק בתחתית הגרף – איפה הקטע בתוך המסלול
+  let profMarks = {}, profView = null, sel = null, zoomStack = [];
+  let graphMode = localStorage.getItem('graphMode') === 'shade' ? 'shade' : 'grade'; // צבע הגרף: עליות / צל
+  const drawRouteProfile = () => { drawProfile($('ri-profile'), prof, { ...profMarks, view: profView, mode: graphMode }); syncGraphBtns(); };
+  function resetRange() { sel = null; zoomStack = []; profView = null; }
+  // המפה – ברכות למעטפת של קטע במסלול (בניווט – המעקב נעצר, וחוזר לבד אחרי 8 שנ' כמו בהזזה ביד)
+  function fitRange(a, b) {
+    if (!route || !prof) return;
+    const ra = profToRoute(prof, route, a), rb = profToRoute(prof, route, b), pts = [];
+    for (let i = 0; i < route.pts.length; i++) if (route.cum[i] >= ra && route.cum[i] <= rb) pts.push(route.pts[i]);
+    for (const d of [ra, rb]) { const at = routeAt(route, d); if (at) pts.push(at.p); }
+    if (pts.length < 2) return;
+    if (follow) setFollow(false);
+    map.fitBounds(Geo.bounds(pts), { padding: { top: 60, bottom: $('dock').offsetHeight + 40, left: 50, right: 76 }, maxZoom: 17, duration: 1200, easing: SOFT });
   }
-  const sameView = (u, v) => (!u && !v) || (u && v && Math.abs(u[0] - v[0]) < 1 && Math.abs(u[1] - v[1]) < 1);
-  map.on('move', () => {
-    if (pvRaf || !active || !prof || dockMode() !== 'route') return;
-    pvRaf = requestAnimationFrame(() => {
-      pvRaf = 0;
-      if (!dock.open) return; // הגרף סגור – יחושב כשנפתח (renderRouteInfo)
-      const v = routeView();
-      if (sameView(v, profView)) return;
-      profView = v;
-      drawRouteProfile();
-    });
-  });
+  function zoomIn() {
+    if (!sel) return;
+    zoomStack.push([sel.a, sel.b]);
+    profView = [sel.a, sel.b];
+    sel = null; setScrubMap(null); // הטווח עבר לגרף – על המפה בלי הרצועה
+    renderRouteInfo();
+  }
+  function zoomOut() {
+    resetRange(); setScrubMap(null);
+    renderRouteInfo();
+    if (!active?.nav) fitRoute({ duration: 1200, easing: SOFT });
+  }
+  // 🔍 – יש טווח: + (אפור, להגדלה); בזום בלי טווח: − (ירוק – פעיל, חזרה לכל המסלול); אחרת – אין
+  // "צבע • שיפוע" / "צבע • צל" – מה שהגרף מראה עכשיו; רק כשהגרף פתוח ויש נתוני צל
+  function syncGraphBtns() {
+    const z = $('r-zoom'), gm = $('ri-gmode');
+    if (!z || !gm) return;
+    const zin = !!sel, zout = !sel && zoomStack.length > 0;
+    z.hidden = !(zin || zout);
+    z.classList.toggle('on', zout);
+    z.classList.toggle('out', zout);
+    z.setAttribute('aria-label', zout ? 'חזרה לכל המסלול בגרף' : 'הגדלת הטווח בגרף');
+    gm.textContent = graphMode === 'shade' ? 'צבע • צל' : 'צבע • שיפוע';
+    gm.style.visibility = dock.open && prof?.shade && $('st-next').hidden ? '' : 'hidden'; // בניווט בסיפור – הנקודה הבאה במקומו
+  }
   attachScrub($('ri-profile'), () => prof, (a, b) => {
+    sel = null; // נגיעה חדשה בגרף – הטווח הקודם מתבטל
     scrub = b == null ? { b: a } : { a, b };
     renderRouteInfo();
-  }, () => { clearScrub(); renderRouteInfo(); }, () => profView);
+  }, (r) => {
+    clearScrub();
+    if (r && prof && r[1] - r[0] > Math.min(40, prof.total / 50)) { sel = { a: r[0], b: r[1] }; fitRange(r[0], r[1]); }
+    renderRouteInfo();
+  }, () => profView);
+  $('r-zoom').addEventListener('click', () => (sel ? zoomIn() : zoomOut()));
+  $('ri-gmode').addEventListener('click', () => {
+    graphMode = graphMode === 'shade' ? 'grade' : 'shade';
+    try { localStorage.setItem('graphMode', graphMode); } catch { /* ignore */ }
+    drawRouteProfile();
+  });
 
   // יציאה – מכותרת הדוק: בניווט – עוצרים את הניווט; אחרת – חוזרים לרשימה, כמו שהייתה
   async function exitRoute() {
@@ -3175,7 +3184,7 @@
     if (st) {
       // במילים, בלי אחוז ("בערך 87%" – מספר מדויק עם "בערך" סותר)
       const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'רוב הדרך בשמש, עם קטעי צל' : 'כל הדרך בשמש';
-      R.push(`${wxIc('tree')}<span>${pw}<small class="pp-leg">בפס שמתחת לגרף: <i class="lg-s"></i>צל <i class="lg-e"></i>שמש</small></span>`);
+      R.push(`${wxIc('tree')}<span>${pw}<small class="pp-leg">בגרף (צבע • צל): <i class="lg-s"></i>צל עצים <i class="lg-e"></i>שמש</small></span>`);
       const ex = st.exposed;
       if (st.pct >= 10 && ex.len >= 300) R.push(`${wxIc('sun')}הקטע הארוך ביותר בשמש: ${Geo.fmtDist(ex.len)}${ex.gain >= 30 ? `, בעלייה של ${Math.round(ex.gain)} מ'` : ''}`);
     }
@@ -5602,7 +5611,7 @@
   function setDockOpen(on) {
     const from = more.offsetHeight;
     dock.open = on;
-    if (!on) clearScrub();
+    if (!on) { clearScrub(); resetRange(); }
     renderDock(); // התוכן מצויר גם כשהוא סגור, כדי שאפשר יהיה למדוד אותו
     const to = on ? more.scrollHeight : 0;
     more.style.transition = 'none';
@@ -5671,6 +5680,8 @@
   function dockBack() {
     const m = dockMode();
     if (m === 'route') {
+      if (sel) { sel = null; setScrubMap(null); return renderRouteInfo(); } // הטווח בגרף
+      if (zoomStack.length) return zoomOut(); // הזום בגרף
       if (dock.open) return setDockOpen(false); // הגרף
       if (active?.nav) return ask('לעצור את הניווט?', 'עצור', stopNav); // שומרים מעצירה בטעות
       return exitRoute(); // לרשימה, כמו שהייתה

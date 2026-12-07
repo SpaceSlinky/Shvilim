@@ -793,6 +793,10 @@ html.ui-dark body .r-icons .rgo.nav, html.ui-dark body .r-icons .st.on, html.ui-
 .r-icons .pace-t { margin-inline-start: auto; border: 0; background: none; font: inherit; font-size: 13px; color: #777; padding: 6px 4px; cursor: pointer; white-space: nowrap; }
 html.ui-dark body .r-icons .pace-t { color: #a9b0b6; }
 .r-icons .pace-t[hidden] { display: none; }
+/* 🔍 – בזום: מינוס, ירוק (פעיל) */
+.r-icons .rzoom.out .zi-v { display: none; }
+.r-icons .rzoom.on { color: #2e7d4f; }
+html.ui-dark body .r-icons .rzoom.on { color: #81c784; }
 .r-icons .st-next { margin-inline-start: auto; min-width: 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: inherit; padding: 6px 4px; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-icons .st-next[hidden] { display: none; }
@@ -842,6 +846,8 @@ html.ui-dark body .r-icons .rexit { color: #ef5350; }
 .r-icons .pace-t { position: absolute; left: 12.5%; translate: -50% 0; top: 0; height: 38px; padding: 0 6px; margin: 0;
   display: flex; align-items: center; justify-content: center; font-size: 14px; color: #555; white-space: nowrap; }
 html.ui-dark body .r-icons .pace-t { color: #cfd4d8; }
+/* "צבע • שיפוע" / "צבע • צל" – ממורכז מעל העמודה השלישית (ירידה), ליד הקצב */
+.r-icons .pace-t.gmode { left: 37.5%; }
 /* גרירה ברשימת המסלולים – השורה הנגררת: זכוכית עם בלר (פעם רקע הבחירה השקוף גבר עליה) */
 html.glass .lib-row.ghost, html.glass .cat.ghost, html.glass .ghost { background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
   box-shadow: var(--g-shadow), 0 6px 18px rgba(0,0,0,.25) !important; opacity: 1; border-radius: 12px; }
@@ -927,8 +933,8 @@ html.ui-dark body .pp-t { color: #eef0f2; }
 /* מקרא לפס הצל שמתחת לגרף (אותם צבעים כמו ב-drawProfile) */
 .pp-leg { display: block; font-size: 12px; color: #8a9197; }
 .pp-leg i { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin: 0 2px 0 3px; vertical-align: 2px; }
-.pp-leg .lg-s { background: #2e7d4f; } .pp-leg .lg-e { background: rgba(214,160,40,.55); }
-html.ui-dark body .pp-leg .lg-s { background: #4caf50; } html.ui-dark body .pp-leg .lg-e { background: rgba(255,214,120,.55); }
+.pp-leg .lg-s { background: rgb(74,92,110); } .pp-leg .lg-e { background: rgb(222,158,30); }
+html.ui-dark body .pp-leg .lg-s { background: rgb(157,178,196); } html.ui-dark body .pp-leg .lg-e { background: rgb(255,204,85); }
 .pp-sec { margin-top: 12px; }
 .pp-sec h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
 html.ui-dark body .pp-sec h4 { color: #81c784; }
