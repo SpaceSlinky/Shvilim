@@ -306,10 +306,6 @@
       { id: 'sat-top', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מסלול פעיל: המפה מתחתיו דוהה, והמסלול מצויר בצבעי השבילים עם מסגרת לבנה (בלי קו מתאר כהה)
       { id: 'dim', type: 'fill', source: 'dim', layout: { visibility: 'none' }, paint: { 'fill-color': '#e6e1d1', 'fill-opacity': 0.55 } },
-      // טווח בגרף (שתי אצבעות, ונשאר אחרי העזיבה): הילה רחבה וניטרלית לאורך המסלול שבטווח, מתחת לקו (לא בצבע – יש
-      // שבילים מסומנים בכל צבע; v327: לבנה בלילה, פחם ביום, רחבה מפעם – 20 ב-18% לא נראתה בתצלום מהטלפון)
-      { id: 'scrub-band', type: 'line', source: 'scrub', filter: ['==', ['get', 'k'], 'band'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
-        paint: { 'line-color': '#1f2a33', 'line-opacity': 0.26, 'line-width': 26, 'line-offset': SHARED_OFFSET } },
       { id: 'route-casing', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#3a3a3a', '#ffffff'], 'line-width': zw(4, 8.5), 'line-offset': SHARED_OFFSET } },
@@ -321,9 +317,10 @@
       // מה שכבר הלכת: קו בצבע הרקע מעל המסלול, כך שהחלק הזה נראה דהוי
       { id: 'route-walked', type: 'line', source: 'walked', layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#ffffff', 'line-opacity': 0.65, 'line-width': zw(4, 8.5), 'line-offset': SHARED_OFFSET } },
-      // טווח בגרף: המסלול שמחוץ לו דהוי – קו בצבע הרקע מעליו, כמו מה שהלכת (v327; כמו הריפוד הדהוי בגרף)
+      // טווח בגרף (v328, "רק חלק מהמסלול"): המפה מעומעמת כמו בשלב "רק המסלול" (dim ב-FOCUS_DIM), והמסלול שמחוץ לטווח
+      // דוהה באותה מידה – קו בצבע העמעום מעליו; המסלול שבטווח – כמו שהוא. (פעם, v327: הילה שקופה לאורך הטווח – "לא נראה טוב")
       { id: 'scrub-out', type: 'line', source: 'scrub', filter: ['==', ['get', 'k'], 'out'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
-        paint: { 'line-color': '#ffffff', 'line-opacity': 0.68, 'line-width': zw(4.5, 9), 'line-offset': SHARED_OFFSET } },
+        paint: { 'line-color': '#e6e1d1', 'line-opacity': 0.82, 'line-width': zw(4.5, 9), 'line-offset': SHARED_OFFSET } },
       // נקודות המסלול
       { id: 'route-ends', type: 'circle', source: 'route', filter: ['==', '$type', 'Point'],
         paint: { 'circle-radius': 5.5, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff',
@@ -487,8 +484,7 @@
     // העמעום – בצבע הרקע של המפה: המפה דוהה אל הרקע שלה (כמו שקיפות), ולא משטח לבן/שחור מעליה (ביום – "בהיר מרקע המפה")
     ['dim', 'fill-color', '#e6e1d1', '#15191e'],
     ['route-walked', 'line-color', '#ffffff', '#1b1f24'],
-    ['scrub-band', 'line-color', '#1f2a33', '#ffffff'],
-    ['scrub-out', 'line-color', '#ffffff', '#1b1f24'],
+    ['scrub-out', 'line-color', '#e6e1d1', '#15191e'],
   ];
   for (const t of THEME.slice()) if (t[0] === 'ov-coast' || t[0] === 'ov-border') THEME.push(['ovh-' + t[0].slice(3), ...t.slice(1)]);
   // פתיחה בתמה האחרונה: הצבעים של הלילה כבר בסגנון ההתחלתי – בלי הבזק בהיר
@@ -2689,7 +2685,7 @@
     const feats = [];
     const mark = (d, k) => { const at = pieceAt(segs, d) || routeAt(r, d); if (at) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at.p }, properties: { k, rot: at.brg } }); };
     if (both) {
-      feats.push(...overlayFeatures(segs, ra, rb, 'band'), ...overlayFeatures(segs, -1, ra, 'out'), ...overlayFeatures(segs, rb, Infinity, 'out'));
+      feats.push(...overlayFeatures(segs, -1, ra, 'out'), ...overlayFeatures(segs, rb, Infinity, 'out'));
       mark(ra, 'end'); mark(rb, 'end');
     } else mark(rb, 'scrub-chev');
     map.getSource('scrub')?.setData({ type: 'FeatureCollection', features: feats });
@@ -2827,7 +2823,7 @@
   // 🔍✕ אדומה – ביטול. (פעם, v324: טווח נשאר ו-🔍+ / 🔍− לזום, ופס דק בתחתית הגרף; לפני כן, v314 – זום לפי המפה)
   let profMarks = {}, profView = null, sel = null, viewRaf = 0;
   const drawRouteProfile = () => { drawProfile($('ri-profile'), prof, { ...profMarks, view: profView, sel: sel && [sel.a, sel.b] }); syncGraphBtns(); };
-  function resetRange() { sel = null; profView = null; cancelAnimationFrame(viewRaf); viewRaf = 0; }
+  function resetRange() { const had = sel; sel = null; if (had) applyLayers(); profView = null; cancelAnimationFrame(viewRaf); viewRaf = 0; }
   const RANGE_PAD = 0.15, VIEW_MIN = 150; // מטרים בגרף לפחות (הפרופיל – דגימה כל 15 מ')
   function viewFor(a, b) {
     const T = prof.total;
@@ -2862,6 +2858,7 @@
   }
   function setRange(a, b) {
     sel = { a, b };
+    applyLayers();
     animView(viewFor(a, b));
     fitRange(a, b);
     renderRouteInfo();
@@ -2869,6 +2866,7 @@
   function cancelRange() {
     if (!sel) return;
     sel = null; setScrubMap(null);
+    applyLayers();
     animView(null);
     renderRouteInfo();
     if (!active?.nav) fitRoute({ duration: 1200, easing: SOFT });
@@ -5583,6 +5581,7 @@
   // עמעום (שכבה dim): רק כשיש מסלול. השלב העליון – FOCUS_DIM; "מסלול + מפה" – בלי עמעום (במסלול מוצג – עמעום קבוע
   // ועדין, ROUTE_DIM); והוא פוחת עם התצלום שעולה – כדי שהתצלום לא ייראה דהוי
   function dimValue() {
+    if (sel && inRoute()) return FOCUS_DIM; // טווח בגרף – רק החלק הזה של המסלול בולט
     if (!fourStage()) return 0;
     const { under, focus } = satParts(), base = (inRoute() ? ROUTE_DIM : 0) * (1 - under);
     return base + (FOCUS_DIM - base) * focus;
