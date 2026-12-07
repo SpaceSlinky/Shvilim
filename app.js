@@ -2435,10 +2435,17 @@
     const base = marks.from != null ? marks.from : marks.at != null && marks.touch != null && marks.at <= marks.touch ? marks.at : 0;
     // המילוי – מלא, בצבע הקו העליון של הגרף (ירוק, ובעליות – צבע השיפוע)
     if (marks.touch != null) band(X(base), X(marks.touch), () => { area(); g.fillStyle = slope.line; g.fill(); });
-    const dot = (d, color) => {
+    const dot = (d, color, r = 5) => {
       g.fillStyle = color; g.strokeStyle = night ? '#1d2227' : '#fff'; g.lineWidth = 2;
-      g.beginPath(); g.arc(X(d), Y(eleAt(p, clampD(d))), 5, 0, 7); g.fill(); g.stroke();
+      g.beginPath(); g.arc(X(d), Y(eleAt(p, clampD(d))), r, 0, 7); g.fill(); g.stroke();
     };
+    // טווח (זום): מה שמחוץ לו – הריפוד בצדדים – דהוי
+    if (marks.sel) {
+      g.fillStyle = night ? 'rgba(38,44,50,.6)' : 'rgba(255,255,255,.6)';
+      const xa = X(marks.sel[0]), xb = X(marks.sel[1]);
+      if (xa > 0) g.fillRect(0, 0, xa, H);
+      if (xb < W) g.fillRect(xb, 0, W - xb, H);
+    }
     // מסלול סיפור: מכל נקודה – קו דק עד ראש הגרף, ומעליו (ברווח עדין) המספר שלה, מעט גדול יותר; נקודות צמודות – "2–3".
     // הגעת לנקודה – ירוק בתוך עיגול דק; הפרק הפתוח – כתום. (פעם: נקודה קטנה ומספר אפור צמוד לקו – "גס")
     if (marks.story?.length) {
@@ -2495,7 +2502,7 @@
         const x = X(d);
         g.strokeStyle = hot; g.lineWidth = 1.5; g.setLineDash([4, 3]);
         g.beginPath(); g.moveTo(x, pad.t - 2); g.lineTo(x, H); g.stroke(); g.setLineDash([]);
-        dot(d, hot);
+        dot(d, hot, marks.sel ? 7 : 5); // טווח שנשאר – הקצוות ידיות, גדולות יותר
       }
       g.font = 'bold 12px "Noto Sans Hebrew", sans-serif'; g.fillStyle = hot;
       if (marks.from != null) {
@@ -2520,25 +2527,15 @@
         g.fillText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'", x, 12);
       }
     }
-    // בזום: פס דק בתחתית – כל המסלול, והקטע שרואים מודגש (איפה אני בתוך המסלול)
-    if (marks.view) {
-      const bx = (d) => 10 + (d / (p.total || 1)) * (W - 20), y = H - 4.5;
-      g.lineCap = 'round'; g.lineWidth = 3;
-      g.strokeStyle = night ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.14)';
-      g.beginPath(); g.moveTo(bx(0), y); g.lineTo(bx(p.total), y); g.stroke();
-      g.strokeStyle = night ? 'rgba(255,255,255,.85)' : 'rgba(30,36,41,.7)';
-      const a = bx(marks.view[0]), b = Math.max(bx(marks.view[1]), a + 3);
-      g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke();
-      g.lineCap = 'butt';
-    }
   }
 
   // נגיעה בגרף: גרירת האצבע בוחרת נקודה לאורך המסלול; שתי אצבעות – טווח (onPick(a, b)); בעזיבה – onEnd
-  function attachScrub(canvas, getProfile, onPick, onEnd, getView) {
+  // claim(x) – אפשר "לתפוס" נגיעה (ידית של טווח): { move(d), end() }; onEnd(טווח, { d0, x0 – איפה האצבע הראשונה נגעה })
+  function attachScrub(canvas, getProfile, onPick, onEnd, getView, claim) {
     canvas.style.touchAction = 'none';
     const fingers = new Map();
     // שתי אצבעות: כשהראשונה עוזבת – הטווח נשאר (לא הופך לאצבע אחת), ובסוף – onEnd(הטווח)
-    let multi = false, lastR = null;
+    let multi = false, lastR = null, grab = null, first = null;
     const emit = () => {
       const v = [...fingers.values()];
       if (v.length >= 2) { multi = true; lastR = [Math.min(v[0], v[1]), Math.max(v[0], v[1])]; onPick(lastR[0], lastR[1]); }
@@ -2554,20 +2551,27 @@
     };
     canvas.addEventListener('pointerdown', (e) => {
       const d = toD(e);
-      if (d == null) return;
+      if (d == null || grab) return;
+      if (!fingers.size) {
+        const c = claim?.(e.clientX);
+        if (c) { grab = { id: e.pointerId, c }; try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
+        first = { d0: d, x0: e.clientX };
+      }
       fingers.set(e.pointerId, d);
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       emit();
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (grab?.id === e.pointerId) { const d = toD(e); if (d != null) grab.c.move(d); return; }
       if (!fingers.has(e.pointerId)) return;
       const d = toD(e);
       if (d != null) { fingers.set(e.pointerId, d); emit(); }
     });
     for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => {
+      if (grab?.id === e.pointerId) { const c = grab.c; grab = null; c.end(); return; }
       if (!fingers.delete(e.pointerId)) return;
       if (fingers.size) emit();
-      else { const r = multi ? lastR : null; multi = false; lastR = null; onEnd?.(r); }
+      else { const r = multi ? lastR : null; multi = false; lastR = null; onEnd?.(r, first); }
     });
   }
 
@@ -2817,18 +2821,41 @@
         ['⏱ זמן', t != null ? fmtTime(t) : wait]]);
     }
     profMarks = { at: atP, touch: scrub ? scrub.b : sel?.b, from: scrub ? scrub.a : sel?.a, story: storyMarks() };
-    profView = zoomStack.length ? zoomStack[zoomStack.length - 1] : null;
     drawRouteProfile();
     renderStoryBtn();
   }
-  // זום בגרף – רק כשמבקשים (v324, "אם מסמנים טווח הוא צריך להישאר… זכוכית מגדלת בשורת הפעולות"; פעם: הגרף הראה
-  // לבד את מה שעל המסך – "לא מרגיש מספיק אינטואיטיבי"): טווח בשתי אצבעות נשאר אחרי העזיבה (`sel`), על המפה – רצועה
-  // שקופה בין שני קווי הקצה, והמפה מתקרבת ברכות לטווח; 🔍+ – הגרף מראה רק אותו (`zoomStack`; בתוך זום אפשר לסמן
-  // שוב ולהיכנס עוד), 🔍− – כל המסלול. פס דק בתחתית הגרף – איפה הקטע בתוך המסלול
-  let profMarks = {}, profView = null, sel = null, zoomStack = [];
-  let graphMode = localStorage.getItem('graphMode') === 'shade' ? 'shade' : 'grade'; // צבע הגרף: עליות / צל
-  const drawRouteProfile = () => { drawProfile($('ri-profile'), prof, { ...profMarks, view: profView, mode: graphMode }); syncGraphBtns(); };
-  function resetRange() { sel = null; zoomStack = []; profView = null; }
+  // טווח = זום (v325, "טווח יגרום לזום אוטומטי על הטווח אבל עם ריפוד בצדדים… נגיעה בצד מבטלת… אפשר להזיז את נקודות
+  // הטווח… זכוכית המגדלת אדומה ועם x"): שתי אצבעות – טווח; בעזיבה הגרף מתקרב אליו ברכות (`animView`), עם ריפוד של
+  // 15% מכל צד (שם המסלול דהוי), והמפה – למעטפת הטווח (`fitRange`). הקצוות – ידיות (`claim` ב-attachScrub): גרירה
+  // לתוך הריפוד – הטווח גדל, פנימה – קטן; בזמן הגרירה קנה המידה קבוע (הידית לא בורחת מהאצבע), ובעזיבה – מתכוונן מחדש.
+  // נגיעה בריפוד – ביטול (כל המסלול); אצבע אחת בתוך הטווח – כמו תמיד, והזום נשאר; שתי אצבעות – טווח חדש.
+  // 🔍✕ אדומה – ביטול. (פעם, v324: טווח נשאר ו-🔍+ / 🔍− לזום, ופס דק בתחתית הגרף; לפני כן, v314 – זום לפי המפה)
+  let profMarks = {}, profView = null, sel = null, viewRaf = 0;
+  let graphMode = localStorage.getItem('graphMode') === 'shade' ? 'shade' : 'grade'; // צבע הגרף: שיפוע / צל
+  const drawRouteProfile = () => { drawProfile($('ri-profile'), prof, { ...profMarks, view: profView, sel: sel && [sel.a, sel.b], mode: graphMode }); syncGraphBtns(); };
+  function resetRange() { sel = null; profView = null; cancelAnimationFrame(viewRaf); viewRaf = 0; }
+  const RANGE_PAD = 0.15, VIEW_MIN = 150; // מטרים בגרף לפחות (הפרופיל – דגימה כל 15 מ')
+  function viewFor(a, b) {
+    const T = prof.total;
+    let p = (b - a) * RANGE_PAD, v0 = a - p, v1 = b + p;
+    if (v1 - v0 < VIEW_MIN) { const m = (a + b) / 2; v0 = m - VIEW_MIN / 2; v1 = m + VIEW_MIN / 2; }
+    if (v0 < 0) { v1 -= v0; v0 = 0; }
+    if (v1 > T) { v0 -= v1 - T; v1 = T; }
+    return [Math.max(0, v0), Math.min(T, v1)];
+  }
+  // הגרף עובר ברכות מהתצוגה הנוכחית ליעד (null – כל המסלול)
+  function animView(to) {
+    if (!prof) return;
+    cancelAnimationFrame(viewRaf);
+    const full = [0, prof.total], f = profView || full, t = to || full, t0 = performance.now(), D = 320;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / D), e = 1 - (1 - k) ** 3;
+      profView = k < 1 ? [f[0] + (t[0] - f[0]) * e, f[1] + (t[1] - f[1]) * e] : to;
+      drawRouteProfile();
+      viewRaf = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    viewRaf = requestAnimationFrame(step);
+  }
   // המפה – ברכות למעטפת של קטע במסלול (בניווט – המעקב נעצר, וחוזר לבד אחרי 8 שנ' כמו בהזזה ביד)
   function fitRange(a, b) {
     if (!route || !prof) return;
@@ -2839,41 +2866,64 @@
     if (follow) setFollow(false);
     map.fitBounds(Geo.bounds(pts), { padding: { top: 60, bottom: $('dock').offsetHeight + 40, left: 50, right: 76 }, maxZoom: 17, duration: 1200, easing: SOFT });
   }
-  function zoomIn() {
-    if (!sel) return;
-    zoomStack.push([sel.a, sel.b]);
-    profView = [sel.a, sel.b];
-    sel = null; setScrubMap(null); // הטווח עבר לגרף – על המפה בלי הרצועה
+  function setRange(a, b) {
+    sel = { a, b };
+    animView(viewFor(a, b));
+    fitRange(a, b);
     renderRouteInfo();
   }
-  function zoomOut() {
-    resetRange(); setScrubMap(null);
+  function cancelRange() {
+    if (!sel) return;
+    sel = null; setScrubMap(null);
+    animView(null);
     renderRouteInfo();
     if (!active?.nav) fitRoute({ duration: 1200, easing: SOFT });
   }
-  // 🔍 – יש טווח: + (אפור, להגדלה); בזום בלי טווח: − (ירוק – פעיל, חזרה לכל המסלול); אחרת – אין
-  // "צבע • שיפוע" / "צבע • צל" – מה שהגרף מראה עכשיו; רק כשהגרף פתוח ויש נתוני צל
+  // מרחק בגרף → x על המסך (לפי התצוגה הנוכחית)
+  function profX(d) {
+    const r = $('ri-profile').getBoundingClientRect(), v0 = profView ? profView[0] : 0, vw = profView ? profView[1] - profView[0] : prof.total;
+    return r.left + PPAD_DOCK.l + ((d - v0) / (vw || 1)) * (r.width - PPAD_DOCK.l - PPAD_DOCK.r);
+  }
+  // מספר של נקודת סיפור ליד x (נגיעה בו פותחת את הפרק – לא מבטלת את הטווח)
+  function storyNear(x) {
+    const ms = storyMarks();
+    if (!ms || !prof) return -1;
+    let best = -1, bd = 16;
+    ms.forEach((m, i) => { const dx = Math.abs(profX(m.d) - x); if (dx < bd) { bd = dx; best = i; } });
+    return best;
+  }
+  // 🔍✕ – רק כשיש טווח (זום): אדומה, ביטול. "צבע • שיפוע" / "צבע • צל" – מה שהגרף מראה עכשיו; רק כשהגרף פתוח ויש נתוני צל
   function syncGraphBtns() {
     const z = $('r-zoom'), gm = $('ri-gmode');
     if (!z || !gm) return;
-    const zin = !!sel, zout = !sel && zoomStack.length > 0;
-    z.hidden = !(zin || zout);
-    z.classList.toggle('on', zout);
-    z.classList.toggle('out', zout);
-    z.setAttribute('aria-label', zout ? 'חזרה לכל המסלול בגרף' : 'הגדלת הטווח בגרף');
+    z.hidden = !sel;
     gm.textContent = graphMode === 'shade' ? 'צבע • צל' : 'צבע • שיפוע';
     gm.style.visibility = dock.open && prof?.shade && $('st-next').hidden ? '' : 'hidden'; // בניווט בסיפור – הנקודה הבאה במקומו
   }
   attachScrub($('ri-profile'), () => prof, (a, b) => {
-    sel = null; // נגיעה חדשה בגרף – הטווח הקודם מתבטל
     scrub = b == null ? { b: a } : { a, b };
     renderRouteInfo();
-  }, (r) => {
+  }, (r, g) => {
     clearScrub();
-    if (r && prof && r[1] - r[0] > Math.min(40, prof.total / 50)) { sel = { a: r[0], b: r[1] }; fitRange(r[0], r[1]); }
+    if (r && prof && r[1] - r[0] > Math.min(40, prof.total / 50)) return setRange(r[0], r[1]);
+    // נגיעה בריפוד (מחוץ לטווח, אצבע אחת) – ביטול; אלא אם זה מספר של נקודת סיפור
+    if (!r && sel && g && (g.d0 < sel.a || g.d0 > sel.b) && storyNear(g.x0) < 0) return cancelRange();
     renderRouteInfo();
-  }, () => profView);
-  $('r-zoom').addEventListener('click', () => (sel ? zoomIn() : zoomOut()));
+  }, () => profView, (x) => {
+    // ידית: נגיעה ליד קצה של הטווח (±20 פיקסלים) – גרירה שלו
+    if (!sel || !prof) return null;
+    const xa = profX(sel.a), xb = profX(sel.b), da = Math.abs(x - xa), db = Math.abs(x - xb);
+    if (Math.min(da, db) > 20) return null;
+    const end = da <= db ? 'a' : 'b', gap = Math.min(30, prof.total / 50);
+    return {
+      move(d) {
+        if (end === 'a') sel.a = Math.max(0, Math.min(d, sel.b - gap)); else sel.b = Math.min(prof.total, Math.max(d, sel.a + gap));
+        renderRouteInfo();
+      },
+      end() { setRange(sel.a, sel.b); },
+    };
+  });
+  $('r-zoom').addEventListener('click', cancelRange);
   $('ri-gmode').addEventListener('click', () => {
     graphMode = graphMode === 'shade' ? 'grade' : 'shade';
     try { localStorage.setItem('graphMode', graphMode); } catch { /* ignore */ }
@@ -4928,13 +4978,8 @@
     cv.addEventListener('pointerdown', (e) => { t0 = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
     cv.addEventListener('pointerup', (e) => {
       const s0 = t0; t0 = null;
-      const ms = storyMarks();
-      if (!s0 || !ms || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8 || e.timeStamp - s0.t > 400) return;
-      const r = cv.getBoundingClientRect();
-      const v0 = profView ? profView[0] : 0, vw = profView ? profView[1] - profView[0] : prof.total;
-      const X = (d) => r.left + PPAD_DOCK.l + ((d - v0) / (vw || 1)) * (r.width - PPAD_DOCK.l - PPAD_DOCK.r);
-      let best = -1, bd = 16;
-      ms.forEach((m, i) => { const dx = Math.abs(X(m.d) - e.clientX); if (dx < bd) { bd = dx; best = i; } });
+      if (!s0 || Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > 8 || e.timeStamp - s0.t > 400) return;
+      const best = storyNear(e.clientX);
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
@@ -5680,8 +5725,7 @@
   function dockBack() {
     const m = dockMode();
     if (m === 'route') {
-      if (sel) { sel = null; setScrubMap(null); return renderRouteInfo(); } // הטווח בגרף
-      if (zoomStack.length) return zoomOut(); // הזום בגרף
+      if (sel) return cancelRange(); // הטווח (והזום) בגרף
       if (dock.open) return setDockOpen(false); // הגרף
       if (active?.nav) return ask('לעצור את הניווט?', 'עצור', stopNav); // שומרים מעצירה בטעות
       return exitRoute(); // לרשימה, כמו שהייתה

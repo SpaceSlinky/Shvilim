@@ -793,10 +793,9 @@ html.ui-dark body .r-icons .rgo.nav, html.ui-dark body .r-icons .st.on, html.ui-
 .r-icons .pace-t { margin-inline-start: auto; border: 0; background: none; font: inherit; font-size: 13px; color: #777; padding: 6px 4px; cursor: pointer; white-space: nowrap; }
 html.ui-dark body .r-icons .pace-t { color: #a9b0b6; }
 .r-icons .pace-t[hidden] { display: none; }
-/* 🔍 – בזום: מינוס, ירוק (פעיל) */
-.r-icons .rzoom.out .zi-v { display: none; }
-.r-icons .rzoom.on { color: #2e7d4f; }
-html.ui-dark body .r-icons .rzoom.on { color: #81c784; }
+/* 🔍✕ – ביטול הזום בגרף: אדום, כמו "יציאה" */
+.r-icons .rzoom { color: #d32f2f; }
+html.ui-dark body .r-icons .rzoom { color: #ef5350; }
 .r-icons .st-next { margin-inline-start: auto; min-width: 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: inherit; padding: 6px 4px; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-icons .st-next[hidden] { display: none; }
