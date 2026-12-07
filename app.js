@@ -2988,32 +2988,37 @@
   }
   const hm = (ms) => { const t = new Date(ms); return `⁦${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}⁩`; };
   const mm = (v) => (v < 1 ? 'פחות מ-1' : Math.round(v)) + ' מ"מ';
-  const kmBed = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + ' ק"מ' : Math.round(m / 10) * 10 + " מ'");
-  // הכללים: [רמה (2 – לא מומלץ, 1 – שימו לב), קצר, הסבר]
+  const kmBed = (m) => (m >= 1000 ? +(m / 1000).toFixed(1) + ' ק"מ' : Math.round(m / 10) * 10 + " מ'");
+  // כמות גשם במילים (המספר – רק בשורת הנתונים, בסוגריים)
+  const rainWord = (v) => (v < 2 ? 'טפטוף' : v < 5 ? 'גשם קל' : v < 15 ? 'גשם' : 'גשם חזק');
+  // הכללים (v319, "רצף מילים בלי פעולות או המלצות ברורות… וכפילות מידע"; נבדק מול קורא בלי ידע מוקדם):
+  // לכל אחד – רמה (2 לא לצאת, 1 הכנה, 0 טיפ), מה לעשות (מודגש), למה (קצר), ותגית לשורה בדוק.
+  // בלי מילים של מטיילים ("אפיק" → "בתוך ערוץ הנחל"); "לא לצאת" – בלי עצות הכנה לידו (אחרת יוצאים "עם נעליים מתאימות")
   function condItems(w, bed, dur) {
-    const out = [], B = bed?.bed || 0, wet = w.past3 + w.night;
-    if (B >= 300 && (w.rain >= 5 || (w.prob >= 60 && w.rain >= 1)))
-      out.push([2, 'גשם בתחזית · מסלול באפיק', `בתחזית ${mm(w.rain)} גשם (סיכוי עד ${w.prob}%), ו-${kmBed(B)} מהמסלול עוברים באפיק נחל. שיטפון יכול להגיע גם מגשם במעלה הנחל, כשאצלכם לא יורד. לא להיכנס לאפיק בזמן גשם או כשבתחזית גשם.`]);
-    else if (w.rain >= 2)
-      out.push([1, `גשם בתחזית (${mm(w.rain)})`, `בתחזית ${mm(w.rain)} גשם (סיכוי עד ${w.prob}%). סלעים ושבילים חלקים, מעיל גשם.`]);
+    const out = [], B = bed?.bed || 0, wet = w.past3 + w.night, when = w.tom ? 'מחר' : 'עד הערב';
+    const fell = wet >= 30 || w.past7 >= 60 ? 'ירד הרבה גשם בימים האחרונים' : 'ירד גשם בימים האחרונים';
+    const rw = (w.prob < 50 ? 'ייתכן ' : 'צפוי ') + rainWord(w.rain);
+    const it = (lvl, act, why, tag) => out.push({ lvl, act, why, tag });
+    if (B >= 300 && w.prob >= 50 && (w.rain >= 20 || (w.rain >= 10 && wet >= 20))) { // גשם חזק, או על קרקע רוויה
+      it(2, 'לא במסלול הזה', `${rw} ${when}, ו-${kmBed(B)} מהמסלול עוברים בתוך ערוץ הנחל. שיטפון יכול להגיע פתאום מגשם רחוק, גם כשאצלכם לא יורד.`, 'גשם וסכנת שיטפון');
+      it(0, 'אפשר במקום זה:', 'מסלול שלא יורד לנחל, או יום אחר', '');
+    } else if (w.rain >= 2) it(1, 'מעיל גשם', `${rw} ${when}`, rainWord(w.rain));
     if (B >= 200 && (wet >= 15 || w.past7 >= 40))
-      out.push([1, 'ירד גשם · מים ובוץ באפיק', `ב-3 הימים האחרונים ירדו כ-${mm(wet)} (בשבוע – ${mm(w.past7)}), ו-${kmBed(B)} מהמסלול באפיק נחל: ייתכנו מעברי מים, שלוליות עמוקות ובוץ, וסלעים חלקים. נעליים שלא חוששות ממים ובוץ; אחרי גשם כבד – לבדוק אם יש מעבר.`]);
-    else if (wet >= 20)
-      out.push([1, 'ירד גשם · בוץ', `ב-3 הימים האחרונים ירדו כ-${mm(wet)}: בוץ ושלוליות בדרכי העפר ובשבילים.`]);
-    const L = Math.max(2, Math.ceil(dur / 60));
-    if (w.tmax >= 36)
-      out.push([2, `חם מאוד (${Math.round(w.tmax)}°)`, `עד ${Math.round(w.tmax)}° בתחזית. בחום כזה לא מומלץ ללכת בשעות היום; אם יוצאים – עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, לפחות ${L + 1} ליטר מים לאדם.`]);
-    else if (w.tmax >= 30)
-      out.push([1, `חם (${Math.round(w.tmax)}°)`, `עד ${Math.round(w.tmax)}° בתחזית. לצאת מוקדם ולסיים לפני הצהריים, לפחות ${L} ליטר מים לאדם, כובע.`]);
-    // חושך: מסיימים אחרי השקיעה
+      it(1, 'נעליים לבוץ ומים', `${fell}, ו-${kmBed(B)} מהמסלול עוברים בתוך ערוץ הנחל. יהיו מים, בוץ ושלוליות עמוקות.`, 'בוץ ומים בנחל');
+    else if (wet >= 20) it(1, 'נעליים לבוץ', `${fell} – יהיו בוץ ושלוליות בשבילים`, 'בוץ');
+    const L = Math.max(2, Math.ceil(dur / 60)), T = Math.round(w.tmax), hr = new Date().getHours();
+    if (w.tmax >= 36) it(2, 'לא ללכת בשעות החום', `צפויים עד ${T}°. אם בכל זאת – להתחיל ללכת עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, ולקחת לפחות ${L + 1} ליטר מים לאדם.`, `חם מאוד, עד ${T}°`);
+    else if (w.tmax >= 30) it(1, 'מים וכובע', `לפחות ${L} ליטר לאדם. צפויים עד ${T}°, ` + (w.tom || hr < 10 ? 'לכן כדאי להתחיל מוקדם ולסיים לפני הצהריים.' : 'וזה החלק החם של היום – ללכת לאט ולנוח בצל, או לדחות לשעות אחר הצהריים.'), `חם, עד ${T}°`);
+    // חושך: מסיימים אחרי השקיעה. הזמן – מתחילת ההליכה, לא מהיציאה מהבית
     if (dur) {
       const latest = w.sunset - dur * 60e3;
       if (!w.tom && Date.now() > latest)
-        out.push([1, `הסיום אחרי השקיעה (${hm(w.sunset)})`, `המסלול כ-${fmtTime(dur)} בתנועה. יוצאים עכשיו – מסיימים בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). פנס לכל אחד, או מסלול קצר יותר.`]);
+        it(1, 'פנס לכל אחד', `אם מתחילים ללכת עכשיו, תסיימו בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). או לבחור מסלול קצר יותר.`, 'תסיימו אחרי השקיעה');
       else if (latest - Date.now() < 2 * 3600e3 || w.tom)
-        out.push([0, `לצאת עד ${hm(latest)}`, `המסלול כ-${fmtTime(dur)} בתנועה (בלי הפסקות). כדי לסיים באור – לצאת עד ${hm(latest)}${w.tom ? ' מחר' : ''}; השקיעה ב-${hm(w.sunset)}.`]);
+        it(0, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לא כולל את הנסיעה למסלול.`, w.tom ? '' : `להתחיל ללכת עד ${hm(latest)}`);
     }
-    return out.sort((a, b) => b[0] - a[0]);
+    out.sort((x, y) => y.lvl - x.lvl);
+    return out[0]?.lvl === 2 ? out.filter((x) => x.lvl !== 1) : out;
   }
   function condDur() {
     if (!active || !route) return 0;
@@ -3021,19 +3026,24 @@
     return (prof ? timeOf(prof, 0, prof.total, active.segs, bike) : null) ?? estTime(route.total, active.gain || 0, bike);
   }
   const WARN_SVG = '<svg class="cw" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>';
+  const STOP_SVG = '<svg class="cw" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></svg>';
   function condRender() {
     cond.line = null;
     const w = cond.wx && Date.now() - cond.wx.t < WX_MAX_AGE ? wxNow(cond.wx) : null;
     if (w) {
-      const items = condItems(w, cond.bed, condDur()), warn = items.filter((x) => x[0] > 0), pre = w.tom ? 'מחר: ' : '';
-      cond.items = items; cond.w = w;
-      if (warn.length) {
-        const top = warn[0];
-        cond.line = { lvl: top[0], html: WARN_SVG + esc(pre + top[1]) + (warn.length > 1 ? ` · \u2066+${warn.length - 1}\u2069` : '') };
-      } else {
-        const it = items[0]; // "לצאת עד" כשזה רלוונטי
-        cond.line = { lvl: 0, html: esc(`✓ ${pre}${Math.round(w.tmax)}°, ${w.rain >= 0.5 ? 'מעט גשם' : 'בלי גשם'}${it ? ' · ' + it[1] : ''}`) };
+      const items = condItems(w, cond.bed, condDur()), lvl = items.reduce((m, x) => Math.max(m, x.lvl), 0), day = w.tom ? 'מחר' : 'היום';
+      cond.items = items; cond.w = w; cond.lvl = lvl;
+      cond.title = [`טוב לצאת ${day}`, 'אפשר לצאת, עם הכנה', `לא מומלץ לצאת ${day}`][lvl];
+      let txt;
+      const tags = items.filter((x) => x.lvl === lvl && x.tag).map((x) => x.tag);
+      if (lvl === 2) txt = `לא לצאת${w.tom ? '' : ' היום'} · ${tags[0]}`;
+      else if (lvl === 1) txt = `אפשר לצאת · ${tags.slice(0, 2).join(', ')}${tags.length > 2 ? ' ועוד' : ''}`;
+      else {
+        const tip = items.find((x) => x.tag);
+        txt = tip ? `טוב לצאת · ${tip.tag}` : `טוב לצאת${w.tom ? '' : ' היום'} · עד ${Math.round(w.tmax)}°, ${w.rain < 0.5 ? 'בלי גשם' : 'אולי טפטוף'}`;
       }
+      // אחרי השקיעה – הבדיקה למחר, ו"מחר" בתחילת השורה (שלא יקראו אותה כהיום)
+      cond.line = { lvl, html: (w.tom ? 'מחר: ' : '') + [esc('✓ '), WARN_SVG, STOP_SVG][lvl] + esc(txt) };
     }
     noteDraw();
   }
@@ -3049,26 +3059,30 @@
     if (active !== a) return;
     cond.wx = j; condRender();
   }
-  // הפירוט
+  // הפירוט: ההכרעה, מה לעשות ולמה, ושורת נתונים קצרה (כל מספר – פעם אחת)
   $('r-note').addEventListener('click', () => {
     if (!cond.line || routeNote.m) return;
-    const w = cond.w, b = cond.bed, d = $('cond-dlg');
-    $('cd-title').textContent = w.tom ? 'מחר במסלול' : 'היום במסלול';
-    const items = cond.items.length ? cond.items : [[0, 'אין הערות', 'לפי התחזית – אין גשם, חום קיצוני או חשש לחושך.']];
-    $('cd-items').innerHTML = items.map(([l, s, t]) => `<li class="w${l}"><b>${l ? WARN_SVG : ''}${esc(s)}</b><span>${esc(t)}</span></li>`).join('');
-    const age = Math.round((Date.now() - cond.wx.t) / 60000);
+    const w = cond.w, d = $('cond-dlg');
+    $('cd-title').textContent = cond.title;
+    $('cd-title').className = 'w' + cond.lvl;
+    const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'אין צורך בהכנה מיוחדת', why: 'לא צפוי גשם ולא חם מדי' }, ...cond.items];
+    $('cd-items').innerHTML = items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('');
+    const rain = (v) => (v < 0.5 ? 'בלי גשם' : `${rainWord(v)} (${mm(v)})`);
+    const wet = w.past3 + w.night;
     const rows = [
-      ['גשם ב-3 הימים האחרונים', mm(w.past3)], ['גשם בשבוע האחרון', mm(w.past7)],
-      [w.tom ? 'גשם מחר (עד השקיעה)' : 'גשם בתחזית עד השקיעה', w.rain >= 0.5 ? `${mm(w.rain)} · סיכוי עד ${w.prob}%` : 'אין'],
-      ['טמפרטורה מקסימלית', Math.round(w.tmax) + '°'], ['זריחה · שקיעה', `${hm(w.sunrise)} · ${hm(w.sunset)}`],
-      ['זמן ההליכה (בלי הפסקות)', fmtTime(condDur())],
-      ['באפיק נחל', b ? (b.bed ? `${kmBed(b.bed)} מתוך ${Geo.fmtDist(route.total)}` : 'לא') + (b.cross ? ` · ${b.cross} חציות נחל` : '') : 'לא ידוע (אין מפה שמורה)'],
-    ];
-    if (w.tom2) rows.push([w.tom ? 'מחרתיים' : 'מחר', `${Math.round(w.tom2.tmax)}°, ${w.tom2.rain >= 0.5 ? 'גשם ' + mm(w.tom2.rain) : 'בלי גשם'}`]);
-    $('cd-rows').innerHTML = rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
-    $('cd-src').textContent = `מזג האוויר: Open-Meteo, תחזית ומודל לאזור המסלול – הערכה, לא מדידה במקום · נבדק ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}. סגירות ואזהרות – באתר רשות הטבע והגנים.`;
+      `${w.tom ? 'מחר' : 'היום'}: עד ${Math.round(w.tmax)}°, ${rain(w.rain)} · ${w.tom ? `זריחה ${hm(w.sunrise)}, ` : ''}שקיעה ${hm(w.sunset)}`,
+      w.tom2 ? `${w.tom ? 'מחרתיים' : 'מחר'}: עד ${Math.round(w.tom2.tmax)}°, ${w.tom2.rain < 0.5 ? 'בלי גשם' : rainWord(w.tom2.rain)}` : '',
+      wet >= 5 ? `בשלושת הימים האחרונים ירדו ${mm(wet)} גשם` : '',
+    ].filter(Boolean);
+    $('cd-rows').innerHTML = rows.map((r) => `<div>${esc(r)}</div>`).join('');
+    const age = Math.round((Date.now() - cond.wx.t) / 60000);
+    $('cd-src').textContent = `מקור התחזית: Open-Meteo · עודכנה ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}`;
     d.showModal();
   });
+  // התחזית מתעדכנת: בחזרה לאפליקציה, וכל עוד המסלול פתוח – בדיקה כל 10 דק' (רשת – רק כשהתשובה בת שעה; בינתיים
+  // מתעדכנים "לצאת עד" והמעבר למחר אחרי השקיעה)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && showingRoute() && !active.nav) condCheck(); });
+  setInterval(() => { if (!document.hidden && showingRoute() && !active.nav) condCheck(); }, 10 * 60e3);
   function beginNav(pos) {
     autoStop(); routeNote('');
     active.nav = true; prevAlong = null; paceLog = null;
@@ -4799,6 +4813,11 @@
         }
         // v316, "אין צורך לכתוב 'הסיפור של' לפני מסלול עם מידע" – ה-✦ כבר אומר את זה; רק לשם המקורי (שם ששונה – נשאר)
         if (old.name === 'הסיפור של ' + j.name) { old.name = j.name; changed = true; }
+        // המסלול הפתוח (עותק נפרד, `active`) – גם הוא (פעם נשאר "הסיפור של נחל כלח" בדוק)
+        if (active && (active.libId === old.id || active.id === old.id) && (active.name !== old.name || (active.story?.v || 1) < (old.story?.v || 1))) {
+          active.name = old.name; active.story = old.story; db.set('active', active);
+          if (dockMode() === 'route') renderRouteInfo();
+        }
       } else if (!localStorage.getItem(seenKey)) {
         const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
         lib.push({ ...j, len, created: Date.now(), updated: Date.now() });
