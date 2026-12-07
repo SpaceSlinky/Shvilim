@@ -2819,9 +2819,16 @@
   function routeView() {
     if (!route || !prof || route.pts.length < 2 || !map) return null;
     // נקודות לאורך המסלול כל ~20 מ' (מחושב פעם אחת למסלול)
+    // (גם באמצע קטע ישר וארוך – לפעמים 200 מ' בין שתי נקודות של הקו)
     if (pvSamp?.route !== route) {
-      const pts = [];
-      for (let i = 0, last = -1e9; i < route.pts.length; i++) if (route.cum[i] - last >= 20 || i === route.pts.length - 1) { pts.push(i); last = route.cum[i]; }
+      const pts = [], P = route.pts, C = route.cum;
+      for (let i = 0; i < P.length; i++) {
+        if (i) {
+          const L = C[i] - C[i - 1], n = Math.floor(L / 20);
+          for (let k = 1; k < n; k++) { const f = k / n; pts.push([[P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f], C[i - 1] + L * f]); }
+        }
+        pts.push([P[i], C[i]]);
+      }
       pvSamp = { route, pts };
     }
     // מה שרואים: המסך מעל הדוק. מסלול שנכנס למסך כמה פעמים (מעגל, הלוך-חזור) – הקטע הרציף הקרוב למרכז
@@ -2829,13 +2836,15 @@
     const H = Math.min(c.clientHeight, dk ? dk.getBoundingClientRect().top - c.getBoundingClientRect().top : 1e9);
     const cx = W / 2, cy = H / 2;
     const runs = []; let run = null;
-    for (const i of pvSamp.pts) {
-      const q = map.project(route.pts[i]), d = route.cum[i];
-      if (q.x >= 0 && q.x <= W && q.y >= 0 && q.y <= H) {
+    let prevIn = false;
+    for (const [pt, d] of pvSamp.pts) {
+      const q = map.project(pt), inside = q.x >= 0 && q.x <= W && q.y >= 0 && q.y <= H;
+      if (inside) {
         const r2 = (q.x - cx) ** 2 + (q.y - cy) ** 2;
-        if (run && d - run.b < 150) { run.b = d; run.r = Math.min(run.r, r2); } // יציאה קצרה מהמסך – אותו קטע
+        if (run && (prevIn || d - run.b < 150)) { run.b = d; run.r = Math.min(run.r, r2); } // רציף, או יציאה קצרה מהמסך – אותו קטע
         else runs.push((run = { a: d, b: d, r: r2 }));
       }
+      prevIn = inside;
     }
     let a = Infinity, b = -Infinity;
     if (runs.length) { const best = runs.reduce((x, y) => (y.r < x.r ? y : x)); a = best.a; b = best.b; }
