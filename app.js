@@ -306,9 +306,10 @@
       { id: 'sat-top', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מסלול פעיל: המפה מתחתיו דוהה, והמסלול מצויר בצבעי השבילים עם מסגרת לבנה (בלי קו מתאר כהה)
       { id: 'dim', type: 'fill', source: 'dim', layout: { visibility: 'none' }, paint: { 'fill-color': '#e6e1d1', 'fill-opacity': 0.55 } },
-      // טווח בגרף (שתי אצבעות, ונשאר אחרי העזיבה): רצועה רחבה ושקופה לאורך המסלול בין שני קווי הקצה, מתחת לקו
+      // טווח בגרף (שתי אצבעות, ונשאר אחרי העזיבה): הילה רחבה וניטרלית לאורך המסלול שבטווח, מתחת לקו (לא בצבע – יש
+      // שבילים מסומנים בכל צבע; v327: לבנה בלילה, פחם ביום, רחבה מפעם – 20 ב-18% לא נראתה בתצלום מהטלפון)
       { id: 'scrub-band', type: 'line', source: 'scrub', filter: ['==', ['get', 'k'], 'band'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
-        paint: { 'line-color': '#1f2a33', 'line-opacity': 0.18, 'line-width': 20, 'line-offset': SHARED_OFFSET } },
+        paint: { 'line-color': '#1f2a33', 'line-opacity': 0.26, 'line-width': 26, 'line-offset': SHARED_OFFSET } },
       { id: 'route-casing', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#3a3a3a', '#ffffff'], 'line-width': zw(4, 8.5), 'line-offset': SHARED_OFFSET } },
@@ -320,6 +321,9 @@
       // מה שכבר הלכת: קו בצבע הרקע מעל המסלול, כך שהחלק הזה נראה דהוי
       { id: 'route-walked', type: 'line', source: 'walked', layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#ffffff', 'line-opacity': 0.65, 'line-width': zw(4, 8.5), 'line-offset': SHARED_OFFSET } },
+      // טווח בגרף: המסלול שמחוץ לו דהוי – קו בצבע הרקע מעליו, כמו מה שהלכת (v327; כמו הריפוד הדהוי בגרף)
+      { id: 'scrub-out', type: 'line', source: 'scrub', filter: ['==', ['get', 'k'], 'out'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: { 'line-color': '#ffffff', 'line-opacity': 0.68, 'line-width': zw(4.5, 9), 'line-offset': SHARED_OFFSET } },
       // נקודות המסלול
       { id: 'route-ends', type: 'circle', source: 'route', filter: ['==', '$type', 'Point'],
         paint: { 'circle-radius': 5.5, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff',
@@ -352,7 +356,10 @@
         paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#ffffff', ['coalesce', ['get', 'c'], '#d4148f']],
           'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['case', ['==', ['get', 'c'], '#ffffff'], 2.8, 4], 16, ['case', ['==', ['get', 'c'], '#ffffff'], 6.6, 8.5]],
           'line-offset': SHARED_OFFSET } },
-      { id: 'scrub-mark', type: 'symbol', source: 'scrub', filter: ['==', ['geometry-type'], 'Point'],
+      // קצוות הטווח – עיגולים כמו הידיות בגרף (v327; פעם קווים לבנים ניצבים – "scrub-tick")
+      { id: 'scrub-end', type: 'circle', source: 'scrub', filter: ['==', ['get', 'k'], 'end'],
+        paint: { 'circle-radius': 7, 'circle-color': '#f4f5f6', 'circle-stroke-width': 2, 'circle-stroke-color': '#1d2227' } },
+      { id: 'scrub-mark', type: 'symbol', source: 'scrub', filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'k'], 'end']],
         layout: { 'icon-image': ['get', 'k'], 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true, 'icon-ignore-placement': true } },
       { id: 'acc', type: 'fill', source: 'acc',
@@ -481,6 +488,7 @@
     ['dim', 'fill-color', '#e6e1d1', '#15191e'],
     ['route-walked', 'line-color', '#ffffff', '#1b1f24'],
     ['scrub-band', 'line-color', '#1f2a33', '#ffffff'],
+    ['scrub-out', 'line-color', '#ffffff', '#1b1f24'],
   ];
   for (const t of THEME.slice()) if (t[0] === 'ov-coast' || t[0] === 'ov-border') THEME.push(['ovh-' + t[0].slice(3), ...t.slice(1)]);
   // פתיחה בתמה האחרונה: הצבעים של הלילה כבר בסגנון ההתחלתי – בלי הבזק בהיר
@@ -2364,21 +2372,6 @@
     stop(prevX, last);
     return { line, fill };
   }
-  // הגרף לפי הצל (מצב "גרף • צל"): בצל – אפור-צפחה כהה (כמו צל), בשמש – צהוב; לא ידוע – אפור בהיר. הקו והמילוי
-  function shadeFill(g, p, X, W, night) {
-    const C = night ? { 1: ['157,178,196', 0.3], 0: ['255,204,85', 0.24], 255: ['150,156,162', 0.14] }
-      : { 1: ['74,92,110', 0.34], 0: ['222,158,30', 0.3], 255: ['150,156,162', 0.14] };
-    const line = g.createLinearGradient(0, 0, W, 0), fill = g.createLinearGradient(0, 0, W, 0), sh = p.shade;
-    const stop = (x, v) => { const o = Math.max(0, Math.min(1, x / W)), [rgb, a] = C[v]; line.addColorStop(o, `rgb(${rgb})`); fill.addColorStop(o, `rgba(${rgb},${a})`); };
-    let i0 = 0;
-    for (let i = 1; i <= sh.length; i++) {
-      if (i < sh.length && sh[i] === sh[i0]) continue;
-      const x0 = i0 === 0 ? 0 : X(p.dist[i0]), x1 = i === sh.length ? W : X(p.dist[i]);
-      stop(x0, sh[i0]); stop(x1, sh[i0]); // קצוות חדים
-      i0 = i;
-    }
-    return { line, fill };
-  }
   // marks.at – ההתקדמות (מה שעברת דהוי); marks.touch – האצבע (הקטע עד אליה בכתום, והגובה בנקודה)
   function drawProfile(canvas, p, marks = {}) {
     const dpr = devicePixelRatio || 1;
@@ -2420,7 +2413,7 @@
     const xAt = marks.at != null ? X(marks.at) : xs;
     g.lineWidth = 2;
     // מה שנשאר: ירוק, ובעליות – לפי כמה הן תלולות, מירוק דרך צהוב וכתום עד אדום (`gradeFill`); ירידות – ירוק
-    const slope = marks.mode === 'shade' && p.shade ? shadeFill(g, p, X, W, night) : gradeFill(g, p, X, W, night);
+    const slope = gradeFill(g, p, X, W, night);
     band(xAt, W, () => {
       area(); g.fillStyle = slope.fill; g.fill();
       line(); g.strokeStyle = slope.line; g.stroke();
@@ -2695,7 +2688,10 @@
     const ra = profToRoute(p, r, a), rb = profToRoute(p, r, b);
     const feats = [];
     const mark = (d, k) => { const at = pieceAt(segs, d) || routeAt(r, d); if (at) feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: at.p }, properties: { k, rot: at.brg } }); };
-    if (both) { feats.push(...overlayFeatures(segs, ra, rb, 'band')); mark(ra, 'scrub-tick'); mark(rb, 'scrub-tick'); } else mark(rb, 'scrub-chev');
+    if (both) {
+      feats.push(...overlayFeatures(segs, ra, rb, 'band'), ...overlayFeatures(segs, -1, ra, 'out'), ...overlayFeatures(segs, rb, Infinity, 'out'));
+      mark(ra, 'end'); mark(rb, 'end');
+    } else mark(rb, 'scrub-chev');
     map.getSource('scrub')?.setData({ type: 'FeatureCollection', features: feats });
   }
   function clearScrub() { scrub = null; setScrubMap(null); }
@@ -2749,7 +2745,6 @@
     const img = (draw, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round'; draw(g); return g.getImageData(0, 0, w, h); };
     const both = (g, path, lw) => { g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = lw + 3; path(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = lw; path(); g.stroke(); };
     if (!map.hasImage('scrub-chev')) map.addImage('scrub-chev', img((g) => both(g, () => { g.beginPath(); g.moveTo(13, 37); g.lineTo(28, 21); g.lineTo(43, 37); }, 6), 56, 56), { pixelRatio: 2 });
-    if (!map.hasImage('scrub-tick')) map.addImage('scrub-tick', img((g) => both(g, () => { g.beginPath(); g.moveTo(8, 28); g.lineTo(48, 28); }, 6), 56, 56), { pixelRatio: 2 });
   });
   // הפרש גובה: חץ במקום סימן (+/− מתהפך בטקסט עברי)
   const signed = (v) => (Math.round(v) > 0 ? '↗ ' : Math.round(v) < 0 ? '↘ ' : '') + Math.abs(Math.round(v)) + " מ'";
@@ -2831,8 +2826,7 @@
   // נגיעה בריפוד – ביטול (כל המסלול); אצבע אחת בתוך הטווח – כמו תמיד, והזום נשאר; שתי אצבעות – טווח חדש.
   // 🔍✕ אדומה – ביטול. (פעם, v324: טווח נשאר ו-🔍+ / 🔍− לזום, ופס דק בתחתית הגרף; לפני כן, v314 – זום לפי המפה)
   let profMarks = {}, profView = null, sel = null, viewRaf = 0;
-  let graphMode = localStorage.getItem('graphMode') === 'shade' ? 'shade' : 'grade'; // צבע הגרף: שיפוע / צל
-  const drawRouteProfile = () => { drawProfile($('ri-profile'), prof, { ...profMarks, view: profView, sel: sel && [sel.a, sel.b], mode: graphMode }); syncGraphBtns(); };
+  const drawRouteProfile = () => { drawProfile($('ri-profile'), prof, { ...profMarks, view: profView, sel: sel && [sel.a, sel.b] }); syncGraphBtns(); };
   function resetRange() { sel = null; profView = null; cancelAnimationFrame(viewRaf); viewRaf = 0; }
   const RANGE_PAD = 0.15, VIEW_MIN = 150; // מטרים בגרף לפחות (הפרופיל – דגימה כל 15 מ')
   function viewFor(a, b) {
@@ -2892,13 +2886,11 @@
     ms.forEach((m, i) => { const dx = Math.abs(profX(m.d) - x); if (dx < bd) { bd = dx; best = i; } });
     return best;
   }
-  // 🔍✕ – רק כשיש טווח (זום): אדומה, ביטול. "צבע • שיפוע" / "צבע • צל" – מה שהגרף מראה עכשיו; רק כשהגרף פתוח ויש נתוני צל
+  // 🔍✕ – רק כשיש טווח (זום): אדומה, ביטול. (פעם, v324–v326: גם מתג "צבע • שיפוע" / "צבע • צל" – הגרף בצבעי הצל;
+  // בוטל ב-v327, "צבע הגרף מטעה… לא ברור אם אפשר להיות מדויקים": הצל – רק סיכום במילים ב"לפני היציאה")
   function syncGraphBtns() {
-    const z = $('r-zoom'), gm = $('ri-gmode');
-    if (!z || !gm) return;
-    z.hidden = !sel;
-    gm.textContent = graphMode === 'shade' ? 'צבע • צל' : 'צבע • שיפוע';
-    gm.style.visibility = dock.open && prof?.shade && $('st-next').hidden ? '' : 'hidden'; // בניווט בסיפור – הנקודה הבאה במקומו
+    const z = $('r-zoom');
+    if (z) z.hidden = !sel;
   }
   attachScrub($('ri-profile'), () => prof, (a, b) => {
     scrub = b == null ? { b: a } : { a, b };
@@ -2946,11 +2938,7 @@
     };
   });
   $('r-zoom').addEventListener('click', cancelRange);
-  $('ri-gmode').addEventListener('click', () => {
-    graphMode = graphMode === 'shade' ? 'grade' : 'shade';
-    try { localStorage.setItem('graphMode', graphMode); } catch { /* ignore */ }
-    drawRouteProfile();
-  });
+
 
   // יציאה – מכותרת הדוק: בניווט – עוצרים את הניווט; אחרת – חוזרים לרשימה, כמו שהייתה
   async function exitRoute() {
@@ -3256,7 +3244,7 @@
     if (st) {
       // במילים, בלי אחוז ("בערך 87%" – מספר מדויק עם "בערך" סותר)
       const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'רוב הדרך בשמש, עם קטעי צל' : 'כל הדרך בשמש';
-      R.push(`${wxIc('tree')}<span>${pw}<small class="pp-leg">בגרף (צבע • צל): <i class="lg-s"></i>צל עצים <i class="lg-e"></i>שמש</small></span>`);
+      R.push(`${wxIc('tree')}<span>${pw}</span>`);
       const ex = st.exposed;
       if (st.pct >= 10 && ex.len >= 300) R.push(`${wxIc('sun')}הקטע הארוך ביותר בשמש: ${Geo.fmtDist(ex.len)}${ex.gain >= 30 ? `, בעלייה של ${Math.round(ex.gain)} מ'` : ''}`);
     }
