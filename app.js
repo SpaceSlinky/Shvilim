@@ -5929,7 +5929,8 @@
   // ---------- הפעלה ----------
   // שחזור המסלול הפעיל (וגם מסלול GPX מגרסה קודמת)
   Promise.all([db.get('active').catch(() => null), db.get('gpx').catch(() => null)]).then(([a, t]) => {
-    if (a) setActive(a, { save: false });
+    // v329: נפתחים עם מסלול טעון – מיד זום ומרכוז על המעטפת שלו (בלי תנועה; בניווט – המעקב אחרי המיקום)
+    if (a) setActive(a, { save: false }).then(() => { if (!a.nav && active === a) requestAnimationFrame(() => requestAnimationFrame(() => fitRoute({ duration: 0 }))); });
     else if (t) showGpx(t, false);
   }).catch(console.error);
   Platform.persistStorage();
