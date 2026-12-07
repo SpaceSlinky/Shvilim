@@ -125,6 +125,16 @@
   // באופן יחסי (על המפה – כלום)
   const SAT_LIGHT = { oc: 0.4, ob: 1.5, os: 0.65, tA: 30, tH: 85, tC: 0.06, tL: 0.95 }, SAT_DARK_G = { oc: 0.4, ob: 0.45, os: 0.65, tA: 40, tH: 230, tC: 0.05, tL: 0.32 };
   const PRESETS = {
+    // מה שהמשתמש בחר (7.12) – המראה של כולם: ביום – לבן 40% עם בלר 12, בלי קו, בלי הברקה, בלי אור מלמעלה ובלי צל;
+    // בלילה – כחלחל (L 0.5, גוון 224) 20%, צל 45%, בלי קו ובלי אור מלמעלה; על תצלום בלילה – כמעט בלי דחיסה (oc 1, ob 1.1)
+    'ההחלטה (7.12)': {
+      light: { L: 1, C: 0, H: 0, a: 40, grad: 0, blur: 12, sat: 1, bri: 1.1, rw: 0, ra: 0, rs: 1, rf: 0, hi: 0, la: 0, lL: 0, lC: 0.02, lH: 244,
+        lr: 10, sa: 0, sb: 22, sy: 6, ca: 39, cs: 1, cr: 0, da: 0, ds: 0, oc: 0.4, ob: 1.5, os: 0.65, tA: 30, tH: 85, tC: 0.06, tL: 0.95,
+        kl: 40, kt: 55, ks: 50, kg: 38, dock: 14, lb: 80 },
+      dark: { L: 0.5, C: 0.05, H: 224, a: 20, grad: 0, blur: 18, sat: 1, bri: 1, rw: 0, ra: 0, rs: 1, rf: 0, hi: 0, la: 0, lL: 0.7, lC: 0.1, lH: 244,
+        lr: 80, sa: 45, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 8, ds: 1, oc: 1, ob: 1.1, os: 0.98, tA: 58, tH: 229, tC: 0.035, tL: 0.17,
+        kl: 70, kt: 90, ks: 75, kg: 60, dock: 14, lb: 80 },
+    },
     // מה שהמשתמש בחר (1.12) – המראה של כולם: ביום כמו 29.11; בלילה – לבן 10% על מה שמאחור מובהר (1.2), בלי קו, בלי אור ובלי צל
     'ההחלטה (1.12)': {
       light: { L: 1, C: 0, H: 0, a: 68, grad: 0, blur: 18, sat: 1.75, bri: 0.96, rw: 1, ra: 55, rs: 1, rf: 0.15, hi: 70,
@@ -152,19 +162,19 @@
         la: 6, lL: 0.7, lC: 0.1, lH: 244, lr: 80, lb: 80, sa: 0, sb: 34, sy: 13, ca: 50, cs: 0.42, cr: 7, da: 20, ds: 1 },
     },
   };
-  const FIRST = 'ההחלטה (1.12)';
+  const FIRST = 'ההחלטה (7.12)';
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
     const def = { on: true, scope: { search: true, tools: true, dock: true, menus: true }, preset: FIRST, ...clone(PRESETS[FIRST]) };
-    def.map = { light: mapDef(), dark: mapDef() }; def.mapV = 3;
+    def.map = { light: mapDef(), dark: mapDef() }; def.mapV = 4;
     if (!s || typeof s !== 'object') return def;
     // ערכים שנוספו אחרי שנשמר – מהברירה
     return { ...def, ...s, scope: { ...def.scope, ...s.scope }, light: { ...def.light, ...s.light }, dark: { ...def.dark, ...s.dark },
-      // ההחלטות של 1.12 עברו לאפליקציה (TUNE_BASE ב-app.js) – ×1 = הן; מה שנשמר לפני כן מתאפס (אחרת מוכפל פעמיים)
-      map: s.mapV === 3 ? { light: { ...mapDef(), ...s.map?.light }, dark: { ...mapDef(), ...s.map?.dark } } : def.map, mapV: 3 };
+      // ההחלטות (1.12, ו-7.12 – mapV 4) עברו לאפליקציה (TUNE_BASE ב-app.js) – ×1 = הן; מה שנשמר לפני כן מתאפס (אחרת מוכפל פעמיים)
+      map: s.mapV === 4 ? { light: { ...mapDef(), ...s.map?.light }, dark: { ...mapDef(), ...s.map?.dark } } : def.map, mapV: 4 };
   }
   const st = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } };
