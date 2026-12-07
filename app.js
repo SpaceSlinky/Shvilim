@@ -2562,7 +2562,7 @@
       emit();
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (grab?.id === e.pointerId) { const d = toD(e); if (d != null) grab.c.move(d); return; }
+      if (grab?.id === e.pointerId) { const d = toD(e); if (d != null) grab.c.move(d, e.clientX); return; }
       if (!fingers.has(e.pointerId)) return;
       const d = toD(e);
       if (d != null) { fingers.set(e.pointerId, d); emit(); }
@@ -2915,12 +2915,34 @@
     const xa = profX(sel.a), xb = profX(sel.b), da = Math.abs(x - xa), db = Math.abs(x - xb);
     if (Math.min(da, db) > 20) return null;
     const end = da <= db ? 'a' : 'b', gap = Math.min(30, prof.total / 50);
+    // זום אאוט רציף (v326, "משיכה רציפה של נקודה לכיוון זום אאוט בטווח צריכה לבצע זום אאוט רציף"): כל עוד הידית
+    // ברצועה שבקצה הגרף (12% מהרוחב) – התצוגה מתרחבת לאותו צד, מהר יותר ככל שהאצבע עמוק יותר; הקצה נשאר באצבע
+    cancelAnimationFrame(viewRaf); viewRaf = 0;
+    if (!profView) profView = [0, prof.total];
+    let fx = x, raf = 0, last = 0;
+    const put = (d) => {
+      if (end === 'a') sel.a = Math.max(0, Math.min(d, sel.b - gap)); else sel.b = Math.min(prof.total, Math.max(d, sel.a + gap));
+    };
+    const tick = (now) => {
+      raf = 0;
+      const r = $('ri-profile').getBoundingClientRect(), l = r.left + PPAD_DOCK.l, w = r.width - PPAD_DOCK.l - PPAD_DOCK.r, zone = w * 0.12;
+      const depth = Math.max(0, Math.min(1, end === 'a' ? (l + zone - fx) / zone : (fx - (l + w - zone)) / zone));
+      if (depth <= 0) { last = 0; return; }
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+      let [v0, v1] = profView;
+      const grow = (v1 - v0) * 1.2 * depth * dt; // עד פי ~3.3 בשנייה בעומק מלא
+      if (end === 'a') v0 = Math.max(0, v0 - grow); else v1 = Math.min(prof.total, v1 + grow);
+      profView = [v0, v1];
+      put(v0 + ((fx - l) / w) * (v1 - v0));
+      renderRouteInfo();
+      if ((end === 'a' && v0 > 0) || (end === 'b' && v1 < prof.total)) raf = requestAnimationFrame(tick); else last = 0;
+    };
     return {
-      move(d) {
-        if (end === 'a') sel.a = Math.max(0, Math.min(d, sel.b - gap)); else sel.b = Math.min(prof.total, Math.max(d, sel.a + gap));
-        renderRouteInfo();
+      move(d, cx) {
+        fx = cx; put(d); renderRouteInfo();
+        if (!raf) raf = requestAnimationFrame(tick);
       },
-      end() { setRange(sel.a, sel.b); },
+      end() { cancelAnimationFrame(raf); raf = 0; setRange(sel.a, sel.b); },
     };
   });
   $('r-zoom').addEventListener('click', cancelRange);
