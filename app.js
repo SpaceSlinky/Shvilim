@@ -2106,6 +2106,8 @@
   async function setActive(a, { fit = false, save = true } = {}) {
     await mapReady;
     active = a;
+    // v316: מסלול סיפור בלי "הסיפור של" (גם עותק שנפתח לפני שהשם בספרייה התעדכן – "הסיפור של נחל כלח" נשאר בדוק)
+    if (a.story && /^הסיפור של /.test(a.name || '')) a.name = a.name.replace(/^הסיפור של /, '');
     syncRotate();
     a.segs = repairSegs(a.segs);
     const lines = segsToLines(a.segs);
@@ -3059,18 +3061,22 @@
     else if (wet >= 20) it(1, 'נעליים לבוץ', `${fell} – יהיו בוץ ושלוליות בשבילים`, 'בוץ', 'water');
     const L = Math.max(2, Math.ceil(dur / 60)), T = Math.round(w.tmax), hr = new Date().getHours();
     // צל (v320): במסלול חשוף (פחות מ-30% בצל עצים) – החום מורגש יותר, ושמים לב כבר מ-28°
-    const exp = sh && sh.pct < 30, open = exp ? ' רוב הדרך בלי צל.' : '';
+    const exp = sh && sh.pct < 30, open = exp ? ' רוב הדרך בשמש.' : '';
     if (w.tmax >= 36) it(2, 'לא ללכת בשעות החום', `צפויים עד ${T}°.${open} אם בכל זאת – להתחיל ללכת עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, ולקחת לפחות ${L + 1} ליטר מים לאדם.`, `חם מאוד, עד ${T}°`, 'sun');
-    else if (w.tmax >= 30 || (exp && w.tmax >= 28)) it(1, 'מים וכובע', `לפחות ${L} ליטר לאדם. צפויים עד ${T}°,${open ? ' ורוב הדרך בלי צל –' : ''} ` + (w.tom || hr < 10 ? 'לכן כדאי להתחיל מוקדם ולסיים לפני הצהריים.' : 'וזה החלק החם של היום – ללכת לאט ולנוח בצל, או לדחות לשעות אחר הצהריים.'), `חם, עד ${T}°`, 'sun');
+    else if (w.tmax >= 30 || (exp && w.tmax >= 28)) {
+      // שתי פעולות – שני פריטים (המוקדם – רק כשעוד אפשר: מחר, או לפני 10:00); אחר כך – לאט ובצל
+      it(1, 'מים וכובע', `לפחות ${L} ליטר לאדם. צפויים עד ${T}°${open ? ', ורוב הדרך בשמש' : ''}.` + (w.tom || hr < 10 ? '' : ' ללכת לאט ולנוח בצל – עכשיו החלק החם של היום.'), `חם, עד ${T}°`, 'sun');
+      if (w.tom || hr < 10) it(0, 'להתחיל מוקדם בבוקר', 'כדי לסיים לפני החום של הצהריים', '', 'clock');
+    }
     // חושך: מסיימים אחרי השקיעה. הזמן – מתחילת ההליכה, לא מהיציאה מהבית
     if (dur) {
       const latest = w.sunset - dur * 60e3;
       if (!w.tom && Date.now() > latest)
         it(1, 'פנס לכל אחד', `אם מתחילים ללכת עכשיו, תסיימו בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). או לבחור מסלול קצר יותר.`, 'תסיימו אחרי השקיעה', 'moon');
       else if (latest - Date.now() < 2 * 3600e3 && !w.tom) // מגבלת שעה – הכנה, לא "טוב בלי תנאים"
-        it(1, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לא כולל את הנסיעה למסלול.`, `להתחיל ללכת עד ${hm(latest)}`, 'clock');
+        it(1, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לצאת מהבית לפי זמן הנסיעה.`, `להתחיל ללכת עד ${hm(latest)}`, 'clock');
       else if (w.tom)
-        it(0, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לא כולל את הנסיעה למסלול.`, '', 'clock');
+        it(0, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לצאת מהבית לפי זמן הנסיעה.`, '', 'clock');
     }
     out.sort((x, y) => y.lvl - x.lvl);
     return out[0]?.lvl === 2 ? out.filter((x) => x.lvl !== 1) : out;
@@ -3146,12 +3152,12 @@
     const sym = w ? [`<svg class="wi ic-ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16 9.5"/></svg>`, WARN_SVG, STOP_SVG][cond.lvl] : '';
     P.push(`<header><div class="pp-kick">לפני היציאה</div><h3 class="pp-v w${w ? cond.lvl : 0}">${w ? sym + esc(cond.title) : esc(active.name || '')}</h3></header>`);
     if (w) {
-      const rain = (v) => (v < 0.5 ? 'בלי גשם' : rainWord(v));
+      const rain = (v) => (v < 0.5 ? 'יום יבש' : rainWord(v));
       const card = (name, d, sun) => `<div class="pp-day"><div class="pp-dn">${name}</div><div class="pp-t">${wxIc(skyOf(d))}${tRange(d)}</div>`
         + `<div>${esc(rain(d.rain))}</div>${d.wind >= WINDY ? `<div>${wxIc('wind')}רוח חזקה</div>` : ''}${sun ? `<div>${esc(sun)}</div>` : ''}</div>`;
       P.push('<div class="pp-days">' + card(w.tom ? 'מחר' : 'היום', w, `${w.tom ? `זריחה ${hm(w.sunrise)} · ` : ''}שקיעה ${hm(w.sunset)}`)
         + (w.tom2 ? card(w.tom ? 'מחרתיים' : 'מחר', w.tom2) : '') + '</div>');
-      const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'אין צורך בהכנה מיוחדת', why: 'לא צפוי גשם ולא חם מדי' }, ...cond.items];
+      const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'מזג אוויר נוח להליכה', why: 'מספיק מים ונעליים נוחות' }, ...cond.items];
       P.push(`<section class="pp-sec"><h4>${cond.lvl === 2 ? 'מה לעשות' : 'מה להכין'}</h4><ul class="pp-items">`
         + items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('') + '</ul></section>');
     }
@@ -3159,14 +3165,14 @@
     const R = [], st = prof?.shadeSt, bed = cond.bed;
     if (st) {
       // במילים, בלי אחוז ("בערך 87%" – מספר מדויק עם "בערך" סותר)
-      const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'מעט צל עצים' : 'כמעט בלי צל';
+      const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'רוב הדרך בשמש, עם קטעי צל' : 'כל הדרך בשמש';
       R.push(`${wxIc('tree')}<span>${pw}<small class="pp-leg">בפס שמתחת לגרף: <i class="lg-s"></i>צל <i class="lg-e"></i>שמש</small></span>`);
       const ex = st.exposed;
       if (st.pct >= 10 && ex.len >= 300) R.push(`${wxIc('sun')}הקטע הארוך ביותר בשמש: ${Geo.fmtDist(ex.len)}${ex.gain >= 30 ? `, בעלייה של ${Math.round(ex.gain)} מ'` : ''}`);
     }
     if (bed?.bed >= 50) R.push(`${wxIc('water')}${kmBed(bed.bed)} בתוך ערוץ הנחל`);
     const dur = condDur();
-    if (dur) R.push(`${wxIc('walk')}${durWords(dur)} הליכה (בלי זמן למנוחות)`);
+    if (dur) R.push(`${wxIc('walk')}${durWords(dur)} הליכה (רצוף)`);
     if (R.length) P.push(`<section class="pp-sec"><h4>המסלול</h4><ul class="pp-route">${R.map((x) => `<li>${x}</li>`).join('')}</ul></section>`);
     P.push(arriveHtml());
     const src = [];
