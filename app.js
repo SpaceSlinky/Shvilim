@@ -3172,7 +3172,7 @@
     }
     if (bed?.bed >= 50) R.push(`${wxIc('water')}${kmBed(bed.bed)} בתוך ערוץ הנחל`);
     const dur = condDur();
-    if (dur) R.push(`${wxIc('walk')}${durWords(dur)} הליכה (רצוף)`);
+    if (dur) R.push(`${wxIc('walk')}${durWords(dur)} הליכה`);
     if (R.length) P.push(`<section class="pp-sec"><h4>המסלול</h4><ul class="pp-route">${R.map((x) => `<li>${x}</li>`).join('')}</ul></section>`);
     P.push(arriveHtml());
     const src = [];
