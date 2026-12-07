@@ -888,6 +888,29 @@ html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: linear-gradient(rgb(10
 .r-note.on { opacity: .85; transition: opacity .25s, height .3s; }
 .r-note.nav { height: 0; }
 html.ui-dark body .r-note { color: #aeb4ba; }
+/* v318: מצב המסלול היום – באותה שורה, כשאין הודעה; נגיעה – הפירוט. אפור – בסדר, כהה עם משולש – שימו לב, אדום – לא מומלץ */
+.r-note.cond { position: relative; cursor: pointer; pointer-events: auto; }
+.r-note.cond::after { content: ''; position: absolute; inset: -9px 0; }
+.r-note.cond.on { opacity: 1; }
+.r-note.w1 { color: #3b4147; font-weight: 600; }
+.r-note.w2 { color: #c62828; font-weight: 700; }
+html.ui-dark body .r-note.w1 { color: #e6e9ec; }
+html.ui-dark body .r-note.w2 { color: #ff8a80; }
+svg.cw { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+#cond-dlg h2 { text-align: center; color: inherit; font-size: 18px; }
+#cd-items { list-style: none; margin: 0 0 12px; padding: 0; }
+#cd-items li { padding: 8px 0; border-bottom: 1px solid rgb(128 128 128 / 22%); }
+#cd-items li:last-child { border-bottom: 0; }
+#cd-items b { display: block; font-size: 15px; }
+#cd-items span { display: block; margin-top: 2px; font-size: 14px; line-height: 1.45; opacity: .85; }
+#cd-items li.w2 b { color: #c62828; }
+html.ui-dark body #cd-items li.w2 b { color: #ff8a80; }
+#cd-rows { font-size: 13px; border-radius: 12px; padding: 4px 10px; background: rgb(128 128 128 / 10%); }
+#cd-rows div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+#cd-rows span { opacity: .75; }
+#cd-rows b { font-weight: 600; text-align: end; }
+#cd-src { margin: 10px 0 0; font-size: 11.5px; line-height: 1.4; opacity: .65; }
+#cond-dlg .cd-close { width: auto; margin: 12px auto 0; padding: 9px 28px; border-radius: 999px; }
 /* v292: הסימנים הקטנים – כהים בתמה הבהירה, בהירים בכהה (ידיות המשיכה, קווי הקצה של קנה המידה, השלבים בסליידר).
    (פעם: לבנים גם ביום – על הזכוכית הבהירה כמעט לא נראו) */
 .grip::before, .ss-grip::before, #dock[data-mode="lib"]::before { background: rgb(43 48 53 / var(--mk-grip, .38)); box-shadow: none; }
