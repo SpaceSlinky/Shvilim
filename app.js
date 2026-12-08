@@ -4036,13 +4036,13 @@
             libOpen.add(c);
             Object.assign(lsel, { kind: 'folder', id: null, folder: c, editing: false });
             box.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel'));
-            sec.classList.add('sel', 'open');
+            sec.classList.add('sel'); catOpen(sec, true);
             return renderLibTools(lib, cats);
           }
           // נגיעה נוספת בקטגוריה המסומנת – מבטלת את הסימון (הצבע והרקע יחד) וסוגרת אותה
           libOpen.delete(c);
           clearSel();
-          sec.classList.remove('sel', 'open');
+          sec.classList.remove('sel'); catOpen(sec, false);
           renderLibTools(lib, cats);
         });
         g.addEventListener('pointerdown', (e) => startDrag(e, sec, 'cat', c, true));
@@ -4059,6 +4059,23 @@
     box.scrollTop = scroll;
     renderLibTools(lib, cats);
     fitLibList();
+  }
+  // פתיחה/סגירה של קטגוריה: גובה מפורש מהגובה הנוכחי ליעד (גם מאמצע תנועה), ובסוף – auto.
+  // (פעם grid-template-rows 0fr→1fr: בכרום המקום נפתח מהר מהשורות – רווח ריק באמצע, והקטגוריה הבאה "ברחה" למטה)
+  function catOpen(sec, on) {
+    const body = sec.querySelector('.cat-body');
+    const from = body.getBoundingClientRect().height;
+    sec.classList.toggle('open', on);
+    const to = on ? body.firstChild.scrollHeight : 0;
+    body.style.transition = 'none';
+    body.style.height = from + 'px';
+    body.getBoundingClientRect();
+    body.style.transition = '';
+    body.style.height = to + 'px';
+    clearTimeout(body._t);
+    const done = () => { if (sec.classList.contains('open') === on) body.style.height = ''; };
+    body.ontransitionend = (e) => { if (e.target === body && e.propertyName === 'height') done(); };
+    body._t = setTimeout(done, 700); // אם transitionend לא הגיע (אותו גובה, רקע)
   }
   // הרשימה גדלה עד שכל החלון (כותרת, רשימה, כלים, קרדיטים) מגיע לשני שליש מהמסך; מעבר לזה – נגללת בפנים
   function fitLibList() {
@@ -5754,7 +5771,7 @@
       if (libOpen.size) { // הקטגוריה שנפתחה אחרונה
         const c = [...libOpen].pop();
         libOpen.delete(c);
-        for (const sec of document.querySelectorAll('#lib-list .cat')) if (sec.dataset.cat === c) sec.classList.remove('open');
+        for (const sec of document.querySelectorAll('#lib-list .cat')) if (sec.dataset.cat === c) catOpen(sec, false);
         return;
       }
       if (dock.libOpen) return setLibOpen(false);
@@ -5849,13 +5866,21 @@
   // גובה הדוק נקבע לפי התוכן ועובר ברכות (בזמן גרירת פרטי המסלול – צמוד, בלי השהיה).
   // גם משתנה CSS, כדי שקנה המידה וזכויות היוצרים יישבו מעליו
   const dockIn = $('dock-in');
+  // המשתנים נקבעים רק על האלמנטים שצמודים לדוק – לא על html: משתנה על html מחשב מחדש את הסגנון של כל הדף,
+  // ובהנפשה (פתיחת קטגוריה, גרירה) זה קרה בכל פריים – כ-20 מ"ש לפריים בטלפון, והתנועה קרטעה
+  const dockVars = {};
+  const setDockVar = (k, v) => {
+    if (dockVars[k] === v) return;
+    dockVars[k] = v;
+    for (const e of document.querySelectorAll('.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right, #fabs, #story-sheet, #sat-v')) e.style.setProperty(k, v);
+  };
   new ResizeObserver(() => {
     const h = dockIn.offsetHeight;
     dockEl.style.height = h + 'px';
-    document.documentElement.style.setProperty('--dock-h', h + 'px');
+    setDockVar('--dock-h', h + 'px');
   }).observe(dockIn);
   // מיקום/מצפן צמודים לדוק – לפי הגובה בפועל בכל פריים (גם בזמן הנפשה וגרירה), בלי השהיה
-  new ResizeObserver(() => { document.documentElement.style.setProperty('--dock-now', dockEl.offsetHeight + 'px'); try { syncBar(); } catch { /* לפני ההפעלה */ } }).observe(dockEl);
+  new ResizeObserver(() => { setDockVar('--dock-now', dockEl.offsetHeight + 'px'); try { syncBar(); } catch { /* לפני ההפעלה */ } }).observe(dockEl);
   renderDock();
 
   // ---------- כלים: עיגול ☰ בקצה הימני של שורת החיפוש (וכשאין חיפוש – באותו מקום) ----------

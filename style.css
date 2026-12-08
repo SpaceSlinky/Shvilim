@@ -348,9 +348,11 @@ html.ui-dark body .c-len { color: #ccc; }
 .cat.sel .cat-name { color: var(--green); }
 .cat.sel .cat-head { background: rgba(46,125,79,.12); border-radius: 8px; }
 .cat-head .edit-in { text-align: center; font-size: 16px; font-weight: 700; }
-.cat-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1); }
-.cat-body > div { overflow: hidden; min-height: 0; }
-.cat.open .cat-body { grid-template-rows: 1fr; }
+/* פתיחה/סגירה רכה (catOpen – גובה מפורש בזמן התנועה): התחלה עדינה וסיום רך (פעם .32s עם התחלה חדה – רוב התנועה ב-100 מ"ש הראשונות), והשורות מופיעות/דוהות יחד */
+.cat-body { height: 0; overflow: hidden; transition: height .44s cubic-bezier(.45,0,.2,1); }
+.cat-body > div { opacity: 0; transition: opacity .3s ease; }
+.cat.open .cat-body { height: auto; }
+.cat.open .cat-body > div { opacity: 1; transition: opacity .36s ease .08s; }
 .cat-empty { margin: 6px 0 10px; text-align: center; font-size: 13px; color: #999; }
 .lib-row .edit-in { font-size: 15px; font-weight: 600; }
 /* גרירה */
@@ -514,7 +516,8 @@ html.ui-dark body .pace { border-color: #4a535b; color: #b9c0c6; }
 html.ui-dark body .cat-body .lib-row { border-bottom-color: #343a40; }
 /* חוצץ גם בין הקטגוריות (ובין מסלול בלי קטגוריה לקטגוריה) – כמו בין המסלולים */
 .cat { border-bottom: 1px solid #e8e8e8; }
-.cat.open { border-bottom: 0; }
+.cat { transition: border-color .3s; }
+.cat.open, html.ui-dark body .cat.open { border-bottom-color: transparent; } /* פעם border 0 – קפיצה של פיקסל */
 html.ui-dark body .cat { border-bottom-color: #343a40; }
 /* בלי חוצץ אחרי השורה האחרונה ברשימה */
 #lib-list > .cat:last-child, #lib-list > :last-child .lib-row:last-child, #lib-list > .lib-loose:last-child > .lib-row:last-child { border-bottom: 0; }
