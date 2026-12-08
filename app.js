@@ -5031,7 +5031,7 @@
   // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)
   setTimeout(() => { storyGc().catch(() => {}); prefetchStories().catch(() => {}); }, 6000);
   addEventListener('online', () => setTimeout(() => prefetchStories().catch(() => {}), 3000));
-  (async () => {
+  const storiesReady = (async () => {
     const files = await Promise.all(STORY_FILES.map((f) => fetch(`stories/${f}.json`).then((r) => r.json()).catch(() => null)));
     const lib = await libLoad();
     let changed = false;
@@ -5042,15 +5042,27 @@
       if (old) {
         if (j.id === 1000001 && !old.folder && !localStorage.getItem('storyCat')) { old.folder = j.folder; changed = true; }
         if ((old.story?.v || 1) < j.story.v) {
-          Object.assign(old, { story: j.story, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
+          // גם הדרך עצמה (v336, "לא שינית את היציאה לדרך בהר שוקף לחניון?" – פעם רק הסיפור התחלף, והקו והאורך נשארו הישנים);
+          // נקודות העריכה הישנות (`wps`/`auto`/`lc`) כבר לא מתאימות לקו החדש – נמחקות, והעריכה תפצל אותו מחדש
+          const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
+          Object.assign(old, { story: j.story, segs: j.segs, opts: j.opts, len, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
+          delete old.wps; delete old.auto; delete old.lc;
           changed = true;
         }
         // v316, "אין צורך לכתוב 'הסיפור של' לפני מסלול עם מידע" – ה-✦ כבר אומר את זה; רק לשם המקורי (שם ששונה – נשאר)
         if (old.name === 'הסיפור של ' + j.name) { old.name = j.name; changed = true; }
         // המסלול הפתוח (עותק נפרד, `active`) – גם הוא (פעם נשאר "הסיפור של נחל כלח" בדוק)
         if (active && (active.libId === old.id || active.id === old.id) && (active.name !== old.name || (active.story?.v || 1) < (old.story?.v || 1))) {
-          active.name = old.name; active.story = old.story; db.set('active', active);
-          if (dockMode() === 'route') renderRouteInfo();
+          const geo = (active.story?.v || 1) < (old.story?.v || 1) && !active.nav; // בניווט – הקו לא מתחלף מתחת לרגליים
+          active.name = old.name; active.story = old.story;
+          if (geo) {
+            Object.assign(active, { segs: old.segs, opts: old.opts, len: old.len });
+            delete active.wps; delete active.auto; delete active.lc;
+            setActive(active).then(() => fitRoute({ duration: 0 })).catch(() => {});
+          } else {
+            db.set('active', active);
+            if (dockMode() === 'route') renderRouteInfo();
+          }
         }
       } else if (!localStorage.getItem(seenKey)) {
         const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
@@ -5985,7 +5997,15 @@
 
   // ---------- הפעלה ----------
   // שחזור המסלול הפעיל (וגם מסלול GPX מגרסה קודמת)
-  Promise.all([db.get('active').catch(() => null), db.get('gpx').catch(() => null)]).then(([a, t]) => {
+  // אחרי עדכון מסלולי הסיפור (קבצים מקומיים – מהיר), כדי שמסלול פתוח יקבל את הגרסה החדשה
+  Promise.race([storiesReady, new Promise((res) => setTimeout(res, 1500))]).then(() => Promise.all([db.get('active').catch(() => null), db.get('gpx').catch(() => null), libLoad().catch(() => [])])).then(([a, t, lib]) => {
+    // מסלול סיפור שהדרך שלו עודכנה בספרייה (גרסה חדשה של הסיפור) – נפתח בדרך החדשה (לא בניווט)
+    const L = a?.story && lib.find((r) => r.id === (a.libId ?? a.id));
+    if (L && !a.nav && (a.story.v || 1) < (L.story?.v || 1)) {
+      Object.assign(a, { story: L.story, segs: L.segs, opts: L.opts, len: L.len, name: L.name });
+      delete a.wps; delete a.auto; delete a.lc;
+      db.set('active', a);
+    }
     // v329: נפתחים עם מסלול טעון – מיד זום ומרכוז על המעטפת שלו (בלי תנועה; בניווט – המעקב אחרי המיקום)
     if (a) setActive(a, { save: false }).then(() => { if (!a.nav && active === a) requestAnimationFrame(() => requestAnimationFrame(() => fitRoute({ duration: 0 }))); });
     else if (t) showGpx(t, false);
