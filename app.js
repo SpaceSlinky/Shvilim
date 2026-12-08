@@ -4065,15 +4065,26 @@
   function catOpen(sec, on) {
     const body = sec.querySelector('.cat-body');
     const from = body.getBoundingClientRect().height;
+    const list = $('lib-list'), cap = parseFloat(list.style.maxHeight) || Infinity;
+    const L0 = list.offsetHeight, C0 = list.scrollHeight; // לפני שהמחלקה משתנה – אחרת נמדד כבר הגובה הסופי
     sec.classList.toggle('open', on);
     const to = on ? body.firstChild.scrollHeight : 0;
+    // הרשימה מוגבלת לשני שליש מהמסך: כשהפתיחה עוברת את הגבול, הדוק היה נעצר באמצע התנועה (במלוא המהירות – "מסתיימת בהאצה").
+    // לכן גם הגבול עצמו זז באותה עקומה – מגובה הרשימה עכשיו עד הגובה הסופי שלה – והדוק מאט עד הסוף; מה שמעבר לו נגלל בפנים
+    const Lf = Math.min(cap, C0 + to - from);
+    const capped = L0 !== Lf && (C0 + to - from > cap || C0 > cap);
     body.style.transition = 'none';
     body.style.height = from + 'px';
+    if (capped) { list.style.transition = 'none'; list.style.maxHeight = L0 + 'px'; }
     body.getBoundingClientRect();
     body.style.transition = '';
     body.style.height = to + 'px';
+    if (capped) { list.style.transition = 'max-height .44s cubic-bezier(.45,0,.2,1)'; list.style.maxHeight = Lf + 'px'; }
     clearTimeout(body._t);
-    const done = () => { if (sec.classList.contains('open') === on) body.style.height = ''; };
+    const done = () => {
+      if (capped) { list.style.transition = ''; list.style.maxHeight = cap + 'px'; }
+      if (sec.classList.contains('open') === on) body.style.height = '';
+    };
     body.ontransitionend = (e) => { if (e.target === body && e.propertyName === 'height') done(); };
     body._t = setTimeout(done, 700); // אם transitionend לא הגיע (אותו גובה, רקע)
   }
