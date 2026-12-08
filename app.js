@@ -5880,6 +5880,7 @@
   // המשתנים נקבעים רק על האלמנטים שצמודים לדוק – לא על html: משתנה על html מחשב מחדש את הסגנון של כל הדף,
   // ובהנפשה (פתיחת קטגוריה, גרירה) זה קרה בכל פריים – כ-20 מ"ש לפריים בטלפון, והתנועה קרטעה
   const dockVars = {};
+  let barGeo = null; // syncBar: מה שנמדד בפעם האחרונה – הכלים, מיקום, הסליידר וגובה הדוק
   const setDockVar = (k, v) => {
     if (dockVars[k] === v) return;
     dockVars[k] = v;
@@ -5891,7 +5892,13 @@
     setDockVar('--dock-h', h + 'px');
   }).observe(dockIn);
   // מיקום/מצפן צמודים לדוק – לפי הגובה בפועל בכל פריים (גם בזמן הנפשה וגרירה), בלי השהיה
-  new ResizeObserver(() => { setDockVar('--dock-now', dockEl.offsetHeight + 'px'); try { syncBar(); } catch { /* לפני ההפעלה */ } }).observe(dockEl);
+  // בזמן הנפשה – בלי לקרוא מיקומים מהדף (קריאה מכריחה חישוב פריסה נוסף בכל פריים – ~9 מ"ש בטלפון):
+  // מיקום והסליידר רק זזים אנכית עם הדוק, אז syncBar מחשב מהמיקומים שנמדדו לאחרונה + ההפרש בגובה
+  new ResizeObserver((es) => {
+    const e = es[es.length - 1], h = e.borderBoxSize?.[0]?.blockSize ?? dockEl.offsetHeight;
+    setDockVar('--dock-now', h + 'px');
+    try { syncBar(h); } catch { /* לפני ההפעלה */ }
+  }).observe(dockEl);
   renderDock();
 
   // ---------- כלים: עיגול ☰ בקצה הימני של שורת החיפוש (וכשאין חיפוש – באותו מקום) ----------
@@ -5941,17 +5948,24 @@
   }
   // השורה שליד הדוק (מיקום/מצפן, הסליידר): נעלמת רק כשהיא מגיעה לכלים – לעמודה הפתוחה או ל-☰/שורת החיפוש
   // (v291: "כל עוד אין התנגשות"; פעם: גם כשהדוק תפס יותר מ-55% מהמסך וכשרשימת המסלולים פתוחה). נקרא גם בכל שינוי גובה של הדוק
-  function syncBar() {
-    const col = document.querySelector('#controls .kcol'), open = $('controls').classList.contains('open');
-    const kr = document.querySelector('#controls .ktools').getBoundingClientRect(), mr = $('btn-menu').getBoundingClientRect();
-    const kBottom = open ? kr.top + col.offsetHeight + 10 + 40 : mr.bottom; // העמודה כשפתוחה: כפתורים, בהיר/כהה
-    const hits = (r, x0, x1, y1) => r.right > x0 - 8 && r.left < x1 + 8 && r.top < y1 + 8;
-    const fr = $('fabs').getBoundingClientRect();
-    $('fabs').classList.toggle('away', hits(fr, Math.min(kr.left, mr.left), Math.max(kr.right, mr.right), kBottom) || fr.top < mr.bottom + 8);
+  function syncBar(dockH) {
+    let g = barGeo;
+    if (dockH == null || !g) {
+      const col = document.querySelector('#controls .kcol'), open = $('controls').classList.contains('open');
+      const kr = document.querySelector('#controls .ktools').getBoundingClientRect(), mr = $('btn-menu').getBoundingClientRect();
+      const kBottom = open ? kr.top + col.offsetHeight + 10 + 40 : mr.bottom; // העמודה כשפתוחה: כפתורים, בהיר/כהה
+      const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, left: b.left, right: b.right }; };
+      g = barGeo = { kr, mr, kBottom, fr: r($('fabs')), sr: r($('sat-v')), h: dockEl.offsetHeight };
+      dockH = g.h;
+    }
+    const dy = g.h - dockH; // הדוק גדל – הם עולים
+    const { kr, mr, kBottom } = g;
+    const hits = (r, x0, x1, y1) => r.right > x0 - 8 && r.left < x1 + 8 && r.top + dy < y1 + 8;
+    $('fabs').classList.toggle('away', hits(g.fr, Math.min(kr.left, mr.left), Math.max(kr.right, mr.right), kBottom) || g.fr.top + dy < mr.bottom + 8);
     // הסליידר – רק כשמגיע לשורת החיפוש / ל-☰ (באותו גובה)
-    const sr = $('sat-v').getBoundingClientRect();
-    $('sat-v').classList.toggle('away', sr.top < mr.bottom + 8 || hits(sr, kr.left, kr.right, kBottom));
+    $('sat-v').classList.toggle('away', g.sr.top + dy < mr.bottom + 8 || hits(g.sr, kr.left, kr.right, kBottom));
   }
+  addEventListener('resize', () => { barGeo = null; });
   function setKnife(on) {
     knifeOpen = on;
     const col = knife.querySelector('.kcol');
