@@ -3299,7 +3299,7 @@
     if (w) { const age = Math.round((Date.now() - cond.wx.t) / 60000); src.push(`התחזית: Open-Meteo, עודכנה ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}`); }
     if (w?.ims) src.push(`הגשם שירד: מדידות השירות המטאורולוגי, בתחנה ${Geo.fmtDist(w.ims.d)} מהמסלול · השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו`);
     if (st) src.push('נתוני הצל: ESA');
-    if (src.length) P.push(`<p class="pp-src">${src.map(esc).join(' · ')}</p>`);
+    if (src.length) P.push(`<p class="pp-src">${src.map(esc).join('<br>')}</p>`); // מקור לכל שורה (v345; פעם שורה אחת עם · – עמוס)
     return `<article class="ss-ch ss-prep" data-i="${PREP}">${P.join('')}</article>`;
   }
   // משך במילים: "כשעה וחצי", "כ-3 שעות ורבע", "כ-40 דקות"

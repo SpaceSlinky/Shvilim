@@ -24,7 +24,10 @@ def get(path, tries=3):
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 body = r.read()
-                return json.loads(body) if body.strip() else None
+                try:
+                    return json.loads(body) if body.strip() else None
+                except ValueError:
+                    return None  # תחנה בלי נתונים בטווח – לא מנסים שוב
         except urllib.error.HTTPError as e:
             if e.code in (204, 404):
                 return None
