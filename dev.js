@@ -117,6 +117,36 @@
       ['meo', 'מפות שמורות – מילוי', 0, 3, 0.05, '×'],
     ]],
   ];
+  // רשימת המסלולים והקטגוריות (v351): גדלים, משקלים, ריפודים ורווחים – משתני `--ls-*` (ברירות המחדל ב-style.css);
+  // אותו ערך בשתי התמות, חוץ מעוצמת ההדגשה. [מפתח, תווית, מינימום, מקסימום, צעד, יחידה, ברירת מחדל, משתנה]
+  const LIST = [
+    ['כותרת "מסלולים"', [
+      ['hs', 'גודל', 12, 24, 0.5, 'px', 16, '--ls-head-s'],
+      ['hw', 'משקל', 200, 800, 50, '', 400, '--ls-head-w'],
+    ]],
+    ['קטגוריה', [
+      ['cs', 'גודל', 12, 24, 0.5, 'px', 16, '--ls-cat-s'],
+      ['cw', 'משקל', 200, 800, 50, '', 400, '--ls-cat-w'],
+      ['cp', 'ריפוד למעלה ולמטה', 0, 20, 1, 'px', 8, '--ls-cat-pad'],
+      ['cg', 'רווח מעל', 0, 20, 1, 'px', 6, '--ls-cat-gap'],
+    ]],
+    ['מסלול', [
+      ['rs', 'שם – גודל', 12, 24, 0.5, 'px', 16, '--ls-row-s'],
+      ['rw', 'שם – משקל', 200, 800, 50, '', 400, '--ls-row-w'],
+      ['ls', 'אורך – גודל', 10, 24, 0.5, 'px', 16, '--ls-len-s'],
+      ['lw', 'אורך – משקל', 200, 800, 50, '', 400, '--ls-len-w'],
+      ['rp', 'ריפוד למעלה ולמטה', 0, 20, 1, 'px', 8, '--ls-pad'],
+      ['rg', 'רווח בין השם לאורך', 0, 24, 1, 'px', 8, '--ls-gap'],
+    ]],
+    ['שורה והדגשה', [
+      ['sd', 'ריפוד מהצדדים', 0, 20, 1, 'px', 4, '--ls-side'],
+      ['sr', 'הדגשה – פינות', 0, 20, 1, 'px', 8, '--ls-sel-r'],
+      ['sa', 'הדגשה – עוצמה בבהיר', 0, 40, 1, '%', 12, '--ls-sel-a'],
+      ['sk', 'הדגשה – עוצמה בכהה', 0, 50, 1, '%', 20, '--ls-sel-ad'],
+    ]],
+  ];
+  const LIST_ITEMS = LIST.flatMap(([, items]) => items);
+  const listDef = () => Object.fromEntries(LIST_ITEMS.map(([k, , , , , , d]) => [k, d]));
   const mapDef = () => Object.fromEntries(MAP.flatMap(([, items]) => items.map(([k, , , , , u]) => [k, u === '×' ? 1 : 0])));
   const SCOPES = [['search', 'חיפוש'], ['tools', 'כלים'], ['dock', 'דוק'], ['menus', 'תפריטים']];
 
@@ -129,7 +159,7 @@
     // בלילה – כחלחל (L 0.5, גוון 224) 20%, צל 45%, בלי קו ובלי אור מלמעלה; על תצלום בלילה – כמעט בלי דחיסה (oc 1, ob 1.1)
     'ההחלטה (7.12)': {
       light: { L: 1, C: 0, H: 0, a: 40, grad: 0, blur: 12, sat: 1, bri: 1.1, rw: 0, ra: 0, rs: 1, rf: 0, hi: 0, la: 0, lL: 0, lC: 0.02, lH: 244,
-        lr: 10, sa: 0, sb: 22, sy: 6, ca: 39, cs: 1, cr: 0, da: 85, ds: 1, oc: 0.4, ob: 1.5, os: 0.65, tA: 30, tH: 85, tC: 0.06, tL: 0.95,
+        lr: 10, sa: 0, sb: 22, sy: 6, ca: 39, cs: 1, cr: 0, da: 12, ds: 0, oc: 0.4, ob: 1.5, os: 0.65, tA: 30, tH: 85, tC: 0.06, tL: 0.95,
         kl: 40, kt: 55, ks: 50, kg: 38, dock: 14, lb: 80 },
       dark: { L: 0.5, C: 0.05, H: 224, a: 20, grad: 0, blur: 18, sat: 1, bri: 1, rw: 0, ra: 0, rs: 1, rf: 0, hi: 0, la: 0, lL: 0.7, lC: 0.1, lH: 244,
         lr: 80, sa: 45, sb: 22, sy: 6, ca: 5, cs: 1, cr: 0, da: 20, ds: 1, oc: 1, ob: 1.1, os: 0.98, tA: 58, tH: 229, tC: 0.035, tL: 0.17,
@@ -169,13 +199,15 @@
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
     const def = { on: true, scope: { search: true, tools: true, dock: true, menus: true }, preset: FIRST, ...clone(PRESETS[FIRST]) };
-    def.map = { light: mapDef(), dark: mapDef() }; def.mapV = 4;
+    def.map = { light: mapDef(), dark: mapDef() }; def.mapV = 4; def.list = listDef();
     if (!s || typeof s !== 'object') return def;
-    // v339: החוצצים – בהירים מהמשטח (לבן; ביום 85%, בלילה 20%) – מה שנשמר לפני כן מתאפס פעם אחת
-    if (s.divV !== 1) { s.divV = 1; for (const t of ['light', 'dark']) if (s[t]) { s[t].da = def[t].da; s[t].ds = def[t].ds; } }
+    // החוצצים: v339 – לבנים (בלילה 20%); v351 – ביום כהים (שחור 12%, "במצב בהיר מן הסתם צריכים להיות כהים") –
+    // מה שנשמר לפני כן מתאפס פעם אחת
+    if (s.divV !== 2) { for (const t of s.divV === 1 ? ['light'] : ['light', 'dark']) if (s[t]) { s[t].da = def[t].da; s[t].ds = def[t].ds; } s.divV = 2; }
     // ערכים שנוספו אחרי שנשמר – מהברירה
     return { ...def, ...s, scope: { ...def.scope, ...s.scope }, light: { ...def.light, ...s.light }, dark: { ...def.dark, ...s.dark },
       // ההחלטות (1.12, ו-7.12 – mapV 4) עברו לאפליקציה (TUNE_BASE ב-app.js) – ×1 = הן; מה שנשמר לפני כן מתאפס (אחרת מוכפל פעמיים)
+      list: { ...listDef(), ...s.list },
       map: s.mapV === 4 ? { light: { ...mapDef(), ...s.map?.light }, dark: { ...mapDef(), ...s.map?.dark } } : def.map, mapV: 4 };
   }
   const st = load();
@@ -193,6 +225,15 @@
   // ---------- מהערכים ל-CSS ----------
   const gray = (shade, a) => `oklch(${shade} 0 0 / ${a}%)`;
   const clampA = (x) => Math.max(0, Math.min(100, x));
+  // הרשימה – רק מה ששונה מברירת המחדל (אחרת – מה שב-CSS)
+  function applyList() {
+    for (const [k, , , , , u, d, v] of LIST_ITEMS) {
+      const x = st.list[k];
+      if (x === d) html.style.removeProperty(v);
+      else html.style.setProperty(v, u === '%' ? String(x / 100) : u === 'px' ? x + 'px' : String(x));
+    }
+  }
+  applyList();
   function apply() {
     { const v = cur(), d = MARKS[isNight() ? 'dark' : 'light'];
       for (const [k, n] of [['kl', 'line'], ['kt', 'tick'], ['ks', 'scale'], ['kg', 'grip']]) html.style.setProperty('--mk-' + n, String((v[k] ?? d[k]) / 100)); }
@@ -246,7 +287,7 @@
 
     const rows = {};
     panel.innerHTML = `
-      <div class="dv-head"><b>פיתוח</b><span class="dv-tabs dv-chips"><button data-t="glass">זכוכית</button><button data-t="map">מפה</button></span>
+      <div class="dv-head"><b>פיתוח</b><span class="dv-tabs dv-chips"><button data-t="glass">זכוכית</button><button data-t="map">מפה</button><button data-t="list">רשימה</button></span>
         <button class="dv-move" title="למעלה / למטה">⇅</button><button class="dv-x" title="סגירה">✕</button></div>
       <label class="dv-sw"><input type="checkbox" class="dv-on"><span>זכוכית</span><i>כבוי = המראה הרגיל</i></label>
       <div class="dv-body">
@@ -255,6 +296,7 @@
         <div class="dv-line dv-chips dv-presets"><span>התחלה מ:</span></div>
         <div class="dv-groups"></div>
         <div class="dv-groups dv-mapgroups"></div>
+        <div class="dv-groups dv-listgroups"></div>
       </div>
       <div class="dv-foot"><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת ההחלטות</button></div>`;
     let tab = 'glass';
@@ -273,24 +315,27 @@
       b.onclick = () => { Object.assign(st, clone(PRESETS[name])); st.preset = name; save(); apply(); sync(); };
       $('.dv-presets').append(b);
     }
-    const mapRows = {};
-    for (const [isMap, defs, box, firstOpen] of [[false, GROUPS, '.dv-groups:not(.dv-mapgroups)', 'משטח'], [true, MAP, '.dv-mapgroups', 'כללי']]) for (const [title, items] of defs) {
+    const mapRows = {}, listRows = {};
+    const isList = (x) => x === 'list';
+    for (const [isMap, defs, box, firstOpen] of [[false, GROUPS, '.dv-groups:not(.dv-mapgroups):not(.dv-listgroups)', 'משטח'], [true, MAP, '.dv-mapgroups', 'כללי'],
+      ['list', LIST, '.dv-listgroups', 'מסלול']]) for (const [title, items] of defs) {
       const g = document.createElement('details');
       g.className = 'dv-grp'; g.open = title === firstOpen;
       g.innerHTML = `<summary>${title}</summary>`;
-      for (const [k, label, min, max, step, unit] of items) {
+      for (const [k, label, min, max, step, unit, dflt] of items) {
         const r = document.createElement('div');
         r.className = 'dv-row';
         r.innerHTML = `<div class="dv-lab"><span>${label}</span><output></output></div><input type="range" min="${min}" max="${max}" step="${step}">`;
         const inp = r.querySelector('input'), out = r.querySelector('output');
         // נגיעה כפולה בשורה – חזרה לברירת המחדל (במפה: כמו היום)
-        if (isMap) r.querySelector('.dv-lab').ondblclick = () => { curMap()[k] = unit === '×' ? 1 : 0; save(); tuneNotify(); sync(); };
+        if (isList(isMap)) r.querySelector('.dv-lab').ondblclick = () => { st.list[k] = dflt; save(); applyList(); sync(); };
+        else if (isMap) r.querySelector('.dv-lab').ondblclick = () => { curMap()[k] = unit === '×' ? 1 : 0; save(); tuneNotify(); sync(); };
         // זזים רק מהידית: נגיעה במקום אחר על הקו לא מקפיצה את הערך (הערך חוזר מיד), וגלילת הלוח ממשיכה כרגיל
         let guard = null;
         inp.oninput = () => {
           if (guard != null) { inp.value = guard; return; }
-          (isMap ? curMap() : cur())[k] = +inp.value; out.textContent = fmt(inp.value, step) + unit; save();
-          if (isMap) tuneNotify(); else apply();
+          (isList(isMap) ? st.list : isMap ? curMap() : cur())[k] = +inp.value; out.textContent = fmt(inp.value, step) + unit; save();
+          if (isList(isMap)) { applyList(); r.classList.toggle('chg', +inp.value !== dflt); } else if (isMap) tuneNotify(); else apply();
         };
         // בזמן הגרירה – הלוח כמעט נעלם (רק השורה הזו), כדי לראות את המשטחים מאחור
         inp.addEventListener('pointerdown', (e) => {
@@ -301,7 +346,7 @@
         });
         const end = () => { panel.classList.remove('peek'); r.classList.remove('live'); setTimeout(() => (guard = null)); };
         inp.addEventListener('pointerup', end); inp.addEventListener('pointercancel', end); inp.addEventListener('change', end);
-        (isMap ? mapRows : rows)[k] = { inp, out, step, unit };
+        (isList(isMap) ? listRows : isMap ? mapRows : rows)[k] = { inp, out, step, unit, dflt };
         g.append(r);
       }
       $(box).append(g);
@@ -320,7 +365,12 @@
         const { inp, out, step, unit } = mapRows[k]; inp.value = m[k]; out.textContent = fmt(m[k], step) + unit;
         inp.closest('.dv-row').classList.toggle('chg', m[k] !== (unit === '×' ? 1 : 0)); // מה ששונה – מסומן
       }
+      for (const k in listRows) {
+        const { inp, out, step, unit, dflt } = listRows[k]; inp.value = st.list[k]; out.textContent = fmt(st.list[k], step) + unit;
+        inp.closest('.dv-row').classList.toggle('chg', st.list[k] !== dflt);
+      }
       panel.dataset.tab = tab;
+      $('.dv-reset').textContent = tab === 'list' ? 'איפוס הרשימה' : 'איפוס התמה';
       for (const b of $('.dv-tabs').children) b.classList.toggle('on', b.dataset.t === tab);
     }
 
@@ -331,13 +381,16 @@
     $('.dv-reset').onclick = () => {
       const t = isNight() ? 'dark' : 'light';
       if (tab === 'map') { st.map[t] = mapDef(); save(); tuneNotify(); sync(); return; }
+      if (tab === 'list') { st.list = listDef(); save(); applyList(); sync(); return; }
       st[t] = clone((PRESETS[st.preset] || PRESETS[FIRST])[t]); save(); apply(); sync();
     };
     $('.dv-copy').onclick = async () => {
       const r2 = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 1000) / 1000]));
       // מהמפה – רק מה ששונה מהיום
       const chg = (o) => r2(Object.fromEntries(Object.entries(o).filter(([k, x]) => x !== mapDef()[k])));
-      const text = tab === 'map'
+      const lchg = () => r2(Object.fromEntries(Object.entries(st.list).filter(([k, x]) => x !== listDef()[k])));
+      const text = tab === 'list' ? 'רשימה – ההחלטות שלי (devGlass.list, רק מה ששונה):\n' + JSON.stringify(lchg())
+        : tab === 'map'
         ? 'מפה – ההחלטות שלי (devGlass.map, רק מה ששונה):\n' + JSON.stringify({ light: chg(st.map.light), dark: chg(st.map.dark) })
         : 'זכוכית – ההחלטות שלי (devGlass):\n' + JSON.stringify({ on: st.on, scope: st.scope, from: st.preset, light: r2(st.light), dark: r2(st.dark) });
       let ok = false;

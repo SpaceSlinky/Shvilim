@@ -2792,6 +2792,9 @@
     $('r-note').classList.toggle('nav', nav); // בניווט – בלי שורת ההודעה (היא רק למסלול שעוד לא התחיל)
     $('r-back').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'חזרה לרשימת המסלולים');
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
+    // ניווט ברכב (v351, "האייקון צריך להיות מראש מזוהה עם ניווט ברכב") – בתצוגה בלבד
+    $('r-drive').hidden = nav || !driveTarget();
+    $('r-drive').setAttribute('aria-label', story?.park ? 'ניווט ברכב לחניה' : 'ניווט ברכב לתחילת המסלול');
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     const rg = scrub?.a != null ? scrub : !scrub && sel ? sel : null;
     if (rg && prof) {
@@ -3724,6 +3727,12 @@
     return { ...base, wps: wps.map((p) => [...p]), fixed, auto };
   }
   $('r-edit').addEventListener('click', () => { if (active && !active.nav) startPlan(editFrom(active)); });
+  // ניווט ברכב: באנדרואיד – geo: (בחירת אפליקציה), אחרת – גוגל מפות בלשונית חדשה
+  $('r-drive').addEventListener('click', () => {
+    const pk = driveTarget(); if (!pk) return;
+    const url = driveUrl(pk);
+    if (isAndroid()) location.href = url; else window.open(url, '_blank', 'noopener');
+  });
   function endPlan() {
     pendTaps.length = 0;
     plan?.markers.forEach((m) => m.remove());
@@ -4749,13 +4758,19 @@
   }
   // איפה מחנים (v312, "בסיפור הדרך צריך להבין איפה מחנים את הרכב בכדי להתחיל") – בעמוד הראשון: שם החניה, איך מגיעים,
   // כמה הולכים ממנה להתחלה (כשרחוק), וכפתור ניווט אליה (גוגל מפות – פותח את אפליקציית הניווט)
+  // באנדרואיד – geo: (הטלפון שואל באיזו אפליקציה: גוגל מפות, Waze…); אחרת – גוגל מפות באתר
+  function driveUrl(pk) {
+    const [lon, lat] = pk.coord;
+    return isAndroid() ? `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent((pk.name || '').replace(/[()]/g, ''))})`
+      : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+  }
+  // לאן נוסעים: החניה של הסיפור, ובלי חניה – תחילת המסלול
+  function isAndroid() { return /Android/i.test(navigator.userAgent); }
+  function driveTarget() { return story?.park || (route?.pts?.length ? { coord: route.pts[0], name: '' } : null); }
   function parkHtml(pk) {
     const d = route?.pts?.length ? Geo.haversine(pk.coord, route.pts[0]) : 0;
     const walk = d > 120 ? `<p class="ss-pk-walk">${Geo.fmtDist(d)} הליכה מהחניה לתחילת המסלול</p>` : '';
-    // באנדרואיד – geo: (הטלפון שואל באיזו אפליקציה: גוגל מפות, Waze…); אחרת – גוגל מפות באתר
-    const [lon, lat] = pk.coord, android = /Android/i.test(navigator.userAgent);
-    const url = android ? `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(pk.name.replace(/[()]/g, ''))})`
-      : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+    const url = driveUrl(pk), android = isAndroid();
     return `<section class="ss-park"><h4>הגעה</h4>${pk.name ? `<p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>` : ''}${walk}
       <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}${pk.name ? 'ניווט לחניה' : 'ניווט לתחילת המסלול'}</a></section>`;
   }
