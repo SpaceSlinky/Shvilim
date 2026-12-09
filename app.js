@@ -4760,13 +4760,6 @@
   function chapterHtml(p, i) {
     const ele = storyEle(p);
     const meta = [`${p.n} מתוך ${story.pts.length}`, p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
-    const nx = story.pts[i + 1];
-    let next;
-    if (nx) {
-      const a = profD(p.at), b = profD(nx.at);
-      const st = a != null ? profileStats(prof, a, b) : null;
-      next = `<button class="ss-next">הבאה: ${esc(nx.name)} · עוד ${Geo.fmtDist(nx.at - p.at)}${st ? ` · ${arrowSvg('↗')}${mtr(st.gain)} ${arrowSvg('↘')}${mtr(st.loss)}` : ''}</button>`;
-    } else next = '<div class="ss-next end">סוף הדרך</div>';
     return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
       <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div></header>
       <div class="ss-meta">${meta}</div>
@@ -4777,7 +4770,7 @@
         p.history ? xsec('history', 'היסטוריה', p.history) : ''}${p.legend ? xsec('legend', 'אגדות ומסורות', p.legend) : ''}${
         p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
         p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
-      ${next}</article>`;
+      </article>`;
   }
   // הגלריה בראש העמוד: החלקה לצדדים, נקודות קטנות למטה; נגיעה – חלון התמונות
   function loadHero(ch) {
@@ -4913,7 +4906,6 @@
     }, true);
     sPages.addEventListener('dragstart', (e) => e.preventDefault());
     sPages.addEventListener('click', (e) => {
-      if (e.target.closest('button.ss-next')) return showPage(pageI + 1, 1);
       if (e.target.closest('button.pp-story')) return showPage(0, 1);
       const tg = e.target.closest('button.ss-tg');
       if (!tg) return;

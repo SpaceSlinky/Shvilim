@@ -720,11 +720,14 @@ body.story-open #fabs, body.story-open #sat-v, body.story-open .maplibregl-ctrl-
 .ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 3; cursor: grab; touch-action: none; }
 .ss-grip::before { content: ""; position: absolute; left: 50%; top: 8px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
 /* שברונים בראש הספר – לאן יש עוד עמוד (בעברית הבא – שמאלה); כמו הידית: לבן עם קו כהה דק, נראה גם על תמונה */
-.ss-arr { position: absolute; top: 2px; z-index: 4; width: 44px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: rgba(255,255,255,.95); cursor: pointer; }
+.ss-arr { position: absolute; top: 0; z-index: 4; width: 48px; height: 40px; display: block; padding: 0; border: 0; background: none; color: rgba(255,255,255,.95); cursor: pointer; }
 .ss-arr[hidden] { display: none; }
-#ss-nxt { inset-inline-end: 6px; }
-#ss-prev { inset-inline-start: 6px; }
-.ss-arr svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1px rgba(0,0,0,.55)) drop-shadow(0 0 .5px rgba(0,0,0,.4)); }
+#ss-nxt { inset-inline-end: 0; }
+#ss-prev { inset-inline-start: 0; }
+/* ממורכז על קו הידית (y=10), והחוד בקו הטקסט של העמוד (16 מהקצה) */
+#ss-nxt svg { inset-inline-end: 7.5px; }
+#ss-prev svg { inset-inline-start: 7.5px; }
+.ss-arr svg { position: absolute; top: -2px; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1px rgba(0,0,0,.55)) drop-shadow(0 0 .5px rgba(0,0,0,.4)); }
 #ss-prev svg, [dir=ltr] #ss-nxt svg { scale: -1 1; }
 [dir=ltr] #ss-prev svg { scale: 1 1; }
 /* עמוד לכל נקודה: הגלריה למעלה, הטקסט נגלל בתוך העמוד; החלקה לצד – דפדוף (JS) */
@@ -782,10 +785,6 @@ html.ui-dark body .ss-sp li + li { border-top-color: rgba(255,255,255,.08); }
 html.ui-dark body .ss-tg { color: #a3abb2; }
 .ss-src a { display: block; font-size: 13px; color: #2a74b5; text-decoration: none; margin: 2px 0; }
 html.ui-dark body .ss-src a { color: #7db7ec; }
-.ss-next { display: block; width: 100%; margin: 14px 0 4px; padding: 12px 0 4px; border: 0; border-top: 1px solid rgba(128,128,128,.22); background: none;
-  font: inherit; font-size: 13.5px; text-align: start; color: #6b737a; cursor: pointer; }
-.ss-next.end { cursor: default; }
-html.ui-dark body .ss-next { color: #a3abb2; }
 
 /* ===== הדוק במסלול: כותרת לבד בשורה, שורת אייקונים (בלי רקע) עם הקצב בקצה, הנתונים, והגרף צמוד לתחתית ולצדדים ===== */
 .r-title-row { padding: 2px 4px 0; text-align: center; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
