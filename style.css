@@ -35,6 +35,11 @@
   --kb: 46px; /* גובה שורת החיפוש = קוטר ה-☰ */
   --kt: 40px; /* קוטר עיגולי הכלים (מיקום, מצפן, בידוד, בהיר/כהה) – מעט קטנים מה-☰ */
   --green: #1f5f3a;
+  /* v353: צבע ההדגשה של הממשק – אחד לכל תמה ("ברורים ואחידים"): טקסט ואייקונים (--acc), מילוי (--acc-fill) ורקע ההדגשה
+     (--acc-hl, בלי שקיפות – כל אחד מוסיף את שלו). ביום – הירוק של האפליקציה; בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה */
+  --acc: #1f5f3a;
+  --acc-fill: #1f5f3a;
+  --acc-hl: 31 95 58;
   --blue: #1e88e5;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -70,10 +75,10 @@ html.ui-dark body #toast { background: #262c32; color: #f0f0f0; }
 /* תפריט ומסך פתיחה */
 dialog { border: none; border-radius: 16px; padding: 18px; width: min(92vw, 380px); }
 dialog::backdrop { background: rgba(0,0,0,.4); }
-dialog h2, .card h2 { margin: 0 0 8px; font-size: 20px; color: var(--green); }
+dialog h2, .card h2 { margin: 0 0 8px; font-size: 20px; color: var(--acc); }
 dialog button, .card button { display: block; width: 100%; margin: 8px 0; padding: 12px; font-size: 16px;
   border-radius: 10px; border: 1px solid #ccc; background: #f7f7f7; }
-button.primary { background: var(--green); color: #fff; border-color: var(--green); }
+button.primary { background: var(--acc-fill); color: #fff; border-color: var(--acc-fill); }
 .row { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 15px; }
 .row input { width: 20px; height: 20px; }
 .muted { color: #666; font-size: 14px; }
@@ -107,9 +112,9 @@ html.ui-dark body .info-photos { color: #ddd; }
   font: inherit; font-size: 16px; color: inherit; padding: 4px 2px; border-radius: 999px; touch-action: none; }
 .r-head .r-title svg { display: none; flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 .r-head .r-title b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.r-head .r-title.story { background: rgba(46,125,79,.1); color: #1e6b40; cursor: pointer; padding: 6px 12px; margin-inline-start: -6px; touch-action: manipulation; }
+.r-head .r-title.story { background: rgb(var(--acc-hl) / .1); color: var(--acc); cursor: pointer; padding: 6px 12px; margin-inline-start: -6px; touch-action: manipulation; }
 .r-head .r-title.story svg { display: block; }
-html.ui-dark body .r-head .r-title.story { background: rgba(129,199,132,.14); color: #a5d6a7; }
+html.ui-dark body .r-head .r-title.story { background: rgb(var(--acc-hl) / .14); color: var(--acc); }
 .r-head .r-title.here, html.ui-dark body .r-head .r-title.here { background: #e65100; color: #fff; animation: stcall 1.6s ease-in-out infinite; }
 #search-form { position: relative; display: flex; align-items: center; height: var(--kb); padding: 0 calc(var(--kb) + 8px); background: #fff; border-radius: 999px; box-shadow: 0 2px 10px rgba(0,0,0,.22); color: #888; }
 #search-input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; padding: 12px 0; color: #222; outline: none; text-align: center; }
@@ -124,13 +129,13 @@ html.ui-dark body .r-head .r-title.story { background: rgba(129,199,132,.14); co
 
 
 /* מצב לילה */
-html.ui-dark body { color-scheme: dark; }
+html.ui-dark body { color-scheme: dark; --acc: oklch(0.86 0.08 175); --acc-fill: oklch(0.55 0.085 178); --acc-hl: 104 181 166; }
 html.ui-dark body #search-form { background: #262c32; color: #d6dade; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
 html.ui-dark body #controls svg { stroke: #ddd; fill: #ddd; }
 html.ui-dark body .card, html.ui-dark body dialog, html.ui-dark body #search-results { background: #1d2227; color: #e6e6e6; }
 html.ui-dark body #search-results li { border-color: #333; }
 html.ui-dark body dialog button, html.ui-dark body .card button { background: #2a3036; color: #eee; border-color: #444; }
-html.ui-dark body button.primary { background: #2e7d4f; border-color: #2e7d4f; }
+html.ui-dark body button.primary { background: var(--acc-fill); border-color: var(--acc-fill); }
 html.ui-dark body #search-input { color: #f2f2f2; }
 html.ui-dark body #search-input::placeholder { color: #d0d4d8; }
 #search-input::placeholder { color: #7a7a7a; }
@@ -183,7 +188,7 @@ html.ui-dark body .info-row + .info-row { border-color: #444; }
 .opts input { width: 18px; height: 18px; }
 .btns { display: flex; gap: 6px; margin-top: 6px; }
 .btns button { flex: 1; padding: 10px 2px; font-size: 14px; border-radius: 10px; border: 1px solid #ccc; background: #f7f7f7; color: inherit; }
-.btns button.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btns button.primary { background: var(--acc-fill); border-color: var(--acc-fill); color: #fff; }
 .btns button:disabled { opacity: .45; }
 
 #plan-name { width: 100%; font-size: 17px; padding: 10px; border-radius: 10px; border: 1px solid #ccc; margin: 6px 0; }
@@ -198,7 +203,7 @@ html.ui-dark body .info-row + .info-row { border-color: #444; }
 
 html.ui-dark body .stats .lbl { color: #999; }
 html.ui-dark body .btns button { background: #2a3036; border-color: #444; }
-html.ui-dark body .btns button.primary { background: #2e7d4f; border-color: #2e7d4f; }
+html.ui-dark body .btns button.primary { background: var(--acc-fill); border-color: var(--acc-fill); }
 html.ui-dark body #plan-name { background: #1d2227; color: #eee; border-color: #444; }
 
 /* ספריית מסלולים */
@@ -253,7 +258,7 @@ html.ui-dark body .grip::before { background: #555; }
 #ri-stats .v { unicode-bidi: isolate; }
 #ri-stats.hot .v, #ri-stats.hot .lbl, .stats.hot .v, .stats.hot .lbl { color: #e65100; }
 .go { display: block; width: 100%; margin-top: 8px; padding: 12px; font: inherit; font-size: 17px; font-weight: 700; border: 0; border-radius: 12px;
-  background: var(--green); color: #fff; }
+  background: var(--acc-fill); color: #fff; }
 .go.warn { background: #b26a00; font-size: 15px; }
 html.ui-dark body .go.warn { background: #6d4c1a; }
 
@@ -270,11 +275,11 @@ html.ui-dark body #ri-stats.hot .v, html.ui-dark body #ri-stats.hot .lbl, html.u
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .seg span { display: block; text-align: center; padding: 10px 4px; font-size: 15px; cursor: pointer; }
 .seg label + label span { border-inline-start: 1px solid #ccc; }
-.seg input:checked + span { background: var(--green); color: #fff; font-weight: 700; }
+.seg input:checked + span { background: var(--acc-fill); color: #fff; font-weight: 700; }
 .more-layers { margin: 6px 0; }
 .more-layers summary { cursor: pointer; padding: 8px 0; color: #555; font-size: 15px; }
 html.ui-dark body .seg, html.ui-dark body .seg label + label span { border-color: #444; }
-html.ui-dark body .seg input:checked + span { background: #2e7d4f; }
+html.ui-dark body .seg input:checked + span { background: var(--acc-fill); }
 html.ui-dark body .more-layers summary { color: #aaa; }
 
 /* כותרות הדוק: חזרה בפינה, כותרת ממורכזת למסך, ומקום זהה בצד השני */
@@ -286,44 +291,44 @@ html.ui-dark body .more-layers summary { color: #aaa; }
 .r-head .r-title { justify-content: flex-start; text-align: start; }
 .r-exit { flex: none; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: #c62828; padding: 4px 2px 4px 6px; cursor: pointer; }
 html.ui-dark body .r-exit { color: #ef5350; }
-.r-edit { flex: none; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--green); padding: 4px 6px; cursor: pointer; }
-html.ui-dark body .r-edit { color: #81c784; }
+.r-edit { flex: none; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--acc); padding: 4px 6px; cursor: pointer; }
+html.ui-dark body .r-edit { color: var(--acc); }
 /* נגיעה בנקודה בתכנון: האפשרויות שלה, צמודות אליה; מתחת לכל סוג – כמה הוא מוסיף/חוסך */
 .wp-menu { z-index: 3; }
 .wp-grp { display: flex; flex-direction: column; gap: 1px; min-width: 156px; border-radius: 20px; overflow: hidden;
   background: #ddd; box-shadow: 0 1px 8px rgba(0,0,0,.25); animation: wpin .15s ease-out; }
 @keyframes wpin { from { opacity: 0; transform: scale(.92); } }
 /* שורה לכל אפשרות: השם (ואייקון) מימין, המחיר משמאל */
-.wp-grp button { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; background: #fff; color: var(--green);
+.wp-grp button { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; background: #fff; color: var(--acc);
   font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; white-space: nowrap; text-align: start; }
 .wp-grp button svg { width: 18px; height: 18px; flex: none; margin-inline-start: auto; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .wp-grp .wd { margin-inline-start: auto; padding-inline-start: 12px; font-size: 13px; font-weight: 400; color: #6b7177; }
-.wp-grp button.on { background: var(--green); color: #fff; }
+.wp-grp button.on { background: var(--acc-fill); color: #fff; }
 .wp-grp button.danger { color: #c62828; }
 .wp-grp button:active { background: #e7efe9; }
 html.ui-dark body .wp-grp { background: #3a3f45; }
-html.ui-dark body .wp-grp button { background: #262c32; color: #81c784; }
-html.ui-dark body .wp-grp button.on { background: #2e7d4f; color: #fff; }
+html.ui-dark body .wp-grp button { background: #262c32; color: var(--acc); }
+html.ui-dark body .wp-grp button.on { background: var(--acc-fill); color: #fff; }
 html.ui-dark body .wp-grp button.danger { color: #ef5350; }
 html.ui-dark body .wp-grp .wd { color: #9aa1a8; }
 .wp-grp button.on .wd, html.ui-dark body .wp-grp button.on .wd { color: rgba(255,255,255,.85); }
 #ri-name { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .r-title b { font-weight: 700; }
 /* חזרה: גלולה ברורה, בגודל אגודל */
-.back { justify-self: start; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 18px; background: rgba(46,125,79,.12);
-  font: inherit; font-size: 14px; font-weight: 600; color: var(--green); white-space: nowrap; }
-.back:active { background: rgba(46,125,79,.22); }
+.back { justify-self: start; min-height: 36px; padding: 6px 12px; border: 0; border-radius: 18px; background: rgb(var(--acc-hl) / .12);
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--acc); white-space: nowrap; }
+.back:active { background: rgb(var(--acc-hl) / .22); }
 .stop { justify-self: end; grid-column: 3; font: inherit; font-size: 14px; font-weight: 700; color: #c62828; background: none;
   border: 1px solid #c62828; border-radius: 10px; padding: 5px 12px; }
 .back[hidden] + .r-title { grid-column: 2; }
-html.ui-dark body .back { color: #81c784; background: rgba(76,175,80,.16); }
+html.ui-dark body .back { color: var(--acc); background: rgb(var(--acc-hl) / .16); }
 html.ui-dark body .stop { color: #ef5350; border-color: #ef5350; }
 
 
 /* עריכת שם: אותו טקסט, רק קו דק מתחתיו */
-.edit-in { width: 100%; font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; border-bottom: 1.5px solid var(--green);
+.edit-in { width: 100%; font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; border-bottom: 1.5px solid var(--acc);
   border-radius: 0; padding: 0 0 1px; outline: none; }
-html.ui-dark body .edit-in { border-color: #4caf50; }
+html.ui-dark body .edit-in { border-color: var(--acc); }
 
 /* הגובה עובר ברכות בין מצבים; בפרטי המסלול – צמוד לאצבע */
 #dock.morph { transition: height .32s cubic-bezier(.22,1,.36,1), left .32s cubic-bezier(.22,1,.36,1), right .32s cubic-bezier(.22,1,.36,1),
@@ -336,7 +341,7 @@ html.ui-dark body .edit-in { border-color: #4caf50; }
 .c-len { font-size: var(--ls-len-s, 16px); font-weight: var(--ls-len-w, 400); color: #444; white-space: nowrap; font-variant-numeric: tabular-nums; }
 html.ui-dark body .c-len { color: #ccc; }
 .c-name { font-size: var(--ls-row-s, 16px); font-weight: var(--ls-row-w, 400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-row.sel { background: rgb(46 125 79 / var(--ls-sel-a, .12)); border-radius: var(--ls-sel-r, 8px); border-color: transparent; }
+.lib-row.sel { background: rgb(var(--acc-hl) / var(--ls-sel-a, .12)); border-radius: var(--ls-sel-r, 8px); border-color: transparent; }
 /* הידית – בגובה השורה בדיוק (בלי לחרוג ממנה: פיקסל אחד מעבר לשורה האחרונה גרם לרשימה קצרה להיגלל) */
 .dh { display: grid; place-items: center; width: 34px; height: calc(22px + 2 * var(--ls-pad, 8px)); margin: calc(-1 * var(--ls-pad, 8px)) -6px; touch-action: none; cursor: grab; color: #aaa; }
 .dh svg { width: 10px; height: 16px; fill: currentColor; }
@@ -345,8 +350,8 @@ html.ui-dark body .c-len { color: #ccc; }
 .cat-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; gap: 6px; padding: var(--ls-cat-pad, 8px) var(--ls-side, 4px); cursor: pointer; } /* v351: ריפוד סימטרי – פעם 10 למעלה ו-6 למטה, והשם ישב נמוך בהדגשה */
 .cat-name { text-align: center; font-size: var(--ls-cat-s, 16px); font-weight: var(--ls-cat-w, 400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s; }
 .cat-count { font-size: 12px; color: #999; text-align: center; }
-.cat.sel .cat-name { color: var(--green); }
-.cat.sel .cat-head { background: rgb(46 125 79 / var(--ls-sel-a, .12)); border-radius: var(--ls-sel-r, 8px); }
+.cat.sel .cat-name { color: var(--acc); }
+.cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-a, .12)); border-radius: var(--ls-sel-r, 8px); }
 .cat-head .edit-in { text-align: center; font-size: 16px; font-weight: 700; }
 /* פתיחה/סגירה רכה (catOpen – גובה מפורש בזמן התנועה): התחלה עדינה וסיום רך (פעם .32s עם התחלה חדה – רוב התנועה ב-100 מ"ש הראשונות), והשורות מופיעות/דוהות יחד */
 .cat-body { height: 0; overflow: hidden; transition: height .44s cubic-bezier(.45,0,.2,1); }
@@ -365,28 +370,28 @@ html.ui-dark body .c-len { color: #ccc; }
 #lib-list.drag-route .lib-loose { border-radius: 8px; }
 #lib-list.drag-route .lib-loose:empty { min-height: 38px; margin: 4px 0; outline: 1.5px dashed transparent; outline-offset: -1.5px; }
 #lib-list.drag-route .lib-loose:empty::after { content: "להוצאה מהקטגוריה – גררו לכאן"; display: block; text-align: center; font-size: 13px; color: #999; padding: 9px; }
-.drop { outline: 2px dashed var(--green); outline-offset: 2px; border-radius: 8px; background: rgba(46,125,79,.06); }
-.drop-before { box-shadow: inset 0 3px 0 var(--green); }
-.lib-row.drop-after { box-shadow: inset 0 -3px 0 var(--green); }
-.cat.drop-before { box-shadow: 0 -3px 0 var(--green); }
-.cat.drop-after { box-shadow: 0 3px 0 var(--green); }
+.drop { outline: 2px dashed var(--acc-fill); outline-offset: 2px; border-radius: 8px; background: rgb(var(--acc-hl) / .06); }
+.drop-before { box-shadow: inset 0 3px 0 var(--acc-fill); }
+.lib-row.drop-after { box-shadow: inset 0 -3px 0 var(--acc-fill); }
+.cat.drop-before { box-shadow: 0 -3px 0 var(--acc-fill); }
+.cat.drop-after { box-shadow: 0 3px 0 var(--acc-fill); }
 .lift { transform: scale(1.02); }
 /* כלים: קבוצות תאים עם אייקון ותווית */
 .lib-tools { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
 .tgrp { display: flex; gap: 1px; border-radius: 12px; overflow: hidden; border: 1px solid #ddd; background: #ddd; }
 .tgrp button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 58px; padding: 7px 0 6px; border: 0; background: #f7f7f7;
-  color: var(--green); font: inherit; font-size: 12px; }
+  color: var(--acc); font: inherit; font-size: 12px; }
 .tgrp button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .tgrp button.danger { color: #c62828; }
 .tgrp button.armed, .tgrp button.danger.armed { background: #c62828; color: #fff; }
 .tgrp button:active:not(:disabled) { background: #e7efe9; }
 
 html.ui-dark body .lib-row { border-color: #343a40; }
-html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: oklch(0.72 0.08 180 / var(--ls-sel-ad, .22)); } /* ירוק בשתי התמות (v351; פעם כחלחל); בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה (v352; #4caf50 נראה זר עליה) */
-html.ui-dark body .cat.sel .cat-name { color: oklch(0.86 0.08 175); }
+html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-ad, .22)); } /* ירוק בשתי התמות (v351; פעם כחלחל); בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה (v352; #4caf50 נראה זר עליה) */
+html.ui-dark body .cat.sel .cat-name { color: var(--acc); }
 html.ui-dark body .ghost { background: #252b31; color: #e6e6e6; } /* הגרירה – מחוץ לדוק: בלי זה הטקסט כהה בתמה הכהה */
 html.ui-dark body .tgrp { border-color: #3a3f45; background: #3a3f45; }
-html.ui-dark body .tgrp button { background: #2a3036; color: #81c784; }
+html.ui-dark body .tgrp button { background: #2a3036; color: var(--acc); }
 html.ui-dark body .tgrp button.danger:not(.armed) { color: #ef5350; }
 
 /* שאלה קצרה בראש הדוק */
@@ -528,8 +533,8 @@ html.ui-dark body .cat { border-bottom-color: #343a40; }
 .tgrp button:first-child { width: 72px; }
 .tgrp button:last-child { width: 72px; }
 .tgrp button:only-child { width: 78px; }
-.tgrp button.primary { background: var(--green); color: #fff; border: 0; }
-html.ui-dark body .tgrp button.primary { background: #2e7d4f; color: #fff; }
+.tgrp button.primary { background: var(--acc-fill); color: #fff; border: 0; }
+html.ui-dark body .tgrp button.primary { background: var(--acc-fill); color: #fff; }
 .tgrp button:disabled { opacity: 1; color: #9aa3a0; }
 .tgrp button.primary:disabled { background: #9fbfac; color: #fff; }
 html.ui-dark body .tgrp button:disabled { color: #5d666e; }
@@ -548,13 +553,13 @@ html.ui-dark body .tgrp .tog.off { color: #7b848c; }
   font: inherit; font-size: 15px; color: inherit; }
 .cf-btns button:first-child, .ls-btns button:first-child, .dt-btns button:first-child, .dt-modes button:first-child { padding-inline: 22px; }
 .cf-btns button:last-child, .ls-btns button:last-child, .dt-btns button:last-child, .dt-modes button:last-child { padding-inline: 22px; }
-.cf-btns button.primary, .ls-btns button.primary, .dt-btns button.primary { background: var(--green); color: #fff; font-weight: 700; }
+.cf-btns button.primary, .ls-btns button.primary, .dt-btns button.primary { background: var(--acc-fill); color: #fff; font-weight: 700; }
 .dt-modes button + button:not([hidden]) { border: 0; }
 .dt-modes button.on { background: #d81b60; color: #fff; }
 .dt-btns { margin-top: 10px; }
 html.ui-dark body .cf-btns, html.ui-dark body .ls-btns, html.ui-dark body .dt-btns, html.ui-dark body .dt-modes { border-color: #3a3f45; background: #3a3f45; }
 html.ui-dark body .cf-btns button, html.ui-dark body .ls-btns button, html.ui-dark body .dt-btns button, html.ui-dark body .dt-modes button { background: #2a3036; color: #e6e6e6; }
-html.ui-dark body .cf-btns button.primary, html.ui-dark body .ls-btns button.primary, html.ui-dark body .dt-btns button.primary { background: #2e7d4f; color: #fff; }
+html.ui-dark body .cf-btns button.primary, html.ui-dark body .ls-btns button.primary, html.ui-dark body .dt-btns button.primary { background: var(--acc-fill); color: #fff; }
 html.ui-dark body .dt-modes button.on { background: #ad1457; }
 /* כפתור יחיד (יוצאים לדרך, סגור) – גלולה ממורכזת */
 .go { width: fit-content; min-width: 60%; margin: 8px auto 0; padding: 12px 28px; border-radius: 999px; }
@@ -607,13 +612,13 @@ html.ui-dark body .dl-here { background: #262c32; color: #ef5350; }
 .dl-here.dl-busy { color: #2b3035; }
 html.ui-dark body .dl-here.dl-busy { color: #e6e6e6; }
 /* "הורדה" על המשבצת שנבחרה אחרונה – ירוק עם אייקון */
-.dl-here.dl-go { color: var(--green); }
+.dl-here.dl-go { color: var(--acc); }
 .dl-here.dl-go svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .dl-here.dl-go:disabled { color: #777; }
 .dl-here.dl-go.dl-del { color: #c62828; }
 .dl-here.dl-go.dl-del.arm, html.ui-dark body .dl-here.dl-go.dl-del.arm { background: #c62828; color: #fff; } /* "למחוק? נגיעה נוספת" */
 
-html.ui-dark body .dl-here.dl-go { color: #81c784; }
+html.ui-dark body .dl-here.dl-go { color: var(--acc); }
 html.ui-dark body .dl-here.dl-go.dl-del { color: #ef5350; }
 
 
@@ -688,14 +693,14 @@ html.ui-dark body #dev-panel button { border-color: #444; background: #2a3036; }
 
 /* ===== מסלול סיפור: כפתור בדוק, וגיליון שנפתח ממנו ===== */
 .c-name .c-story { display: inline-block; vertical-align: -2px; margin-inline-start: 6px; }
-.c-story svg { width: 15px; height: 15px; fill: none; stroke: var(--green); stroke-width: 1.25; stroke-linejoin: round; }
-html.ui-dark body .c-story svg { stroke: #81c784; }
+.c-story svg { width: 15px; height: 15px; fill: none; stroke: var(--acc); stroke-width: 1.25; stroke-linejoin: round; }
+html.ui-dark body .c-story svg { stroke: var(--acc); }
 .st-btn { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 4px auto 8px; padding: 7px 16px; border: 0; border-radius: 999px;
-  background: rgba(31,95,58,.08); color: var(--green); font: inherit; font-size: 15px; cursor: pointer; max-width: 100%; }
+  background: rgb(var(--acc-hl) / .08); color: var(--acc); font: inherit; font-size: 15px; cursor: pointer; max-width: 100%; }
 .st-btn[hidden] { display: none; }
 .st-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-btn svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
-html.ui-dark body .st-btn { background: rgba(129,199,132,.12); color: #a5d6a7; }
+html.ui-dark body .st-btn { background: rgb(var(--acc-hl) / .12); color: var(--acc); }
 /* הגעת לנקודה – הכפתור מודגש ופועם בעדינות, "קורא" לגעת בו */
 .st-btn.here, html.ui-dark body .st-btn.here { background: #e65100; color: #fff; animation: stcall 1.6s ease-in-out infinite; }
 @keyframes stcall { 0%, 100% { box-shadow: 0 0 0 0 rgba(230,81,0,.45); } 50% { box-shadow: 0 0 0 7px rgba(230,81,0,0); } }
@@ -754,22 +759,22 @@ html.ui-dark body .ss-arr svg { filter: drop-shadow(0 0 1px rgba(0,0,0,.6)) drop
 .ss-n { flex: none; color: #e65100; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ss-ch h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; }
 .ss-meta { font-size: 13px; color: #7a8288; margin: 2px 0 8px; }
-.ss-park { margin: 2px 0 12px; padding: 10px 12px 12px; border-radius: 14px; background: rgba(46,125,79,.08); font-size: 14.5px; line-height: 1.5; }
-html.ui-dark body .ss-park { background: rgba(129,199,132,.1); }
-.ss-park h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
-html.ui-dark body .ss-park h4 { color: #81c784; }
+.ss-park { margin: 2px 0 12px; padding: 10px 12px 12px; border-radius: 14px; background: rgb(var(--acc-hl) / .08); font-size: 14.5px; line-height: 1.5; }
+html.ui-dark body .ss-park { background: rgb(var(--acc-hl) / .1); }
+.ss-park h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--acc); }
+html.ui-dark body .ss-park h4 { color: var(--acc); }
 .ss-park p { margin: 0; }
 .ss-park .ss-pk-walk { font-size: 13px; color: #7a8288; margin-top: 2px; }
-.ss-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 14px; border-radius: 999px; background: #2e7d4f; color: #fff;
+.ss-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 14px; border-radius: 999px; background: var(--acc-fill); color: #fff;
   font-size: 14px; text-decoration: none; }
-html.ui-dark body .ss-go { background: #388e3c; }
+html.ui-dark body .ss-go { background: var(--acc-fill); }
 .ss-go svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; }
 .ss-body { font-size: 15.5px; line-height: 1.6; }
 .ss-body p { margin: 0 0 10px; }
 .ss-body .ss-teaser { font-weight: 600; }
 .ss-body section { margin-top: 12px; }
-.ss-body h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
-html.ui-dark body .ss-body h4 { color: #81c784; }
+.ss-body h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--acc); }
+html.ui-dark body .ss-body h4 { color: var(--acc); }
 .ss-body ul { margin: 0; padding-inline-start: 18px; }
 .ss-body li { margin-bottom: 4px; }
 /* פרק עם שכבות: "להרחבה" / "לצמצום" – טקסט לחיץ שקט (אפור), והטקסט המורחב נפתח ברכות (v315) */
@@ -804,8 +809,8 @@ html.ui-dark body .r-icons .ri { color: #cfd4d8; }
 .r-icons .rgo svg { fill: currentColor; stroke: none; width: 21px; height: 21px; }
 .r-icons .rgo .i-stop { display: none; }
 /* צבע הוא שפה: ירוק – פעיל (בניווט ■; הספר פתוח / הגעת לנקודה ✦) */
-.r-icons .rgo.nav, .r-icons .st.on, .r-icons .st.here { color: #2e7d4f; }
-html.ui-dark body .r-icons .rgo.nav, html.ui-dark body .r-icons .st.on, html.ui-dark body .r-icons .st.here { color: #81c784; }
+.r-icons .rgo.nav, .r-icons .st.on, .r-icons .st.here { color: var(--acc); }
+html.ui-dark body .r-icons .rgo.nav, html.ui-dark body .r-icons .st.on, html.ui-dark body .r-icons .st.here { color: var(--acc); }
 .r-icons .rgo.nav .i-play { display: none; }
 .r-icons .rgo.nav .i-stop { display: block; }
 .r-icons .st.here svg { animation: stpulse 1.4s ease-in-out infinite; }
@@ -820,8 +825,8 @@ html.ui-dark body .r-icons .rzoom { color: #ef5350; }
 .r-icons .st-next { margin-inline-start: auto; min-width: 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: inherit; padding: 6px 4px; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-icons .st-next[hidden] { display: none; }
-.r-icons .st-next.here { color: #2e7d4f; font-weight: 600; }
-html.ui-dark body .r-icons .st-next.here { color: #81c784; }
+.r-icons .st-next.here { color: var(--acc); font-weight: 600; }
+html.ui-dark body .r-icons .st-next.here { color: var(--acc); }
 /* הגרף – צמוד לתחתית ולצדדים (המשטח חותך את הפינות) */
 #dock section[data-mode="route"] { padding-bottom: 0; }
 #dock section[data-mode="route"] #ri-stats { margin-bottom: 8px; }
@@ -886,7 +891,7 @@ html.glass .lib-row.ghost, html.glass .cat.ghost, html.glass .ghost { background
 html.ui-dark body #sat-v .vs-track::before { background: #6f777f; box-shadow: 0 0 0 1.5px rgba(0,0,0,.85); }
 #sat-v .vs-fill { position: absolute; right: 0; top: 0; bottom: 0; width: calc(var(--f) * 100%); border-radius: 3px; background: var(--green); }
 #sat-v .vs-thumb { position: absolute; top: 50%; right: calc(var(--f) * 100%); width: 18px; height: 18px; translate: 50% -50%; border-radius: 50%;
-  background: var(--green); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+  background: var(--acc-fill); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 html.ui-dark body #sat-v .vs-fill, html.ui-dark body #sat-v .vs-thumb { background: #4caf50; }
 html.glass.g-tools.ui-dark #sat-v .vs-fill, html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: #4caf50; }
 html.ui-dark body #sat-v .vs-thumb { border-color: #23282e; }
@@ -928,11 +933,11 @@ svg.wi { width: 14px; height: 14px; vertical-align: -2.5px; margin-inline-end: 3
 .ic-rain, .ic-water { color: #0a9fc4; }
 .ic-sun { color: #e0a100; }
 .ic-wind, .ic-cloud, .ic-clock, .ic-moon, .ic-walk { color: #858d94; }
-.ic-tree, .ic-ok { color: #2e7d4f; }
+.ic-tree, .ic-ok { color: var(--acc); }
 html.ui-dark body .ic-rain, html.ui-dark body .ic-water { color: #4dd0e1; }
 html.ui-dark body .ic-sun { color: #ffd54f; }
 html.ui-dark body .ic-wind, html.ui-dark body .ic-cloud, html.ui-dark body .ic-clock, html.ui-dark body .ic-moon, html.ui-dark body .ic-walk { color: #aeb4ba; }
-html.ui-dark body .ic-tree, html.ui-dark body .ic-ok { color: #81c784; }
+html.ui-dark body .ic-tree, html.ui-dark body .ic-ok { color: var(--acc); }
 .r-note .cs { font-weight: 400; }
 /* "לפני היציאה" – עמוד בספר (v320; במקום החלון #cond-dlg) */
 .ss-prep { padding-bottom: 18px; font-size: 15px; line-height: 1.5; }
@@ -951,8 +956,8 @@ html.ui-dark body .pp-t { color: #eef0f2; }
 .pp-t svg.wi { width: 20px; height: 20px; }
 /* מקרא לפס הצל שמתחת לגרף (אותם צבעים כמו ב-drawProfile) */
 .pp-sec { margin-top: 12px; }
-.pp-sec h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #2e7d4f; }
-html.ui-dark body .pp-sec h4 { color: #81c784; }
+.pp-sec h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--acc); }
+html.ui-dark body .pp-sec h4 { color: var(--acc); }
 .pp-items, .pp-route { list-style: none; margin: 0; padding: 0; }
 .pp-items li { position: relative; padding: 4px 14px 4px 0; }
 .pp-items li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .5; }
