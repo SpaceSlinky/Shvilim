@@ -2185,11 +2185,16 @@
   }
   addEventListener('online', () => { if (active && prof === false) { Elev.lastError = ''; loadProfile(); } });
 
+  // v344: המסלול בין הסרגל העליון (תמיד על המסך) לשורה שמעל הדוק (מיקום, סליידר, קנה מידה)
+  function routePad(extra = 0) {
+    const top = Math.round(document.querySelector('#controls .ktools').getBoundingClientRect().bottom) + 20 + extra;
+    return { top, bottom: $('dock').offsetHeight + 8 + 48 + 20 + extra, left: 30 + extra, right: 30 + extra };
+  }
   function fitRoute(anim = {}) {
     const src = plan?.wps.length > 1 ? plan : active; // בתכנון – המסלול שמתכננים
     if (!src) return;
     const all = (src.segs || []).flatMap((sg) => sg.coords).concat((src.waypoints || []).map((w) => w.coord));
-    if (all.length) map.fitBounds(Geo.bounds(all), { padding: { top: 40, bottom: $('dock').offsetHeight + 30, left: 40, right: 76 }, maxZoom: 16, ...anim });
+    if (all.length) map.fitBounds(Geo.bounds(all), { padding: routePad(), maxZoom: 16, ...anim });
   }
 
   async function showGpx(text, fit, save = true) {
@@ -2854,7 +2859,7 @@
     for (const d of [ra, rb]) { const at = routeAt(route, d); if (at) pts.push(at.p); }
     if (pts.length < 2) return;
     if (follow) setFollow(false);
-    map.fitBounds(Geo.bounds(pts), { padding: { top: 60, bottom: $('dock').offsetHeight + 40, left: 50, right: 76 }, maxZoom: 17, duration: 1200, easing: SOFT });
+    map.fitBounds(Geo.bounds(pts), { padding: routePad(10), maxZoom: 17, duration: 1200, easing: SOFT });
   }
   function setRange(a, b) {
     sel = { a, b };
@@ -5497,7 +5502,13 @@
     const b = $(id);
     const show = () => { b.classList.toggle('pressed', layerPrefs[k]); b.setAttribute('aria-pressed', layerPrefs[k]); };
     show();
-    b.addEventListener('click', () => { infoPop?.remove(); layerPrefs[k] = !layerPrefs[k]; syncSets(); show(); applyLayers(); layoutTools(); });
+    b.addEventListener('click', () => { infoPop?.remove(); layerPrefs[k] = !layerPrefs[k]; syncSets(); show(); applyLayers(); layoutTools(); isoToast(); });
+  }
+  // v344: הודעה קצרה בכל נגיעה בבידוד – מה נשאר על המפה (לא ברור מהאייקון לבד שהכפתור מבודד)
+  function isoToast() {
+    const { isoDirt: d, isoMarked: m, isoBike: k } = layerPrefs;
+    toast(!d && !m && !k ? 'כל המפה' : d && m ? 'רק שבילים ודרכי עפר' : d ? 'רק דרכי עפר ושבילים לא מסומנים'
+      : m && k ? 'רק שבילים מסומנים ושבילי אופניים' : m ? 'רק שבילים מסומנים' : 'רק שבילי אופניים', 2500);
   }
   $('btn-theme').addEventListener('click', () => {
     isNight = !isNight;
@@ -5510,6 +5521,17 @@
   // אזורים מוכרים (לחיפוש ולהצעת תיקייה)
   const PRESETS = [{ name: 'שוויצריה הקטנה', bbox: [35.0, 32.735, 35.05, 32.765] }];
 
+  // תוצאת חיפוש (v344, "לאפשר לחפש… ולחיצה על חפש לשאול אם לצאת מהמסלול"): השאלה רק בבחירת תוצאה, לא בנגיעה בזכוכית המגדלת.
+  // בתצוגת מסלול – יוצאים ממנו (נשאר ברשימה) ועפים למקום; אחרת המפה הייתה חוזרת לבד למסלול (`checkFar`).
+  // בניווט – "לעצור את הניווט?"; בתכנון ובשיטוט – רק עפים
+  function goPlace(bbox) {
+    closeSearch();
+    const go = () => flyToBbox(bbox);
+    if (dockMode() !== 'route' || !active) return go();
+    const leave = async () => { dock.libOpen = false; await clearRoute(); go(); };
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); leave(); });
+    leave();
+  }
   function flyToBbox(b) {
     setFollow(false);
     if (b[0] === b[2] && b[1] === b[3]) map.flyTo({ center: [b[0], b[1]], zoom: 15.5 });
@@ -5596,7 +5618,7 @@
       li.innerHTML = '<span class="r-name"></span><span class="r-kind"></span>';
       li.querySelector('.r-name').textContent = it.name;
       li.querySelector('.r-kind').textContent = KIND[it.kind] || it.kind || '';
-      li.addEventListener('click', () => { closeSearch(); flyToBbox(it.bbox); });
+      li.addEventListener('click', () => goPlace(it.bbox));
       ul.appendChild(li);
     }
     if (note) { const li = document.createElement('li'); li.className = 'note'; li.textContent = note; ul.appendChild(li); }
@@ -5621,7 +5643,15 @@
 
   // חיפוש מקום: פס קבוע למעלה (רק כשלא בתוך מסלול או בתכנון). ✕ מנקה
   function syncSearch() { $('search-close').hidden = !$('search-input').value; }
-  function closeSearch() { $('search-input').value = ''; showResults([]); syncSearch(); $('search-input').blur(); }
+  function closeSearch() { $('search-input').value = ''; showResults([]); syncSearch(); $('search-input').blur(); searching(false); }
+  // v344: הזכוכית המגדלת בסרגל – פותחת את שורת החיפוש (הכלים נעלמים); ✕ / "חזור" / שדה ריק שעזבו – חזרה לכלים
+  function searching(on) { $('controls').classList.toggle('searching', on); $('search').classList.toggle('searching', on); setTimeout(syncBack); }
+  $('btn-find').addEventListener('pointerdown', (e) => e.preventDefault()); // בלי לעזוב את השדה לפני הנגיעה (אחרת נסגר ונפתח שוב)
+  $('btn-find').addEventListener('click', () => {
+    if ($('search').classList.contains('searching')) { closeSearch(); return; }
+    searching(true); $('search-input').focus();
+  });
+  $('search-input').addEventListener('blur', () => setTimeout(() => { if (!$('search-input').value && !$('search-results').children.length) searching(false); }, 150));
   $('search-input').addEventListener('focus', () => { $('toast').hidden = true; });
   $('search-close').addEventListener('click', closeSearch);
   $('search-input').addEventListener('input', (e) => {
@@ -5701,9 +5731,8 @@
     dockEl.dataset.mode = m;
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
-    $('search').classList.toggle('collapsed', m !== 'lib');
     layoutTools();
-    if (m !== 'lib') closeSearch();
+    if (modeChanged) closeSearch(); // (פעם: בכל renderDock מחוץ לרשימה – אין חיפוש במסלול; היום יש)
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
     showSat();
     dockEl.classList.toggle('open', dock.open);
@@ -5814,7 +5843,7 @@
   // כשאין לאן לחזור – הרשומה יורדת, ו"חזור" הבא יוצא מהאפליקציה כרגיל.
   const openDialog = () => [...document.querySelectorAll('dialog[open]')].pop(); // העליון (אישור מעל השכבות)
   function canGoBack() {
-    return !!(openDialog() || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
+    return !!(openDialog() || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || $('search').classList.contains('searching') || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
   }
   let backArmed = false, backIgnore = false;
   function syncBack() {
@@ -5829,7 +5858,7 @@
     if (d) d.close();
     else if (sheetOpen()) closeSheet();
     else if (!$('dock-ask').hidden) $('dock-ask').hidden = true;
-    else if ($('search-input').value) closeSearch();
+    else if ($('search-input').value || $('search').classList.contains('searching')) closeSearch();
     else if ((dlSel.size || areaSel.size) && dockMode() === 'lib') { clearMaps(); dlLast = null; }
     else dockBack();
     setTimeout(syncBack, 50); // אם עדיין יש לאן לחזור – שוב רשומה
@@ -5971,9 +6000,9 @@
   function syncBar(dockH) {
     let g = barGeo;
     if (dockH == null || !g) {
-      const col = document.querySelector('#controls .kcol'), open = $('controls').classList.contains('open');
-      const kr = document.querySelector('#controls .ktools').getBoundingClientRect(), mr = $('btn-menu').getBoundingClientRect();
-      const kBottom = open ? kr.top + col.offsetHeight + 10 + 40 : mr.bottom; // העמודה כשפתוחה: כפתורים, בהיר/כהה
+      // v344: הכלים – שורה אחת למעלה (במקום שורת החיפוש)
+      const kr = document.querySelector('#controls .ktools').getBoundingClientRect(), mr = kr;
+      const kBottom = kr.bottom;
       const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, left: b.left, right: b.right }; };
       g = barGeo = { kr, mr, kBottom, fr: r($('fabs')), sr: r($('sat-v')), h: dockEl.offsetHeight };
       dockH = g.h;

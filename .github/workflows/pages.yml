@@ -73,15 +73,6 @@ jobs:
           git ls-files -z | grep -zv '^\(tools\|\.github\)/' | xargs -0 cp --parents -t "$RUNNER_TEMP/site"
           [ -d tiles ] && cp -r tiles "$RUNNER_TEMP/site/" || true
           du -sh "$RUNNER_TEMP/site"
-      - name: גרסת ניסיון (/try/ – מהענף layout-top, אם קיים; אותן מפות ואותם נתונים בטלפון)
-        run: |
-          if git fetch --depth=1 origin layout-top; then
-            mkdir -p "$RUNNER_TEMP/site/try"
-            git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/site/try"
-            rm -rf "$RUNNER_TEMP/site/try/tools" "$RUNNER_TEMP/site/try/.github"
-          else
-            echo "אין ענף ניסיון"
-          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

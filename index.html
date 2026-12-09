@@ -27,6 +27,11 @@
   <div id="controls">
     <button id="btn-menu" class="kmenu" title="כלים" aria-label="כלים" aria-expanded="false"><i></i><i></i><i></i></button>
     <div class="ktools">
+      <!-- v344: סרגל אופקי במקום שורת החיפוש – מימין בהיר/כהה, באמצע שלושת הבידודים, משמאל חיפוש (נגיעה – שורת החיפוש; ✕ – חזרה) -->
+      <button id="btn-find" title="חיפוש מקום" aria-label="חיפוש מקום">
+        <svg viewBox="0 0 24 24" class="i-find"><circle cx="10.5" cy="10.5" r="6.5" fill="none"/><path d="M15.5 15.5L21 21" fill="none"/></svg>
+        <svg viewBox="0 0 24 24" class="i-x"><path d="M6 6l12 12M18 6L6 18" fill="none"/></svg>
+      </button>
       <div class="kcol">
           <!-- בידוד: רק דרכי עפר / רק שבילים מסומנים / שניהם; שניהם כבויים – מפה מלאה -->
           <button id="btn-iso-dirt" class="ly" title="רק דרכי עפר" aria-label="רק דרכי עפר" aria-pressed="false">
