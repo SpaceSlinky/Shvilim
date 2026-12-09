@@ -634,7 +634,9 @@ html.glass.g-menus .maplibregl-popup-tip { border-top-color: var(--g-tip) !impor
 /* בתוך המשטחים: תאים שקופים ברווח של פיקסל, חוצצים */
 html.glass.g-dock .tgrp { background: transparent; border-color: transparent; }
 html.glass.g-dock .tgrp button:not(.primary):not(.armed) { background: var(--g-cell); box-shadow: inset 0 0 0 1px var(--g-cell-rim); }
-html.glass.g-dock .lib-row, html.glass.g-dock .cat-head { border-color: var(--g-div); }
+html.glass.g-dock body .lib-row:not(.sel), html.glass.g-dock body .cat-head { border-color: var(--g-div); } /* body – גובר על html.ui-dark body .cat-body .lib-row */
+/* v339: גם החוצץ בין הקטגוריות (על .cat) – בהיר מהמשטח, כמו בין המסלולים ("בהירים יותר מרקע המשטח"; פעם #343a40 / #e8e8e8 – כהה מהזכוכית) */
+html.glass.g-dock body .cat:not(.open) { border-bottom-color: var(--g-div); }
 html.glass.g-dock .pace { background: var(--g-cell); }
 html.glass.g-menus .wp-grp { gap: 0; }
 html.glass.g-menus .wp-grp button:not(.on) { background: transparent; }
