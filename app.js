@@ -4579,8 +4579,16 @@
     openSheet(sheetPage());
   });
   $('st-next').addEventListener('click', () => { const nx = storyNext(); if (nx) openSheet(nx.i); });
-  $('ss-prev').addEventListener('click', () => { if (pageI != null) showPage(pageI - 1, -1); });
-  $('ss-nxt').addEventListener('click', () => { if (pageI != null) showPage(pageI + 1, 1); });
+  // השברונים לא תופסים נגיעות (כדי שהחלקה שמתחילה עליהם תדפדף) – נגיעה ברצועה שבצד, סביב השברון, היא נגיעה בו
+  function arrowAt(x, y) {
+    for (const [id, d] of [['ss-nxt', 1], ['ss-prev', -1]]) {
+      const el = $(id);
+      if (el.hidden) continue;
+      const r = el.getBoundingClientRect(), cy = r.top + r.height / 2, left = r.left < innerWidth / 2;
+      if (Math.abs(y - cy) <= 40 && (left ? x <= r.left + 30 : x >= r.right - 30)) return d;
+    }
+    return 0;
+  }
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
   // המועמדות: התגית של הנקודה, ואם מעט – מהסביבה בוויקישיתוף
@@ -4901,8 +4909,10 @@
     sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
     // לחיצה שאחרי החלקה – לא נחשבת (לא פותחת קישור, תמונה או כפתור)
     sPages.addEventListener('click', (e) => {
-      if (noClick && e.timeStamp - noClick < 500) { e.preventDefault(); e.stopPropagation(); }
+      if (noClick && e.timeStamp - noClick < 500) { e.preventDefault(); e.stopPropagation(); noClick = 0; return; }
       noClick = 0;
+      const d = arrowAt(e.clientX, e.clientY);
+      if (d && pageI != null) { e.preventDefault(); e.stopPropagation(); showPage(pageI + d, d); }
     }, true);
     sPages.addEventListener('dragstart', (e) => e.preventDefault());
     sPages.addEventListener('click', (e) => {

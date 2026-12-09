@@ -719,20 +719,31 @@ body.story-open #map .maplibregl-canvas-container { pointer-events: none; }
 body.story-open #fabs, body.story-open #sat-v, body.story-open .maplibregl-ctrl-bottom-left { opacity: 0; pointer-events: none; }
 .ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 3; cursor: grab; touch-action: none; }
 .ss-grip::before { content: ""; position: absolute; left: 50%; top: 8px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
-/* שברונים בראש הספר – לאן יש עוד עמוד (בעברית הבא – שמאלה); כמו הידית: לבן עם קו כהה דק, נראה גם על תמונה */
-.ss-arr { position: absolute; top: 0; z-index: 4; width: 48px; height: 40px; display: block; padding: 0; border: 0; background: none; color: rgba(255,255,255,.95); cursor: pointer; }
+/* שברונים באמצע גובה הספר, בריפוד שבצדי העמוד (16 פיקסלים) – לאן יש עוד עמוד (בעברית הבא – שמאלה);
+   מהבהבים ברכות וזזים מעט לכיוון הדפדוף, כמו הזמנה להחליק. לא תופסים נגיעות – הנגיעה נבדקת לפי המקום (arrowAt),
+   כך שהחלקה שמתחילה עליהם עדיין מדפדפת */
+.ss-arr { position: absolute; top: 50%; z-index: 4; width: 16px; height: 44px; translate: 0 -50%; padding: 0; border: 0; background: none;
+  pointer-events: none; color: rgb(43 48 53 / .8); }
 .ss-arr[hidden] { display: none; }
-#ss-nxt { inset-inline-end: 0; }
-#ss-prev { inset-inline-start: 0; }
-/* ממורכז על קו הידית (y=10), והחוד בקו הטקסט של העמוד (16 מהקצה) */
-#ss-nxt svg { inset-inline-end: 7.5px; }
-#ss-prev svg { inset-inline-start: 7.5px; }
-.ss-arr svg { position: absolute; top: -2px; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1px rgba(0,0,0,.55)) drop-shadow(0 0 .5px rgba(0,0,0,.4)); }
+#ss-nxt { inset-inline-end: 0; --dx: -3px; }
+#ss-prev { inset-inline-start: 0; --dx: 3px; }
+[dir=ltr] #ss-nxt { --dx: 3px; }
+[dir=ltr] #ss-prev { --dx: -3px; }
+.ss-arr svg { position: absolute; top: 10px; inset-inline-start: -3.5px; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px rgba(255,255,255,.9)) drop-shadow(0 0 .5px rgba(255,255,255,.8)); animation: ss-call 2.4s ease-in-out infinite; }
+#ss-nxt svg { inset-inline-start: auto; inset-inline-end: -3.5px; }
+html.ui-dark body .ss-arr { color: rgba(255,255,255,.9); }
+html.ui-dark body .ss-arr svg { filter: drop-shadow(0 0 1px rgba(0,0,0,.6)) drop-shadow(0 0 .5px rgba(0,0,0,.45)); }
+@keyframes ss-call { 0%, 100% { opacity: .3; translate: 0 0; } 50% { opacity: 1; translate: var(--dx) 0; } }
+@media (prefers-reduced-motion: reduce) { .ss-arr svg { animation: none; opacity: .7; } }
 #ss-prev svg, [dir=ltr] #ss-nxt svg { scale: -1 1; }
 [dir=ltr] #ss-prev svg { scale: 1 1; }
 /* עמוד לכל נקודה: הגלריה למעלה, הטקסט נגלל בתוך העמוד; החלקה לצד – דפדוף (JS) */
 .ss-pages { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .ss-page { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; will-change: transform; }
+/* בלי פס גלילה (הדק שבצד השמאלי) – גוללים באצבע */
+.ss-page { scrollbar-width: none; }
+.ss-page::-webkit-scrollbar { display: none; }
 .ss-ch { padding: 0 16px 16px; min-height: 100%; box-sizing: border-box; }
 .ss-hero { margin: 0 -16px 2px; height: min(34vh, 300px); overflow: hidden; background: #111; position: relative; }
 .ss-gal { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; touch-action: pan-y; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
