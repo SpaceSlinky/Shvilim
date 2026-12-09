@@ -5025,7 +5025,9 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-odim'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg'];
+  // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
+  const STORY_RETIRED = [1000013];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
   // localStorage `story:<id>`, ולכלח – `storyDemo1` הישן); גרסה חדשה של סיפור (`story.v`) מחליפה את הישנה במסלול השמור
   // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)
@@ -5069,6 +5071,10 @@
         lib.push({ ...j, len, created: Date.now(), updated: Date.now() });
         changed = true;
       }
+    }
+    for (let k = lib.length - 1; k >= 0; k--) {
+      const r = lib[k];
+      if (STORY_RETIRED.includes(r.id) && r.story && !r.wps && !(active && (active.libId === r.id || active.id === r.id))) { lib.splice(k, 1); changed = true; }
     }
     if (changed) await db.set('library', lib);
     for (const j of files) if (j) localStorage.setItem(j.id === 1000001 ? 'storyDemo1' : 'story:' + j.id, '1');
