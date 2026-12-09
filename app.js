@@ -4083,10 +4083,12 @@
           // נגיעה ראשונה – מסמנת ופותחת; נגיעה בקטגוריה המסומנת – מבטלת וסוגרת
           if (!(lsel.kind === 'folder' && lsel.folder === c)) {
             // בחירה בלי לצייר מחדש – כך הפתיחה מונפשת, כמו הסגירה
-            libOpen.add(c);
+            // רק קטגוריה אחת פתוחה בכל רגע (v354): האחרות נסגרות באותה תנועה
+            const others = [...box.querySelectorAll('.cat.open')].filter((x) => x !== sec);
+            libOpen.clear(); libOpen.add(c);
             Object.assign(lsel, { kind: 'folder', id: null, folder: c, editing: false });
             box.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel'));
-            sec.classList.add('sel'); catOpen(sec, true);
+            sec.classList.add('sel'); catOpen(sec, true, others);
             return renderLibTools(lib, cats);
           }
           // נגיעה נוספת בקטגוריה המסומנת – מבטלת את הסימון (הצבע והרקע יחד) וסוגרת אותה
@@ -4112,31 +4114,38 @@
   }
   // פתיחה/סגירה של קטגוריה: גובה מפורש מהגובה הנוכחי ליעד (גם מאמצע תנועה), ובסוף – auto.
   // (פעם grid-template-rows 0fr→1fr: בכרום המקום נפתח מהר מהשורות – רווח ריק באמצע, והקטגוריה הבאה "ברחה" למטה)
-  function catOpen(sec, on) {
-    const body = sec.querySelector('.cat-body');
-    const from = body.getBoundingClientRect().height;
+  // close – קטגוריות שנסגרות באותה תנועה (רק אחת פתוחה בכל רגע)
+  function catOpen(sec, on, close = []) {
+    const moves = [[sec, on], ...close.map((x) => [x, false])].map(([x, o]) => {
+      const body = x.querySelector('.cat-body');
+      return { x, o, body, from: body.getBoundingClientRect().height };
+    });
     const list = $('lib-list'), cap = parseFloat(list.style.maxHeight) || Infinity;
     const L0 = list.offsetHeight, C0 = list.scrollHeight; // לפני שהמחלקה משתנה – אחרת נמדד כבר הגובה הסופי
-    sec.classList.toggle('open', on);
-    const to = on ? body.firstChild.scrollHeight : 0;
+    let delta = 0;
+    for (const m of moves) {
+      m.x.classList.toggle('open', m.o);
+      m.to = m.o ? m.body.firstChild.scrollHeight : 0;
+      delta += m.to - m.from;
+    }
     // הרשימה מוגבלת לשני שליש מהמסך: כשהפתיחה עוברת את הגבול, הדוק היה נעצר באמצע התנועה (במלוא המהירות – "מסתיימת בהאצה").
     // לכן גם הגבול עצמו זז באותה עקומה – מגובה הרשימה עכשיו עד הגובה הסופי שלה – והדוק מאט עד הסוף; מה שמעבר לו נגלל בפנים
-    const Lf = Math.min(cap, C0 + to - from);
-    const capped = L0 !== Lf && (C0 + to - from > cap || C0 > cap);
-    body.style.transition = 'none';
-    body.style.height = from + 'px';
+    const Lf = Math.min(cap, C0 + delta);
+    const capped = L0 !== Lf && (C0 + delta > cap || C0 > cap);
+    for (const m of moves) { m.body.style.transition = 'none'; m.body.style.height = m.from + 'px'; }
     if (capped) { list.style.transition = 'none'; list.style.maxHeight = L0 + 'px'; }
-    body.getBoundingClientRect();
-    body.style.transition = '';
-    body.style.height = to + 'px';
+    list.getBoundingClientRect();
+    for (const m of moves) { m.body.style.transition = ''; m.body.style.height = m.to + 'px'; }
     if (capped) { list.style.transition = 'max-height .44s cubic-bezier(.45,0,.2,1)'; list.style.maxHeight = Lf + 'px'; }
-    clearTimeout(body._t);
-    const done = () => {
-      if (capped) { list.style.transition = ''; list.style.maxHeight = cap + 'px'; }
-      if (sec.classList.contains('open') === on) body.style.height = '';
-    };
-    body.ontransitionend = (e) => { if (e.target === body && e.propertyName === 'height') done(); };
-    body._t = setTimeout(done, 700); // אם transitionend לא הגיע (אותו גובה, רקע)
+    for (const { x, o, body } of moves) {
+      clearTimeout(body._t);
+      const done = () => {
+        if (capped && x === sec) { list.style.transition = ''; list.style.maxHeight = cap + 'px'; }
+        if (x.classList.contains('open') === o) body.style.height = '';
+      };
+      body.ontransitionend = (e) => { if (e.target === body && e.propertyName === 'height') done(); };
+      body._t = setTimeout(done, 700); // אם transitionend לא הגיע (אותו גובה, רקע)
+    }
   }
   // הרשימה גדלה עד שכל החלון (כותרת, רשימה, כלים, קרדיטים) מגיע לשני שליש מהמסך; מעבר לזה – נגללת בפנים
   function fitLibList() {
@@ -4293,7 +4302,7 @@
     ids.forEach((x, n) => { lib.find((y) => y.id === x).order = n; });
     await db.set('library', lib);
     if (active?.libId === id) { active.folder = drop.folder; db.set('active', active); }
-    if (drop.folder) libOpen.add(drop.folder);
+    if (drop.folder) { libOpen.clear(); libOpen.add(drop.folder); }
     if (moved) toast(drop.folder ? `הועבר ל"${drop.folder}"` : 'הוצא מהקטגוריה', 1800);
   }
 
@@ -4354,7 +4363,7 @@
       addRoute(grp());
     } else if (c) {
       const g1 = grp();
-      btn(g1, 'edit', 'עריכה', () => { lsel.editing = true; libOpen.add(c); renderLibrary(); });
+      btn(g1, 'edit', 'עריכה', () => { lsel.editing = true; libOpen.clear(); libOpen.add(c); renderLibrary(); });
       delBtn(g1);
       const g2 = grp(); addRoute(g2); addCatBtn(g2);
     } else {
@@ -4408,7 +4417,7 @@
     while (cats.includes(name)) name = `קטגוריה חדשה ${n++}`;
     await db.set('folders', [...cats, name]);
     Object.assign(lsel, { kind: 'folder', id: null, folder: name, editing: true });
-    libOpen.add(name);
+    libOpen.clear(); libOpen.add(name);
     await renderLibrary();
     $('lib-list').lastElementChild?.scrollIntoView({ block: 'nearest' });
   }
