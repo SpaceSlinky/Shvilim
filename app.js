@@ -5025,7 +5025,7 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-odim'];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
   // localStorage `story:<id>`, ולכלח – `storyDemo1` הישן); גרסה חדשה של סיפור (`story.v`) מחליפה את הישנה במסלול השמור
   // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)
