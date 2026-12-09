@@ -4550,6 +4550,8 @@
   }
   // ✦ בשורת האייקונים (רק במסלול סיפור; הספר פתוח – ירוק; בנקודה – ירוק ופועם); בניווט – הנקודה הבאה בקצה השורה, במקום הקצב
   function renderStoryBtn() {
+    // השברונים בראש הספר – לאן יש עוד עמוד (v347, "שברון מעל הדף שמצביע לכיוון שבו יש המשך")
+    if (pageI != null) { $('ss-prev').hidden = pageI <= pgMin(); $('ss-nxt').hidden = pageI >= pgMax(); }
     const b = $('st-chip'), nb = $('st-next');
     b.hidden = !story;
     const nx = story && active?.nav && storyNext();
@@ -4573,10 +4575,12 @@
   // ✦ – הספר (נגיעה שוב / "חזור" – נסגר); הנקודה הבאה (בניווט) – הספר בפרק שלה. הספר לא מתחיל ניווט – זה ▶
   $('st-chip').addEventListener('click', () => {
     if (!story) return;
-    if (sheetOpen()) return pageI === PREP ? showPage(sheetPage(), 1) : closeSheet();
+    if (sheetOpen()) return pageI === PREP ? showPage(storyPage(), 1) : closeSheet();
     openSheet(sheetPage());
   });
   $('st-next').addEventListener('click', () => { const nx = storyNext(); if (nx) openSheet(nx.i); });
+  $('ss-prev').addEventListener('click', () => { if (pageI != null) showPage(pageI - 1, -1); });
+  $('ss-nxt').addEventListener('click', () => { if (pageI != null) showPage(pageI + 1, 1); });
 
   // התמונות של נקודה: מהתגית שלה, ואם מעטות – מהסביבה (ויקישיתוף, רק עם רשת)
   // המועמדות: התגית של הנקודה, ואם מעט – מהסביבה בוויקישיתוף
@@ -4829,20 +4833,37 @@
     }));
     setTimeout(() => old.remove(), 340);
   }
-  // החלקה לצד באזור הטקסט – דפדוף: העמוד זז עם האצבע והעמוד השכן נכנס מהצד; גלילה למעלה/למטה – הדפדפן (touch-action: pan-y)
-  { let g = null;
+  // החלקה לצד – דפדוף, מכל מקום בעמוד (v347, "כולל מעל לינקים"): העמוד זז עם האצבע והעמוד השכן נכנס מהצד;
+  // גלילה למעלה/למטה – הדפדפן (touch-action: pan-y). נגיעה (פחות מ-10 פיקסלים) – הקישור/הכפתור עובד; מ-10 לרוחב –
+  // החלקה, והלחיצה שאחריה מבוטלת. בגלריה: כל עוד יש תמונה לאותו כיוון – מחליפים תמונה (ב-JS, צמוד לאצבע);
+  // בתמונה האחרונה/הראשונה – העמוד מתחלף.
+  { let g = null, gx = null, noClick = 0;
     const ease = 'transform .28s cubic-bezier(.22,1,.36,1)';
+    const galRange = (gal) => { const m = Math.max(0, gal.scrollWidth - gal.clientWidth); return rtl() ? [-m, 0] : [0, m]; };
     sPages.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.ss-gal, button, a')) return;
       const pg = e.target.closest('.ss-page');
-      if (pg && !pg.classList.contains('out') && !sPages.querySelector('.ss-page.out')) g = { x: e.clientX, y: e.clientY, t: e.timeStamp, pg, h: false, id: e.pointerId, to: null, nb: null };
+      if (pg && !pg.classList.contains('out') && !sPages.querySelector('.ss-page.out')) g = { x: e.clientX, y: e.clientY, t: e.timeStamp, pg, h: false, id: e.pointerId, to: null, nb: null, gal: e.target.closest('.ss-gal') };
     });
     sPages.addEventListener('pointermove', (e) => {
+      if (gx && e.pointerId === gx.id) {
+        const [lo, hi] = galRange(gx.gal);
+        gx.gal.scrollLeft = Math.min(hi, Math.max(lo, gx.s0 - (e.clientX - gx.x)));
+        return;
+      }
       if (!g || e.pointerId !== g.id) return;
       const dx = e.clientX - g.x, dy = e.clientY - g.y;
       if (!g.h) {
-        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) { g.h = true; try { sPages.setPointerCapture(e.pointerId); } catch { /* ignore */ } }
-        else { if (Math.abs(dy) > 10) g = null; return; }
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          g.h = true; try { sPages.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+          if (g.gal) {
+            const [lo, hi] = galRange(g.gal), s0 = g.gal.scrollLeft, want = s0 - dx;
+            if ((want > s0 && s0 < hi - 2) || (want < s0 && s0 > lo + 2)) {
+              gx = { gal: g.gal, s0, x: g.x, id: g.id, t: g.t };
+              g.gal.style.scrollSnapType = 'none';
+              g = null; return;
+            }
+          }
+        } else { if (Math.abs(dy) > 10) g = null; return; }
       }
       const W = sPages.clientWidth, next = rtl() ? dx > 0 : dx < 0, to = pageI + (next ? 1 : -1);
       const can = to >= pgMin() && to <= pgMax();
@@ -4852,9 +4873,22 @@
       if (g.nb) g.nb.style.transform = `translateX(${dx - Math.sign(dx) * W}px)`;
     });
     const end = (e) => {
+      if (gx && e.pointerId === gx.id) {
+        // הגלריה: לתמונה הקרובה, או לבאה/לקודמת במשיכה מהירה
+        const { gal, s0 } = gx, W = gal.clientWidth || 1, v = (e.clientX - gx.x) / Math.max(1, e.timeStamp - gx.t);
+        gx = null; noClick = e.timeStamp;
+        let k = Math.abs(gal.scrollLeft) / W, k0 = Math.round(Math.abs(s0) / W);
+        k = Math.abs(v) > 0.4 ? k0 + Math.sign(Math.abs(gal.scrollLeft) - Math.abs(s0)) : Math.round(k);
+        const [lo, hi] = galRange(gal);
+        const left = Math.min(hi, Math.max(lo, (rtl() ? -1 : 1) * k * W));
+        gal.scrollTo({ left, behavior: 'smooth' });
+        setTimeout(() => { gal.style.scrollSnapType = ''; }, 400);
+        return;
+      }
       if (!g || e.pointerId !== g.id) return;
       const st = g; g = null;
       if (!st.h) return;
+      noClick = e.timeStamp;
       const W = sPages.clientWidth, dx = e.clientX - st.x, v = dx / Math.max(1, e.timeStamp - st.t);
       const ok = e.type === 'pointerup' && st.nb && (Math.abs(dx) > 70 || Math.abs(v) > 0.5);
       st.pg.style.transition = ease;
@@ -4872,6 +4906,12 @@
       }
     };
     sPages.addEventListener('pointerup', end); sPages.addEventListener('pointercancel', end);
+    // לחיצה שאחרי החלקה – לא נחשבת (לא פותחת קישור, תמונה או כפתור)
+    sPages.addEventListener('click', (e) => {
+      if (noClick && e.timeStamp - noClick < 500) { e.preventDefault(); e.stopPropagation(); }
+      noClick = 0;
+    }, true);
+    sPages.addEventListener('dragstart', (e) => e.preventDefault());
     sPages.addEventListener('click', (e) => {
       if (e.target.closest('button.ss-next')) return showPage(pageI + 1, 1);
       if (e.target.closest('button.pp-story')) return showPage(0, 1);
@@ -4971,8 +5011,16 @@
     bookAnim(0);
     sheetOpened();
   }
-  // העמוד שהספר נפתח בו: בניווט – הנקודה הבאה, אחרת – הנבחרת או הראשונה
-  const sheetPage = () => { const nx = storyNext(); return nx ? nx.i : Math.max(0, story.sel); };
+  // העמוד שהספר נפתח בו (v347, "'לפני היציאה' צריך להיות הראשון"): בניווט – הנקודה הבאה; אחרת – העמוד שבו עצרת
+  // (`story.lastPg`, באותה פתיחה של המסלול), ובפעם הראשונה – "לפני היציאה"
+  const lastOk = (l, min) => l != null && l >= min && l <= pgMax();
+  const sheetPage = () => {
+    const nx = storyNext(); if (nx) return nx.i;
+    if (lastOk(story.lastPg, pgMin())) return story.lastPg;
+    return hasPrep() ? PREP : Math.max(0, story.sel);
+  };
+  // ✦ מתוך "לפני היציאה" – לסיפור עצמו: הנקודה הבאה בניווט, העמוד האחרון שנקרא, או הראשון
+  const storyPage = () => { const nx = storyNext(); if (nx) return nx.i; return lastOk(story.lastPg, 0) ? story.lastPg : 0; };
   let sheetClosing = false;
   function bookReset() {
     cancelAnimationFrame(bk.raf); bk.raf = 0; bk.p = 1;
@@ -4983,6 +5031,7 @@
     if (!sheetOpen() || (sheetClosing && !now)) return;
     const done = () => {
       sheetClosing = false;
+      if (story && pageI != null) story.lastPg = pageI;
       sheet.hidden = true; sPages.replaceChildren(); pageI = null; sNote.hidden = true;
       bookReset();
       document.body.classList.remove('story-open');

@@ -719,12 +719,20 @@ body.story-open #map .maplibregl-canvas-container { pointer-events: none; }
 body.story-open #fabs, body.story-open #sat-v, body.story-open .maplibregl-ctrl-bottom-left { opacity: 0; pointer-events: none; }
 .ss-grip { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 3; cursor: grab; touch-action: none; }
 .ss-grip::before { content: ""; position: absolute; left: 50%; top: 8px; translate: -50% 0; width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+/* שברונים בראש הספר – לאן יש עוד עמוד (בעברית הבא – שמאלה); כמו הידית: לבן עם קו כהה דק, נראה גם על תמונה */
+.ss-arr { position: absolute; top: 2px; z-index: 4; width: 44px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: rgba(255,255,255,.95); cursor: pointer; }
+.ss-arr[hidden] { display: none; }
+#ss-nxt { inset-inline-end: 6px; }
+#ss-prev { inset-inline-start: 6px; }
+.ss-arr svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1px rgba(0,0,0,.55)) drop-shadow(0 0 .5px rgba(0,0,0,.4)); }
+#ss-prev svg, [dir=ltr] #ss-nxt svg { scale: -1 1; }
+[dir=ltr] #ss-prev svg { scale: 1 1; }
 /* עמוד לכל נקודה: הגלריה למעלה, הטקסט נגלל בתוך העמוד; החלקה לצד – דפדוף (JS) */
 .ss-pages { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .ss-page { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; will-change: transform; }
 .ss-ch { padding: 0 16px 16px; min-height: 100%; box-sizing: border-box; }
 .ss-hero { margin: 0 -16px 2px; height: min(34vh, 300px); overflow: hidden; background: #111; position: relative; }
-.ss-gal { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.ss-gal { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; touch-action: pan-y; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .ss-gal::-webkit-scrollbar { display: none; }
 .ss-gal img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; display: block; scroll-snap-align: center; cursor: zoom-in; }
 .ss-dots { position: absolute; bottom: 9px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
