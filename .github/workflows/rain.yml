@@ -1,0 +1,45 @@
+# גשם שנמדד בתחנות השירות המטאורולוגי (tools/ims_rain.py) – כל 3 שעות (וגם ידנית: Actions → rain → Run workflow).
+# הטוקן – בסוד IMS_TOKEN של הרפו (Settings → Secrets and variables → Actions), אף פעם לא בקוד.
+# הפלט rain.json נשמר בענף נפרד ims-data (commit אחד, נדרס בכל ריצה – בלי היסטוריה ובלי פרסום מחדש של האתר),
+# והאפליקציה קוראת אותו מ-raw.githubusercontent.com (CORS פתוח). כישלון – רק אזהרה (בלי מייל כל 3 שעות):
+# הקובץ הקודם נשאר, והאפליקציה לא סומכת על נתונים ישנים (חוזרת ל-Open-Meteo).
+name: rain
+on:
+  schedule:
+    - cron: '41 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: rain
+jobs:
+  rain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: tools
+      - name: גשם מהתחנות
+        id: fetch
+        continue-on-error: true
+        env:
+          IMS_TOKEN: ${{ secrets.IMS_TOKEN }}
+        run: |
+          if [ -z "$IMS_TOKEN" ]; then echo "::warning::אין סוד IMS_TOKEN"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          python3 tools/ims_rain.py "$RUNNER_TEMP/out/rain.json"
+      - name: שמירה בענף ims-data
+        if: steps.fetch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q -b ims-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rain.json
+          git commit -qm "גשם מהתחנות – $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" ims-data
+      - if: steps.fetch.outcome != 'success'
+        run: echo "::warning::הגשם מהתחנות לא עודכן בריצה הזו"
