@@ -5025,7 +5025,7 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera'];
   // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
   const STORY_RETIRED = [1000013];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
