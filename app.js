@@ -3046,6 +3046,37 @@
       return j;
     } catch { return old; }
   }
+  // גשם שנמדד (v345): תחנות השירות המטאורולוגי – rain.json שנבנה כל 3 שעות ב-Actions (rain.yml, tools/ims_rain.py; הטוקן –
+  // סוד ב-GitHub, לא באפליקציה) ונשמר בענף ims-data. "כמה גשם ירד" – מהתחנה הקרובה (עד 15 ק"מ, מדידה מ-6 השעות
+  // האחרונות, 80% מהמדידות של השבוע תקינות) במקום המודל של Open-Meteo; התחזית – Open-Meteo. בלי תחנה – כמו פעם
+  const IMS_URL = 'https://raw.githubusercontent.com/SpaceSlinky/Shvilim/ims-data/rain.json';
+  const IMS_KM = 15, IMS_FRESH = 6 * 3600e3;
+  function imsLoad() { try { const j = JSON.parse(localStorage.getItem('imsRain')); return j?.st ? j : null; } catch { return null; } }
+  async function imsFetch() {
+    const old = imsLoad();
+    if (old && Date.now() - (old.got || 0) < WX_TTL) return old;
+    if (!navigator.onLine) return old;
+    try {
+      const r = await fetch(IMS_URL, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json();
+      if (!Array.isArray(j.st)) throw new Error('bad');
+      j.got = Date.now();
+      try { localStorage.setItem('imsRain', JSON.stringify(j)); } catch {}
+      return j;
+    } catch { return old; }
+  }
+  // התחנה הקרובה למרכז המסלול שאפשר לסמוך עליה
+  function imsNear(j, c) {
+    if (!j) return null;
+    let best = null, bd = Infinity;
+    for (const s of j.st) {
+      if (Date.now() - s.e > IMS_FRESH || s.c < 0.8) continue;
+      const d = Geo.haversine(c, [s.x, s.y]);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best && bd <= IMS_KM * 1000 ? { ...best, d: bd } : null;
+  }
   // כמה מהמסלול באפיק: דגימה כל 10 מ', המרחק לקטע הנחל הקרוב (אינדקס רשת), רצפים
   function bedOf(rt) {
     if (!mapFC || !rt || rt.pts.length < 2) return null;
@@ -3198,6 +3229,8 @@
     cond.line = null;
     const w = cond.wx && Date.now() - cond.wx.t < WX_MAX_AGE ? wxNow(cond.wx) : null;
     cond.w = w;
+    // מה שכבר ירד – מהתחנה, כשיש (המודל של Open-Meteo מפספס גשם מקומי)
+    if (w && cond.ims) { w.past3 = cond.ims.p3; w.past7 = cond.ims.p7; w.ims = cond.ims; }
     if (w) {
       const items = condItems(w, cond.bed, condDur(), prof?.shadeSt), lvl = items.reduce((m, x) => Math.max(m, x.lvl), 0), day = w.tom ? 'מחר' : 'היום';
       cond.items = items; cond.lvl = lvl;
@@ -3224,11 +3257,11 @@
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of rt.pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const c = [(x0 + x1) / 2, (y0 + y1) / 2];
-    if (cond.key !== a) { cond.key = a; cond.wx = wxLoad(c); cond.bed = bedOf(rt); }
+    if (cond.key !== a) { cond.key = a; cond.wx = wxLoad(c); cond.bed = bedOf(rt); cond.c = c; cond.ims = imsNear(imsLoad(), c); }
     condRender();
-    const j = await wxFetch(c);
+    const [j, ij] = await Promise.all([wxFetch(c), imsFetch()]);
     if (active !== a) return;
-    cond.wx = j; condRender();
+    cond.wx = j; cond.ims = imsNear(ij, c); condRender();
   }
   // ---- "לפני היציאה" – עמוד בספר לכל מסלול (v320; במקום החלון של v318): ההכרעה, היום ומחר, מה להכין ולמה,
   // המסלול (צל, ערוץ הנחל, זמן), הגעה, ומקור. נגיעה בשורה בדוק – הספר בעמוד הזה; ✦ – הסיפור; ספר פתוח – מתחלף
@@ -3264,6 +3297,7 @@
     P.push(arriveHtml());
     const src = [];
     if (w) { const age = Math.round((Date.now() - cond.wx.t) / 60000); src.push(`התחזית: Open-Meteo, עודכנה ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}`); }
+    if (w?.ims) src.push(`הגשם שירד: מדידות השירות המטאורולוגי, בתחנה ${Geo.fmtDist(w.ims.d)} מהמסלול · השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו`);
     if (st) src.push('נתוני הצל: ESA');
     if (src.length) P.push(`<p class="pp-src">${src.map(esc).join(' · ')}</p>`);
     return `<article class="ss-ch ss-prep" data-i="${PREP}">${P.join('')}</article>`;
