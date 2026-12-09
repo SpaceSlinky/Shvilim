@@ -382,8 +382,8 @@ html.ui-dark body .c-len { color: #ccc; }
 .tgrp button:active:not(:disabled) { background: #e7efe9; }
 
 html.ui-dark body .lib-row { border-color: #343a40; }
-html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: rgb(76 175 80 / var(--ls-sel-ad, .2)); } /* v351: ירוק בשתי התמות (פעם כחלחל) */
-html.ui-dark body .cat.sel .cat-name { color: #81c784; }
+html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: oklch(0.72 0.08 180 / var(--ls-sel-ad, .22)); } /* ירוק בשתי התמות (v351; פעם כחלחל); בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה (v352; #4caf50 נראה זר עליה) */
+html.ui-dark body .cat.sel .cat-name { color: oklch(0.86 0.08 175); }
 html.ui-dark body .ghost { background: #252b31; color: #e6e6e6; } /* הגרירה – מחוץ לדוק: בלי זה הטקסט כהה בתמה הכהה */
 html.ui-dark body .tgrp { border-color: #3a3f45; background: #3a3f45; }
 html.ui-dark body .tgrp button { background: #2a3036; color: #81c784; }
