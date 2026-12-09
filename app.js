@@ -5025,7 +5025,9 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-gamzo', 'benshemen-monks'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-gamzo', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid'];
+  // מסלול בלי סיפור (v343, "תבנה את המסלולים שאוכל לראות אותם באפליקציה" – לפני שבונים סיפור): קובץ בלי `story`, עם `v`;
+  // כשהסיפור נכתב – אותו id עם `story.v` גבוה יותר מחליף אותו
   // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
   const STORY_RETIRED = [1000013, 1000019];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
@@ -5043,11 +5045,11 @@
       const old = lib.find((r) => r.id === j.id);
       if (old) {
         if (j.id === 1000001 && !old.folder && !localStorage.getItem('storyCat')) { old.folder = j.folder; changed = true; }
-        if ((old.story?.v || 1) < j.story.v) {
+        if ((old.story?.v || old.v || 1) < (j.story?.v || j.v || 1)) {
           // גם הדרך עצמה (v336, "לא שינית את היציאה לדרך בהר שוקף לחניון?" – פעם רק הסיפור התחלף, והקו והאורך נשארו הישנים);
           // נקודות העריכה הישנות (`wps`/`auto`/`lc`) כבר לא מתאימות לקו החדש – נמחקות, והעריכה תפצל אותו מחדש
           const len = j.segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, k) => (k ? acc + Geo.haversine(sg.coords[k - 1], p) : 0), 0), 0);
-          Object.assign(old, { story: j.story, segs: j.segs, opts: j.opts, len, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
+          Object.assign(old, { story: j.story, v: j.v, segs: j.segs, opts: j.opts, len, name: old.name.startsWith('דמה:') ? j.name : old.name, updated: Date.now() });
           delete old.wps; delete old.auto; delete old.lc;
           changed = true;
         }
@@ -5074,7 +5076,7 @@
     }
     for (let k = lib.length - 1; k >= 0; k--) {
       const r = lib[k];
-      if (STORY_RETIRED.includes(r.id) && r.story && !r.wps && !(active && (active.libId === r.id || active.id === r.id))) { lib.splice(k, 1); changed = true; }
+      if (STORY_RETIRED.includes(r.id) && (r.story || r.v) && !r.wps && !(active && (active.libId === r.id || active.id === r.id))) { lib.splice(k, 1); changed = true; }
     }
     if (changed) await db.set('library', lib);
     for (const j of files) if (j) localStorage.setItem(j.id === 1000001 ? 'storyDemo1' : 'story:' + j.id, '1');
