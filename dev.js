@@ -287,7 +287,7 @@
 
     const rows = {};
     panel.innerHTML = `
-      <div class="dv-head"><b>פיתוח</b><span class="dv-tabs dv-chips"><button data-t="glass">זכוכית</button><button data-t="map">מפה</button><button data-t="list">רשימה</button></span>
+      <div class="dv-head"><b>פיתוח</b><span class="dv-tabs dv-chips"><button data-t="glass">זכוכית</button><button data-t="map">מפה</button><button data-t="list">רשימה</button><button data-t="cam">מצלמה</button></span>
         <button class="dv-move" title="למעלה / למטה">⇅</button><button class="dv-x" title="סגירה">✕</button></div>
       <label class="dv-sw"><input type="checkbox" class="dv-on"><span>זכוכית</span><i>כבוי = המראה הרגיל</i></label>
       <div class="dv-body">
@@ -297,6 +297,7 @@
         <div class="dv-groups"></div>
         <div class="dv-groups dv-mapgroups"></div>
         <div class="dv-groups dv-listgroups"></div>
+        <div class="dv-cambox"></div>
       </div>
       <div class="dv-foot"><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת ההחלטות</button></div>`;
     let tab = 'glass';
@@ -372,6 +373,8 @@
       panel.dataset.tab = tab;
       $('.dv-reset').textContent = tab === 'list' ? 'איפוס הרשימה' : 'איפוס התמה';
       for (const b of $('.dv-tabs').children) b.classList.toggle('on', b.dataset.t === tab);
+      // מצלמה (v362): המתג, הטוקן להעלאה והתמונות שממתינות – נבנה ב-cam.js
+      if (tab === 'cam') window.Cam?.panel($('.dv-cambox'));
     }
 
     $('.dv-on').onchange = (e) => { st.on = e.target.checked; save(); apply(); sync(); };

@@ -2802,6 +2802,7 @@
     // ניווט ברכב (v351, "האייקון צריך להיות מראש מזוהה עם ניווט ברכב") – בתצוגה בלבד
     $('r-drive').hidden = nav || !driveTarget();
     $('r-drive').setAttribute('aria-label', story?.park ? 'ניווט ברכב לחניה' : 'ניווט ברכב לתחילת המסלול');
+    $('r-cam').hidden = !window.Cam?.on(); // מצלמה לסיפור הדרך (v362) – רק בטלפון שבו הודלקה בלוח הפיתוח
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     const rg = scrub?.a != null ? scrub : !scrub && sel ? sel : null;
     if (rg && prof) {
@@ -3749,6 +3750,19 @@
   }
   $('r-edit').addEventListener('click', () => { if (active && !active.nav) startPlan(editFrom(active)); });
   // ניווט ברכב: באנדרואיד – geo: (בחירת אפליקציה), אחרת – גוגל מפות בלשונית חדשה
+  // ---------- מצלמה לסיפור הדרך (cam.js, v362) ----------
+  // מעמוד של נקודה – לנקודה הזו; מהדוק – לנקודה הקרובה למקום שבו מצלמים (עד 400 מ'), אחרת למסלול
+  function openCam(i = null) {
+    if (!window.Cam || !active) return;
+    const pts = story ? story.pts.map((p) => ({ n: p.n, name: p.name, coord: p.coord })) : [];
+    const rid = active.libId ?? active.id;
+    Cam.open({ id: rid, name: active.name || 'מסלול', slug: storyFileOf.get(rid) || 'route-' + rid,
+      pt: i != null && i >= 0 ? pts[i] : null, pts,
+      locate: (ll) => { const r = route && Geo.locate(route, ll, prevAlong); return r ? Math.round(r.along) : null; } });
+  }
+  window.Cam?.setOnState(() => setTimeout(syncBack));
+  $('r-cam').addEventListener('click', () => openCam());
+  addEventListener('camchange', () => { renderRouteInfo(); if (sheetOpen() && pageI != null && pageI >= 0) showPage(pageI); });
   $('r-drive').addEventListener('click', () => {
     const pk = driveTarget(); if (!pk) return;
     const url = driveUrl(pk);
@@ -4814,7 +4828,8 @@
     const ele = storyEle(p);
     const meta = [`${p.n} מתוך ${story.pts.length}`, p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
     return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
-      <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div></header>
+      <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div>${
+        window.Cam?.on() ? `<button type="button" class="ss-cam" aria-label="צילום לנקודה הזו">${Cam.CAM_SVG}</button>` : ''}</header>
       <div class="ss-meta">${meta}</div>
       ${i === 0 && story.park && !hasPrep() ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
         p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
@@ -4962,6 +4977,7 @@
     sPages.addEventListener('dragstart', (e) => e.preventDefault());
     sPages.addEventListener('click', (e) => {
       if (e.target.closest('button.pp-story')) return showPage(0, 1);
+      if (e.target.closest('button.ss-cam')) return openCam(+e.target.closest('.ss-ch').dataset.i);
       const tg = e.target.closest('button.ss-tg');
       if (!tg) return;
       const x = tg.closest('.ss-x'), pg = tg.closest('.ss-page'), open = tg.classList.contains('ss-exp');
@@ -5162,6 +5178,7 @@
       if (best >= 0) { setTimeout(() => openSheet(best), 50); }
     });
   }
+  const storyFileOf = new Map(); // id של מסלול סיפור → שם הקובץ (carmel-kelah)
   const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-gamzo', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid'];
   // מסלול בלי סיפור (v343, "תבנה את המסלולים שאוכל לראות אותם באפליקציה" – לפני שבונים סיפור): קובץ בלי `story`, עם `v`;
   // כשהסיפור נכתב – אותו id עם `story.v` גבוה יותר מחליף אותו
@@ -5176,6 +5193,7 @@
     const files = await Promise.all(STORY_FILES.map((f) => fetch(`stories/${f}.json`).then((r) => r.json()).catch(() => null)));
     const lib = await libLoad();
     let changed = false;
+    files.forEach((j, k) => j && storyFileOf.set(j.id, STORY_FILES[k])); // לשמות התיקיות של תמונות המצלמה
     for (const j of files) {
       if (!j) continue;
       const seenKey = j.id === 1000001 ? 'storyDemo1' : 'story:' + j.id;
@@ -5975,7 +5993,7 @@
   // כשאין לאן לחזור – הרשומה יורדת, ו"חזור" הבא יוצא מהאפליקציה כרגיל.
   const openDialog = () => [...document.querySelectorAll('dialog[open]')].pop(); // העליון (אישור מעל השכבות)
   function canGoBack() {
-    return !!(openDialog() || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || $('search').classList.contains('searching') || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
+    return !!(window.Cam?.isOpen() || openDialog() || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || $('search').classList.contains('searching') || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
   }
   let backArmed = false, backIgnore = false;
   function syncBack() {
@@ -5987,7 +6005,8 @@
     if (backIgnore) { backIgnore = false; return; }
     backArmed = false;
     const d = openDialog();
-    if (d) d.close();
+    if (window.Cam?.isOpen()) Cam.close();
+    else if (d) d.close();
     else if (sheetOpen()) closeSheet();
     else if (!$('dock-ask').hidden) $('dock-ask').hidden = true;
     else if ($('search-input').value || $('search').classList.contains('searching')) closeSearch();
