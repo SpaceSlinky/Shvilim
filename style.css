@@ -958,6 +958,12 @@ html.ui-dark body .pp-day { background: rgba(255,255,255,.06); color: #b9bfc5; }
 .pp-t { font-size: 19px; color: #2b3035; display: flex; align-items: center; gap: 4px; margin: 1px 0 2px; }
 html.ui-dark body .pp-t { color: #eef0f2; }
 .pp-t svg.wi { width: 20px; height: 20px; }
+/* הגשם שכבר ירד – לכל רוחב השורה, מתחת לכרטיסי התחזית (v361) */
+.pp-past { grid-column: 1 / -1; }
+.pp-past .pp-dn { display: flex; align-items: center; gap: 4px; margin-bottom: 1px; }
+.pp-past .pp-dn svg.wi { width: 16px; height: 16px; }
+.pp-past b { font-weight: 600; color: #2b3035; }
+html.ui-dark body .pp-past b { color: #eef0f2; }
 /* מקרא לפס הצל שמתחת לגרף (אותם צבעים כמו ב-drawProfile) */
 .pp-sec { margin-top: 12px; }
 .pp-sec h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--acc); }

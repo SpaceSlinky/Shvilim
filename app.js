@@ -3179,7 +3179,7 @@
   function condItems(w, bed, dur, sh) {
     const out = [], B = bed?.bed || 0, wet = w.past3 + w.night, when = w.tom ? 'מחר' : 'עד הערב';
     // כמה ירד – פעם אחת, בתוך הסיבה (v320: בלי שורה נפרדת שחוזרת על זה)
-    const fell = wet >= 15 ? `ירדו ${mm(wet)} גשם בשלושת הימים האחרונים` : `ירדו ${mm(w.past7)} גשם בשבוע האחרון`;
+    // (v361: הכמות עצמה – בכרטיס "גשם בימים האחרונים" שבראש העמוד; כאן רק הפעולה והסיבה)
     const rw = (w.prob < 50 ? 'ייתכן ' : 'צפוי ') + rainWord(w.rain);
     const it = (lvl, act, why, tag, ic) => out.push({ lvl, act, why, tag, ic });
     if (B >= 300 && w.prob >= 50 && (w.rain >= 20 || (w.rain >= 10 && wet >= 20))) { // גשם חזק, או על קרקע רוויה
@@ -3187,8 +3187,8 @@
       it(0, 'אפשר במקום זה:', 'מסלול שלא יורד לנחל, או יום אחר', '');
     } else if (w.rain >= 2) it(1, 'מעיל גשם', `${rw} ${when}`, rainWord(w.rain), 'rain');
     if (B >= 200 && (wet >= 15 || w.past7 >= 40))
-      it(1, 'נעליים לבוץ ומים', `${fell}, וחלק מהמסלול עובר בתוך ערוץ הנחל. יהיו מים, בוץ ושלוליות עמוקות.`, 'בוץ ומים בנחל', 'water');
-    else if (wet >= 20) it(1, 'נעליים לבוץ', `${fell} – יהיו בוץ ושלוליות בשבילים`, 'בוץ', 'water');
+      it(1, 'נעליים לבוץ ומים', 'חלק מהמסלול בתוך ערוץ הנחל, ואחרי הגשם יהיו בו מים ושלוליות עמוקות', 'בוץ ומים בנחל', 'water');
+    else if (wet >= 20) it(1, 'נעליים לבוץ', 'אחרי הגשם של הימים האחרונים יהיו בוץ ושלוליות בשבילים', 'בוץ', 'water');
     const L = Math.max(2, Math.ceil(dur / 60)), T = Math.round(w.tmax), hr = new Date().getHours();
     // צל (v320): במסלול חשוף (פחות מ-30% בצל עצים) – החום מורגש יותר, ושמים לב כבר מ-28°
     const exp = sh && sh.pct < 30, open = exp ? ' רוב הדרך בשמש.' : '';
@@ -3288,7 +3288,7 @@
       const card = (name, d, sun) => `<div class="pp-day"><div class="pp-dn">${name}</div><div class="pp-t">${wxIc(skyOf(d))}${tRange(d)}</div>`
         + `<div>${esc(rain(d.rain))}</div>${d.wind >= WINDY ? `<div>${wxIc('wind')}רוח חזקה</div>` : ''}${sun ? `<div>${esc(sun)}</div>` : ''}</div>`;
       P.push('<div class="pp-days">' + card(w.tom ? 'מחר' : 'היום', w, `${w.tom ? `זריחה ${hm(w.sunrise)} · ` : ''}שקיעה ${hm(w.sunset)}`)
-        + (w.tom2 ? card(w.tom ? 'מחרתיים' : 'מחר', w.tom2) : '') + '</div>');
+        + (w.tom2 ? card(w.tom ? 'מחרתיים' : 'מחר', w.tom2) : '') + pastCard(w) + '</div>');
       const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'מזג אוויר נוח להליכה', why: 'מספיק מים ונעליים נוחות' }, ...cond.items];
       P.push(`<section class="pp-sec"><h4>${cond.lvl === 2 ? 'מה לעשות' : 'מה להכין'}</h4><ul class="pp-items">`
         + items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('') + '</ul></section>');
@@ -3312,9 +3312,21 @@
     if (st) src.push('הצל לאורך המסלול: מפת עצים של סוכנות החלל האירופית (ESA)');
     // הגשם שנמדד – עם ההסתייגות שהשירות המטאורולוגי דורש, באותה פסקה (שלא תיקרא כהסתייגות על כל העמוד), ובאותו ביטוי
     // של התקופה כמו ב"מה להכין" (נבדק מול קורא בלי ידע מוקדם)
-    if (w?.ims) src.push(`הגשם ${w.past3 + w.night >= 15 ? 'בשלושת הימים האחרונים' : 'בשבוע האחרון'}: נמדד בתחנה של השירות המטאורולוגי, כ-${Math.max(1, Math.round(w.ims.d / 1000))} ק"מ מהמסלול. השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו.`);
+    if (w?.ims) src.push(`הגשם בימים האחרונים: נמדד בתחנה של השירות המטאורולוגי, כ-${Math.max(1, Math.round(w.ims.d / 1000))} ק"מ מהמסלול. השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו.`);
     if (src.length) P.push(`<p class="pp-src">${src.map(esc).join('<br>')}</p>`); // מקור לכל שורה (v345; פעם שורה אחת עם · – עמוס)
     return `<article class="ss-ch ss-prep" data-i="${PREP}">${P.join('')}</article>`;
+  }
+  // הגשם שכבר ירד – באזור התחזית, לכל רוחב השורה (v361, "המידע של כמה גשם ירד בימים האחרונים… מופיע רק כמידע צדדי
+  // ב'מה להכין'. אני רוצה שהמידע יהיה באזור התחזית למעלה"); המספרים – רק כאן (ב"מה להכין" – במילים)
+  function pastCard(w) {
+    // שורה אחת – השבוע כולל את שלושת הימים ("מתוכם"), אחרת נקרא כשתי תקופות נפרדות
+    const n = (x) => (x < 1 ? 'פחות מ-1' : Math.round(x));
+    let body;
+    if (w.past7 < 0.5) body = 'שבוע יבש';
+    else if (w.past3 < 0.5) body = `<b>${mm(w.past7)}</b> בשבוע האחרון, בשלושת הימים האחרונים – יבש`;
+    else if (w.past7 - w.past3 < 0.5) body = `<b>${mm(w.past3)}</b> בשלושת הימים האחרונים, ולפניהם שבוע יבש`;
+    else body = `<b>${mm(w.past7)}</b> בשבוע האחרון, מתוכם ${n(w.past3)} בשלושת הימים האחרונים`;
+    return `<div class="pp-day pp-past"><div class="pp-dn">${wxIc('rain')}גשם בימים האחרונים</div><div>${body}</div></div>`;
   }
   // משך במילים: "כשעה וחצי", "כ-3 שעות ורבע", "כ-40 דקות"
   function durWords(min) {
