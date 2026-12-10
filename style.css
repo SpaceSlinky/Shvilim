@@ -375,7 +375,8 @@ html.ui-dark body .c-len { color: #ccc; }
 .lib-row.drop-after { box-shadow: inset 0 -3px 0 var(--acc-fill); }
 .cat.drop-before { box-shadow: 0 -3px 0 var(--acc-fill); }
 .cat.drop-after { box-shadow: 0 3px 0 var(--acc-fill); }
-.lift { transform: scale(1.02); }
+.lift { } /* v358: בלי scale(1.02) – הטקסט בשורה הנגררת באותו גודל כמו ברשימה ("הטקסטים… בגדלים הנכונים"); ההרמה – בצל */
+.ghost.lib-row { border-bottom-color: transparent !important; } /* בלי קו החוצץ בתוך הכרטיס הנגרר */
 /* כלים: קבוצות תאים עם אייקון ותווית */
 .lib-tools { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
 .tgrp { display: flex; gap: 1px; border-radius: 12px; overflow: hidden; border: 1px solid #ddd; background: #ddd; }
@@ -416,7 +417,7 @@ html.ui-dark body #dock { background: #262c32; box-shadow: 0 2px 10px rgba(0,0,0
 section[data-mode="lib"] > .grip { display: none; }
 /* הרשימה גדלה עד שני שליש מהמסך (כל החלון, כולל הכותרת והכלים), ורק מעבר לזה נגללת בפנים (פעם – מ-58% / 480 פיקסלים)
    (הגובה המקסימלי של הרשימה מחושב – fitLibList; פעם flex: בזמן הפתיחה הרשימה התכווצה והכפתורים "קפצו") */
-.lib-head { display: block; width: 100%; height: var(--kb); margin-top: 0; padding: 0 6px; line-height: var(--kb); border: 0; background: none; text-align: center;
+.lib-head { display: block; width: calc(100% + 20px); height: var(--kb); margin: 0 -10px; padding: 0 16px; /* v358: לכל רוחב הדוק (מעבר לריפוד של ה-section) – הסימון בלחיצה ממלא את כל הגלולה; הפינות – מהדוק */ line-height: var(--kb); border: 0; background: none; text-align: center;
   font: inherit; font-size: var(--ls-head-s, 16px); font-weight: var(--ls-head-w, 400); color: #7a7a7a; touch-action: none; cursor: pointer; } /* כמו "חיפוש מקום" */
 html.ui-dark body .lib-head { color: #d0d4d8; }
 .lib-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1); }
@@ -875,6 +876,9 @@ html.ui-dark body .r-icons .pace-t { color: #cfd4d8; }
 /* גרירה ברשימת המסלולים – השורה הנגררת: זכוכית עם בלר (פעם רקע הבחירה השקוף גבר עליה) */
 html.glass .lib-row.ghost, html.glass .cat.ghost, html.glass .ghost { background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
   box-shadow: var(--g-shadow), 0 6px 18px rgba(0,0,0,.25) !important; opacity: 1; border-radius: 12px; }
+/* v358: מסלול מסומן שנגרר – נשאר מסומן (פעם הזכוכית דרסה את רקע הסימון) */
+html.glass .lib-row.ghost.sel { background: linear-gradient(rgb(var(--acc-hl) / var(--ls-sel-a, .12)), rgb(var(--acc-hl) / var(--ls-sel-a, .12))), var(--g-bg) !important; }
+html.glass.ui-dark body .lib-row.ghost.sel { background: linear-gradient(rgb(var(--acc-hl) / var(--ls-sel-ad, .22)), rgb(var(--acc-hl) / var(--ls-sel-ad, .22))), var(--g-bg) !important; }
 /* סליידר התצלום – הכול זכוכית עם בלר, כמו הכפתורים: הקו – זכוכית (10), המילוי – ירוק שקוף על הזכוכית, הידית – עיגול זכוכית
    עם גוון ירוק (כמו כפתור דלוק), והשלבים – קווים לבנים */
 
@@ -1035,3 +1039,7 @@ button.tap:not(.ri), button.tap-out:not(.ri), a.ss-go.tap, a.ss-go.tap-out {
 html.glass.g-tools #controls button.tap:not(.kmenu):not(.pressed):not(.active):not(.gps-on):not(.ri),
 html.glass.g-tools #controls button.tap-out:not(.kmenu):not(.pressed):not(.active):not(.gps-on):not(.ri) {
   background-image: linear-gradient(rgb(var(--acc-hl) / calc(var(--tapA) * .26)), rgb(var(--acc-hl) / calc(var(--tapA) * .26))) !important; }
+
+/* v358: בלי פס גלילה בשום מקום ("לא צריך בשום מקום באפליקציה את הבר גלילה בצד משטחי הגלילה") – הגלילה עצמה נשארת */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
