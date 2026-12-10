@@ -133,7 +133,7 @@ html.ui-dark body { color-scheme: dark; --acc: oklch(0.86 0.08 175); --acc-fill:
 html.ui-dark body #search-form { background: #262c32; color: #d6dade; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
 html.ui-dark body #controls svg { stroke: #ddd; fill: #ddd; }
 html.ui-dark body .card, html.ui-dark body dialog, html.ui-dark body #search-results { background: #1d2227; color: #e6e6e6; }
-html.ui-dark body #search-results li { border-color: #333; }
+html.ui-dark body #search-results li { border-color: var(--div); }
 html.ui-dark body dialog button, html.ui-dark body .card button { background: #2a3036; color: #eee; border-color: #444; }
 html.ui-dark body button.primary { background: var(--acc-fill); border-color: var(--acc-fill); }
 html.ui-dark body #search-input { color: #f2f2f2; }
@@ -164,7 +164,7 @@ html.ui-dark body #areas-dlg h3 { color: #aaa; }
 #areas-dlg .area-row .a-name { flex: 1; min-width: 0; text-align: start; font-size: 15px; font-weight: 600; }
 .a-name small { display: block; font-size: 12px; font-weight: 400; color: #777; }
 #areas-dlg .area-row .a-del { flex: none; font-size: 14px; font-weight: 700; color: #c62828; padding-inline: 6px; }
-html.ui-dark body .area-row { border-color: rgba(255,255,255,.1); }
+html.ui-dark body .area-row { border-color: var(--div); }
 html.ui-dark body .a-name small { color: #aaa; }
 html.ui-dark body #areas-dlg .area-row .a-del { color: #ef5350; }
 #areas-list:empty::after { content: 'אין מפות שמורות'; display: block; padding: 6px 0; font-size: 14px; color: #888; }
@@ -172,7 +172,7 @@ html.ui-dark body #areas-dlg .area-row .a-del { color: #ef5350; }
 .info-row + .info-row { border-top: 1px solid #ddd; margin-top: 3px; }
 .info-row .sq { display: inline-block; width: 12px; height: 12px; margin-inline-start: 8px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); vertical-align: -1px; }
 .info-row .sq + .sq { margin-inline-start: 3px; }
-html.ui-dark body .info-row + .info-row { border-color: #444; }
+html.ui-dark body .info-row + .info-row { border-color: var(--div); }
 
 /* גיליון תחתון: נתוני מסלול ותכנון */
 .stats { display: flex; text-align: center; margin: 4px 0; }
@@ -278,7 +278,7 @@ html.ui-dark body #ri-stats.hot .v, html.ui-dark body #ri-stats.hot .lbl, html.u
 .seg input:checked + span { background: var(--acc-fill); color: #fff; font-weight: 700; }
 .more-layers { margin: 6px 0; }
 .more-layers summary { cursor: pointer; padding: 8px 0; color: #555; font-size: 15px; }
-html.ui-dark body .seg, html.ui-dark body .seg label + label span { border-color: #444; }
+html.ui-dark body .seg { border-color: #444; } html.ui-dark body .seg label + label span { border-color: var(--div); }
 html.ui-dark body .seg input:checked + span { background: var(--acc-fill); }
 html.ui-dark body .more-layers summary { color: #aaa; }
 
@@ -387,7 +387,7 @@ html.ui-dark body .c-len { color: #ccc; }
 .tgrp button.armed, .tgrp button.danger.armed { background: #c62828; color: #fff; }
 .tgrp button:active:not(:disabled) { background: #e7efe9; }
 
-html.ui-dark body .lib-row { border-color: #343a40; }
+html.ui-dark body .lib-row:not(.sel) { border-color: var(--div); }
 html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-ad, .22)); } /* ירוק בשתי התמות (v351; פעם כחלחל); בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה (v352; #4caf50 נראה זר עליה) */
 html.ui-dark body .cat.sel .cat-name { color: var(--acc); }
 html.ui-dark body .ghost { background: #252b31; color: #e6e6e6; } /* הגרירה – מחוץ לדוק: בלי זה הטקסט כהה בתמה הכהה */
@@ -401,7 +401,7 @@ html.ui-dark body .tgrp button.danger:not(.armed) { color: #ef5350; }
 .dock-ask button { border: 0; border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 14px; }
 .dock-ask .yes { background: #c62828; color: #fff; font-weight: 700; }
 .dock-ask .no { background: #eee; color: #222; }
-html.ui-dark body .dock-ask { background: #3a3220; border-color: #333; }
+html.ui-dark body .dock-ask { background: #3a3220; border-color: var(--div); }
 html.ui-dark body .dock-ask .no { background: #2a3036; color: #eee; }
 
 /* ראשי = המסלולים: סגור – חיפוש ושורת "מסלולים"; פתוח – הרשימה נפתחת במקום ברכות */
@@ -519,12 +519,12 @@ html.ui-dark body .pace { border-color: #4a535b; color: #b9c0c6; }
 .pl-name-row svg { width: 15px; height: 15px; flex: none; fill: none; stroke: #8a939b; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 /* חוצצים בין המסלולים, גם בתוך קטגוריה */
 .cat-body .lib-row { border-bottom: 1px solid rgba(0,0,0,.12); }
-html.ui-dark body .cat-body .lib-row { border-bottom-color: #343a40; }
+html.ui-dark body .cat-body .lib-row { border-bottom-color: var(--div); }
 /* חוצץ גם בין הקטגוריות (ובין מסלול בלי קטגוריה לקטגוריה) – כמו בין המסלולים */
 .cat { border-bottom: 1px solid rgba(0,0,0,.12); }
 .cat { transition: border-color .3s; }
 .cat.open, html.ui-dark body .cat.open { border-bottom-color: transparent; } /* פעם border 0 – קפיצה של פיקסל */
-html.ui-dark body .cat { border-bottom-color: #343a40; }
+html.ui-dark body .cat { border-bottom-color: var(--div); }
 /* בלי חוצץ אחרי השורה האחרונה ברשימה */
 #lib-list > .cat:last-child, #lib-list > :last-child .lib-row:last-child, #lib-list > .lib-loose:last-child > .lib-row:last-child { border-bottom: 0; }
 
@@ -787,7 +787,7 @@ html.ui-dark body .ss-body h4 { color: var(--acc); }
   font-size: 14px; font-weight: 500; color: #6b737a; cursor: pointer; }
 .ss-sp { list-style: none; margin: 4px 0 10px; padding: 0; }
 .ss-sp li + li { border-top: 1px solid rgba(0,0,0,.07); }
-html.ui-dark body .ss-sp li + li { border-top-color: rgba(255,255,255,.08); }
+html.ui-dark body .ss-sp li + li { border-top-color: var(--div); }
 .ss-sp a { display: flex; gap: 12px; align-items: center; padding: 8px 0; color: inherit; text-decoration: none; }
 .ss-sp img { flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: rgba(127,127,127,.15); }
 .ss-sp a > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
@@ -1043,3 +1043,23 @@ html.glass.g-tools #controls button.tap-out:not(.kmenu):not(.pressed):not(.activ
 /* v358: בלי פס גלילה בשום מקום ("לא צריך בשום מקום באפליקציה את הבר גלילה בצד משטחי הגלילה") – הגלילה עצמה נשארת */
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* ===== v359: חוצצים אחידים בכל האפליקציה ("קווי החוצץ בכל האפליקציה צריכים להראות אותו הדבר. בתמה בהירה כהים ובתמה כהה
+   בהירים" – כמו ברשימת המסלולים): משתנה אחד --div – ביום שחור 12%, בלילה לבן 20%; בזכוכית – --g-div מהלוח (אותם ערכים).
+   פעם: בתוצאות החיפוש #eee/#333 (בלילה כהה מהמשטח), בחלון המידע #ddd/#444, בקבוצות הכפתורים רווח של פיקסל שהראה את
+   מה שמאחור (בזכוכית בלילה – קו כהה) ===== */
+:root { --div: rgba(0,0,0,.12); }
+html.ui-dark body { --div: rgba(255,255,255,.2); }
+html.glass body { --div: var(--g-div, rgba(0,0,0,.12)); }
+html body #search-results li { border-bottom-color: var(--div); }
+html body .info-row + .info-row { border-top-color: var(--div); }
+html body .area-row, html body .dock-ask { border-bottom-color: var(--div); }
+html body .lib-row:not(.sel):not(.ghost), html body .cat-body .lib-row:not(.sel):not(.ghost), html body .cat:not(.open) { border-bottom-color: var(--div); }
+html body .ss-sp li + li { border-top-color: var(--div); }
+html body .seg label + label span { border-inline-start-color: var(--div); }
+/* קבוצות כפתורים: הקו בין כפתור לכפתור – חוצץ (פעם רווח של פיקסל ורקע הקבוצה) */
+.tgrp, .cf-btns, .ls-btns, .dt-btns, .dt-modes { gap: 0; }
+.tgrp > :not([hidden]) ~ button:not([hidden]), .cf-btns > :not([hidden]) ~ button:not([hidden]), .ls-btns > :not([hidden]) ~ button:not([hidden]),
+.dt-btns > :not([hidden]) ~ button:not([hidden]), .dt-modes > :not([hidden]) ~ button:not([hidden]) { border-inline-start: 1px solid var(--div) !important; }
+html body .wp-grp { gap: 0; }
+html body .wp-grp button + button { box-shadow: inset 0 1px 0 var(--div); }
