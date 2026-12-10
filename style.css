@@ -1013,3 +1013,25 @@ html.glass.g-tools #controls .ktools button:not(.kmenu):not(.pressed):not(.activ
 #controls.searching .ktools button:not(#btn-find) { opacity: 0; transform: scale(.8); pointer-events: none; }
 #search-close { display: none !important; }
 #search:not(.searching) #search-input { opacity: 0; transform: scale(.85); transition-duration: .08s; transition-delay: 0s; pointer-events: none; }
+
+/* ---------- לחיצה נראית (v355): הכיתה tap/tap-out נקבעת ב-app.js בכל pointerdown על כפתור ---------- */
+@property --tapA { syntax: '<number>'; inherits: true; initial-value: 0; }
+.tap { --tapA: 1; }
+.tap-out { animation: tapOut .32s ease-out forwards; }
+@keyframes tapOut { from { --tapA: 1; } to { --tapA: 0; } }
+/* האייקון: הקו מתעבה (מ-1.25 ל-2.1) */
+.tap:not(.mk) svg :not(text), .tap-out:not(.mk) svg :not(text) { stroke-width: calc(1.25px + var(--tapA) * .85px) !important; }
+/* צבע ההדגשה – לאייקון/לטקסט (לא בכפתורים מלאים, אדומים או דלוקים) */
+.tap.tap-c { color: var(--acc) !important; }
+.tap-out.tap-c { animation: tapOut .32s ease-out forwards, tapCol .32s ease-out; }
+@keyframes tapCol { from { color: var(--acc); } }
+/* "יציאה" (טקסט) – מודגש לרגע */
+.ri.rexit.tap, .ri.rexit.tap-out { -webkit-text-stroke: calc(var(--tapA) * .6px) currentColor; }
+/* הכפתור עצמו (לא אייקון בשורת הדוק): גוון ההדגשה מעל הרקע; כפתור מלא/דלוק – הבהרה */
+button.tap:not(.ri), button.tap-out:not(.ri), a.ss-go.tap, a.ss-go.tap-out {
+  background-image: linear-gradient(rgb(var(--tap-rgb, var(--acc-hl)) / calc(var(--tapA) * .26)), rgb(var(--tap-rgb, var(--acc-hl)) / calc(var(--tapA) * .26))) !important; }
+.primary.tap, .primary.tap-out, .armed.tap, .armed.tap-out, a.ss-go.tap, a.ss-go.tap-out,
+.wp-grp button.on.tap, .wp-grp button.on.tap-out, button.pressed.tap, button.pressed.tap-out, button.active.tap, button.active.tap-out, button.gps-on.tap, button.gps-on.tap-out { --tap-rgb: 255 255 255; }
+html.glass.g-tools #controls button.tap:not(.kmenu):not(.pressed):not(.active):not(.gps-on):not(.ri),
+html.glass.g-tools #controls button.tap-out:not(.kmenu):not(.pressed):not(.active):not(.gps-on):not(.ri) {
+  background-image: linear-gradient(rgb(var(--acc-hl) / calc(var(--tapA) * .26)), rgb(var(--acc-hl) / calc(var(--tapA) * .26))) !important; }

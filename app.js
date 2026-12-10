@@ -6159,4 +6159,31 @@
     else if (t) showGpx(t, false);
   }).catch(console.error);
   Platform.persistStorage();
+
+  // ---------- לחיצה נראית (v355, "צריך שכפתורים 'יילחצו' שלוחצים עליהם") ----------
+  // אייקון בשורת הדוק – הקו מתעבה ונצבע בצבע ההדגשה לרגע; כפתור רגיל – גם הכפתור מקבל גוון.
+  // לפחות 140 מ"ש גם בנגיעה מהירה, ואז דועך (משתנה --tapA, @property ב-style.css)
+  {
+    const TAP_SEL = 'button, a.ss-go';
+    const NO_COL = '.danger, .primary, .armed, .rexit, .rzoom, .ss-go, .wp-grp .on, .seg .on, .pressed, .active, .gps-on, :disabled';
+    const TAP_MIN = 140, TAP_OUT = 320;
+    document.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      const b = e.target.closest?.(TAP_SEL);
+      if (!b || b.disabled) return;
+      clearTimeout(b._tapT);
+      b.classList.remove('tap-out');
+      b.classList.toggle('tap-c', !b.matches(NO_COL));
+      b.classList.add('tap');
+      const t0 = performance.now();
+      const up = () => {
+        removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+        b._tapT = setTimeout(() => {
+          b.classList.replace('tap', 'tap-out');
+          b._tapT = setTimeout(() => b.classList.remove('tap-out', 'tap-c'), TAP_OUT);
+        }, Math.max(0, TAP_MIN - (performance.now() - t0)));
+      };
+      addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    }, true);
+  }
 })();
