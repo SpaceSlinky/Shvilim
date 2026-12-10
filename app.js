@@ -2529,7 +2529,9 @@
     canvas.style.touchAction = 'none';
     const fingers = new Map();
     // שתי אצבעות: כשהראשונה עוזבת – הטווח נשאר (לא הופך לאצבע אחת), ובסוף – onEnd(הטווח)
-    let multi = false, lastR = null, grab = null, first = null;
+    // grabs – אצבעות שתפסו ידית (v356: שתי הידיות יחד, אצבע לכל אחת – "למשוך את שתי הנקודות בו זמנית")
+    let multi = false, lastR = null, first = null;
+    const grabs = new Map();
     const emit = () => {
       const v = [...fingers.values()];
       if (v.length >= 2) { multi = true; lastR = [Math.min(v[0], v[1]), Math.max(v[0], v[1])]; onPick(lastR[0], lastR[1]); }
@@ -2545,10 +2547,11 @@
     };
     canvas.addEventListener('pointerdown', (e) => {
       const d = toD(e);
-      if (d == null || grab) return;
+      if (d == null) return;
       if (!fingers.size) {
-        const c = claim?.(e.clientX);
-        if (c) { grab = { id: e.pointerId, c }; try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
+        const c = claim?.(e.clientX, [...grabs.values()].map((g) => g.side));
+        if (c) { grabs.set(e.pointerId, c); try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } return; }
+        if (grabs.size) return; // אצבע שנייה שלא על הידית השנייה – לא נחשבת
         first = { d0: d, x0: e.clientX };
       }
       fingers.set(e.pointerId, d);
@@ -2556,13 +2559,15 @@
       emit();
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (grab?.id === e.pointerId) { const d = toD(e); if (d != null) grab.c.move(d, e.clientX); return; }
+      const g = grabs.get(e.pointerId);
+      if (g) { const d = toD(e); if (d != null) g.move(d, e.clientX); return; }
       if (!fingers.has(e.pointerId)) return;
       const d = toD(e);
       if (d != null) { fingers.set(e.pointerId, d); emit(); }
     });
     for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => {
-      if (grab?.id === e.pointerId) { const c = grab.c; grab = null; c.end(); return; }
+      const g = grabs.get(e.pointerId);
+      if (g) { grabs.delete(e.pointerId); g.end(grabs.size > 0); return; }
       if (!fingers.delete(e.pointerId)) return;
       if (fingers.size) emit();
       else { const r = multi ? lastR : null; multi = false; lastR = null; onEnd?.(r, first); }
@@ -2907,12 +2912,12 @@
     // נגיעה בריפוד (מחוץ לטווח, אצבע אחת) – ביטול; אלא אם זה מספר של נקודת סיפור
     if (!r && sel && g && (g.d0 < sel.a || g.d0 > sel.b) && storyNear(g.x0) < 0) return cancelRange();
     renderRouteInfo();
-  }, () => profView, (x) => {
-    // ידית: נגיעה ליד קצה של הטווח (±20 פיקסלים) – גרירה שלו
+  }, () => profView, (x, taken) => {
+    // ידית: נגיעה ליד קצה של הטווח (±20 פיקסלים) – גרירה שלו; אצבע שנייה – הידית השנייה (taken – מה שכבר נתפס)
     if (!sel || !prof) return null;
-    const xa = profX(sel.a), xb = profX(sel.b), da = Math.abs(x - xa), db = Math.abs(x - xb);
-    if (Math.min(da, db) > 20) return null;
-    const end = da <= db ? 'a' : 'b', gap = Math.min(30, prof.total / 50);
+    const cand = ['a', 'b'].filter((k) => !taken.includes(k)).map((k) => [k, Math.abs(x - profX(sel[k]))]).sort((p, q) => p[1] - q[1]);
+    if (!cand.length || cand[0][1] > (taken.length ? 32 : 20)) return null;
+    const end = cand[0][0], gap = Math.min(30, prof.total / 50);
     // זום אאוט רציף (v326, "משיכה רציפה של נקודה לכיוון זום אאוט בטווח צריכה לבצע זום אאוט רציף"): כל עוד הידית
     // ברצועה שבקצה הגרף (12% מהרוחב) – התצוגה מתרחבת לאותו צד, מהר יותר ככל שהאצבע עמוק יותר; הקצה נשאר באצבע
     cancelAnimationFrame(viewRaf); viewRaf = 0;
@@ -2936,12 +2941,14 @@
       if ((end === 'a' && v0 > 0) || (end === 'b' && v1 < prof.total)) raf = requestAnimationFrame(tick); else last = 0;
     };
     return {
+      side: end,
       move(d, cx) {
         fx = cx; put(d); renderRouteInfo();
         if (!raf) raf = requestAnimationFrame(tick);
       },
-      end() {
+      end(more) {
         cancelAnimationFrame(raf); raf = 0;
+        if (more) return; // הידית השנייה עוד באצבע – מתכווננים כשגם היא עוזבת
         // v330: שתי הידיות בקצוות של כל המסלול – יוצאים ממצב טווח ("משיכת הנקודות חזרה לקצוות… יציאה ממצב טווח")
         const tol = Math.max(20, prof.total * 0.01);
         if (sel.a <= tol && sel.b >= prof.total - tol) return cancelRange();
