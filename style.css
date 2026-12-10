@@ -996,7 +996,7 @@ html.ui-dark body #sat-v .vs-fill, html.ui-dark body #sat-v .vs-thumb { backgrou
 html.glass.g-tools.ui-dark #sat-v .vs-fill, html.glass.g-tools.ui-dark #sat-v .vs-thumb { background: #4caf50; }
 
 /* ===== סרגל כלים אופקי במקום שורת החיפוש (v344; פעם: ☰ בקצה שורת החיפוש ועמודת עיגולים מתחתיו) =====
-   חמישה כפתורים על הגלולה של שורת החיפוש: מימין בהיר/כהה, באמצע הבידודים, משמאל חיפוש. נגיעה בחיפוש – הכלים נעלמים
+   חמישה כפתורים על הגלולה של שורת החיפוש: מימין חיפוש, באמצע הבידודים, משמאל בהיר/כהה (v357; פעם הפוך). נגיעה בחיפוש – הכלים נעלמים
    ו"חיפוש מקום" מופיע; הזכוכית המגדלת הופכת ל-✕ (חזרה), וגם "חזור", בחירת תוצאה, או יציאה מהשדה כשהוא ריק */
 #controls .kmenu { display: none; }
 #controls .ktools { position: fixed; top: calc(8px + var(--safe-t)); left: 10px; right: 10px; width: auto; height: var(--kb);
@@ -1007,7 +1007,7 @@ html.glass.g-tools.ui-dark #sat-v .vs-fill, html.glass.g-tools.ui-dark #sat-v .v
 #controls .ktools button[hidden] { display: none; }
 html.ui-dark body #controls .ktools button:not(.pressed) { background: transparent; box-shadow: none; }
 html.glass.g-tools #controls .ktools button:not(.kmenu):not(.pressed):not(.active):not(.gps-on) { background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none !important; }
-#btn-theme { order: 1; } #btn-iso-dirt { order: 2; } #btn-iso-marked { order: 3; } #btn-iso-bike { order: 4; } #btn-find { order: 5; }
+#btn-find { order: 1; } #btn-iso-dirt { order: 2; } #btn-iso-marked { order: 3; } #btn-iso-bike { order: 4; } #btn-theme { order: 5; } /* v357: חיפוש מימין (וה-✕ במקומו), בהיר/כהה משמאל */
 #btn-find .i-x, #controls.searching #btn-find .i-find { display: none; }
 #controls.searching #btn-find .i-x { display: block; }
 #controls.searching .ktools button:not(#btn-find) { opacity: 0; transform: scale(.8); pointer-events: none; }
