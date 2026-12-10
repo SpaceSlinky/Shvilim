@@ -2188,7 +2188,9 @@
   // v344: המסלול בין הסרגל העליון (תמיד על המסך) לשורה שמעל הדוק (מיקום, סליידר, קנה מידה)
   function routePad(extra = 0) {
     const top = Math.round(document.querySelector('#controls .ktools').getBoundingClientRect().bottom) + 20 + extra;
-    return { top, bottom: $('dock').offsetHeight + 8 + 48 + 20 + extra, left: 30 + extra, right: 30 + extra };
+    // הגובה הסופי של הדוק (התוכן שלו), לא הגובה שעל המסך: בפתיחת מסלול מהרשימה הדוק עוד גבוה (הרשימה הפתוחה) ומתכווץ בהנפשה –
+    // לפיו המעטפת נכנסה לחלק קטן מהמסך, ושנייה אחר כך checkFar עשה התאמה שנייה (v360, "למה יש 2 התמרכזויות")
+    return { top, bottom: $('dock-in').offsetHeight + 8 + 48 + 20 + extra, left: 30 + extra, right: 30 + extra };
   }
   function fitRoute(anim = {}) {
     const src = plan?.wps.length > 1 ? plan : active; // בתכנון – המסלול שמתכננים
