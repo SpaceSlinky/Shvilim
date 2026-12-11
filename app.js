@@ -155,6 +155,7 @@
       dim: { type: 'geojson', data: { type: 'Feature', properties: {},
         geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } } },
       wpts: { type: 'geojson', data: empty },
+      devs: { type: 'geojson', data: empty },
       // נקודות צמודות מתאחדות לעיגול אחד ("2–3", ולא ברצף – "1·2·7"); s – נבחרת, d – כבר עברת (בניווט);
       // mask – אילו מספרים בעיגול (ביט לכל נקודה)
       park: { type: 'geojson', data: empty }, // חניה של מסלול סיפור (story.park)
@@ -325,8 +326,14 @@
       { id: 'route-ends', type: 'circle', source: 'route', filter: ['==', '$type', 'Point'],
         paint: { 'circle-radius': 5.5, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff',
           'circle-color': ['match', ['get', 'kind'], 'start', '#1a9b3c', '#c62828'] } },
+      // הסטיות מהמסלול שנשמרו מניווט (v375) – קו מקווקו כתום; והמקומות שקיבלו שם – נקודה כתומה עם השם
+      { id: 'devs-line', type: 'line', source: 'devs', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#e65100', 'line-width': zw(2, 3.5), 'line-dasharray': [1.6, 1.4], 'line-opacity': ['case', ['==', ['get', 'cur'], 0], 0.3, 0.9] } },
       { id: 'wpts', type: 'circle', source: 'wpts',
         paint: { 'circle-radius': 6, 'circle-color': '#f39c12', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } },
+      { id: 'wpts-label', type: 'symbol', source: 'wpts', filter: ['has', 'name'],
+        layout: { 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 13, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9 },
+        paint: { 'text-color': '#1d2227', 'text-halo-color': 'rgba(255,255,255,.85)', 'text-halo-width': 1.4 } },
       // מסלול סיפור: נקודות ממוספרות לאורך המסלול (הנבחרת – כתומה וגדולה); המספר – בכל זום (v310, "תמיד צריכים
       // להופיע מספרי הנקודות"; פעם: מרחוק נקודות קטנות בלי מספר, מספר מזום 13); צמודות – עיגול אחד "2–3"
       // איפה מחנים (v312) – סמל החניה הרגיל, מתחת לנקודות הסיפור
@@ -2125,7 +2132,8 @@
     prevAlong = null;
     map.getSource('route').setData(routeFeatures(a.segs));
     map.getSource('wpts').setData({ type: 'FeatureCollection',
-      features: (a.waypoints || []).map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: { name: w.name } })) });
+      features: (a.waypoints || []).map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name } : {} })) });
+    setDevs(a);
     setStory(a);
     walkedAt = -1;
     applyLayers();
@@ -2137,7 +2145,7 @@
     map.getSource('walked')?.setData(empty);
     // ניווט שנפתח מחדש (כרום טען את הדף מהרקע, או שהאפליקציה נסגרה) – גם המצפן חוזר; פעם רק ה-GPS והמעקב,
     // והמפה נשארה בצפון למעלה (v372, "המפה עדיין לא מסתובבת")
-    if (a.nav) { startGps(); setFollow(true); navCompass(); }
+    if (a.nav) { startGps(); setFollow(true); navCompass(); trkStart(false); }
     updateStatus();
     prof = null;
     clearScrub(); resetRange();
@@ -2219,6 +2227,7 @@
     syncRotate();
     map.getSource('route').setData(empty);
     map.getSource('wpts').setData(empty);
+    setDevs(null);
     setStory(null);
     setWalked(null);
     clearScrub(); resetRange();
@@ -2976,7 +2985,7 @@
   $('r-back').addEventListener('click', () => {
     if (!active) return;
     // "יציאה": חזרה לרשימה; בניווט – עצירה ויציאה ("עצור זה יציאה"), עם שאלה – שומרים מעצירה בטעות
-    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); exitRoute(); });
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', async () => { stopNav(); await reviewDevs(); exitRoute(); });
     exitRoute();
   });
 
@@ -3380,6 +3389,7 @@
   function beginNav(pos) {
     autoStop(); routeNote('');
     active.nav = true; prevAlong = null; locFrom = null; paceLog = null;
+    trkStart(true);
     syncRotate();
     db.set('active', active);
     startGps();
@@ -3426,6 +3436,107 @@
     paceCal[bike ? 'bike' : 'walk'] = { f: c.n ? c.f * 0.6 + f * 0.4 : f, n: c.n + 1 };
     try { localStorage.setItem('paceCal', JSON.stringify(paceCal)); } catch { /* ignore */ }
     toast('ההערכה הותאמה לקצב שלך', 2500);
+  }
+  // ---------- הדרך שהלכת בפועל, והסטיות מהמסלול (v375) ----------
+  // "יציאה מהמסלול צריכה להיות משמעותית… בסיום המסלול לסמן רק את הסטיות מהמסלול ולשאול מה היו הנקודות האלו כדי לתת
+  // שמות (היום עצרנו להפסקת קפה באזור גבוה ויפה לתצפית)". בניווט – כל נקודת GPS מדויקת (עד 30 מ'), כל 8 מ'; נקודה =
+  // [lon, lat, מתי הגעת, עד מתי נשארת שם]. נשמר ב-IndexedDB `navtrk` (ניווט שנפתח מחדש – ממשיך), רק בטלפון.
+  let trk = null, devReview = false; // devReview – בזמן השאלות המפה לא חוזרת לבד למסלול (checkFar)
+  const TRK_ACC = 30, TRK_STEP = 8, DEV_OFF = 40, DEV_EDGE = 15, DEV_MIN = 150, STOP_R = 25, STOP_MIN = 4 * 60000;
+  const trkId = () => active?.libId ?? active?.id;
+  async function trkStart(fresh) {
+    const id = trkId();
+    if (!fresh) { const t = await db.get('navtrk').catch(() => null); if (t?.id === id) { trk = t; return; } }
+    trk = { id, pts: [] }; db.set('navtrk', trk).catch(() => {});
+  }
+  function trkAdd(p, acc) {
+    if (!trk || !(acc <= TRK_ACC)) return;
+    const now = Date.now(), last = trk.pts[trk.pts.length - 1];
+    if (last && Geo.haversine(last, p) < TRK_STEP) last[3] = now; // עדיין באותו מקום
+    else trk.pts.push([+p[0].toFixed(6), +p[1].toFixed(6), now, now]);
+    if (now - (trkAdd.saved || 0) > 20000) { trkAdd.saved = now; db.set('navtrk', trk).catch(() => {}); }
+  }
+  // המרחק (מ') מנקודה לקו המסלול – בהיטל מקומי
+  function lineDist(p, line) {
+    const kx = 111320 * Math.cos((p[1] * Math.PI) / 180), ky = 110540;
+    let m = Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const u = line[i - 1], v = line[i];
+      const ax = (p[0] - u[0]) * kx, ay = (p[1] - u[1]) * ky, cx = (v[0] - u[0]) * kx, cy = (v[1] - u[1]) * ky;
+      const t = Math.max(0, Math.min(1, (ax * cx + ay * cy) / (cx * cx + cy * cy || 1)));
+      const d = Math.hypot(ax - t * cx, ay - t * cy); if (d < m) m = d;
+    }
+    return m;
+  }
+  // סטייה = רצף של 150 מ' הליכה ויותר, רחוק מהקו יותר מ-40 מ' (מורחב עד 15 מ' מהקו – שהקו יתחבר למסלול).
+  // הנקודה לשם – העצירה הארוכה ביותר בסטייה (4 דק' ומעלה בתוך 25 מ'), ואם לא עצרתם – המקום הרחוק ביותר מהמסלול
+  function navDevs(a = active, pts = trk?.pts) {
+    if (!a || !pts || pts.length < 4) return [];
+    const line = a.segs.flatMap((sg) => sg.coords), d = pts.map((p) => lineDist(p, line)), out = [];
+    for (let i = 0; i < pts.length; i++) {
+      if (d[i] <= DEV_OFF) continue;
+      let s = i, e = i;
+      while (e + 1 < pts.length && d[e + 1] > DEV_OFF) e++;
+      i = e;
+      while (s > 0 && d[s - 1] > DEV_EDGE) s--;
+      while (e + 1 < pts.length && d[e + 1] > DEV_EDGE) e++;
+      const a0 = Math.max(0, s - 1), b0 = Math.min(pts.length - 1, e + 1), seg = pts.slice(a0, b0 + 1);
+      let len = 0; for (let k = 1; k < seg.length; k++) len += Geo.haversine(seg[k - 1], seg[k]);
+      if (len < DEV_MIN) continue;
+      // עצירות: מנקודה k – כל הנקודות שאחריה עד 25 מ' ממנה; משך = מההגעה לראשונה עד היציאה מהאחרונה
+      let stop = null;
+      for (let k = s; k <= e; k++) {
+        let j = k; while (j + 1 <= e && Geo.haversine(pts[k], pts[j + 1]) < STOP_R) j++;
+        const dur = pts[j][3] - pts[k][2];
+        if (dur >= STOP_MIN && (!stop || dur > stop.dur)) stop = { dur, p: pts[k + ((j - k) >> 1)] };
+      }
+      let far = s; for (let k = s; k <= e; k++) if (d[k] > d[far]) far = k;
+      out.push({ coords: seg.map((p) => [p[0], p[1]]), len, stopMin: stop ? Math.round(stop.dur / 60000) : 0, pin: (stop ? stop.p : pts[far]).slice(0, 2) });
+    }
+    return out;
+  }
+  $('dv-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if ($('dv-name').value.trim()) $('dv-dlg').close('ok'); } });
+  $('dv-name').addEventListener('input', () => { $('dv-ok').disabled = !$('dv-name').value.trim(); });
+  function setDevs(a) {
+    map.getSource('devs')?.setData(!a?.devs?.length ? empty : { type: 'FeatureCollection',
+      features: a.devs.map((c) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: {} })) });
+  }
+  // בסיום ניווט: הסטיות על המפה, ולכל אחת – "מה היה כאן?" (שם, או דילוג); נשמר עם המסלול (קווים + נקודות עם שם)
+  async function reviewDevs() {
+    const devs = navDevs();
+    trk = null; db.del('navtrk').catch(() => {});
+    if (!devs.length || !active) return;
+    const a = active, kept = [];
+    const dlg = $('dv-dlg'), named = [];
+    devReview = true;
+    for (let i = 0; i < devs.length; i++) {
+      const x = devs[i];
+      const b = x.coords.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [180, 90, -180, -90]);
+      map.getSource('wpts').setData({ type: 'FeatureCollection', features: [...(a.waypoints || []).map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name } : {} })),
+        { type: 'Feature', geometry: { type: 'Point', coordinates: x.pin }, properties: {} }] });
+      map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 90, bottom: 320, left: 50, right: 50 }, maxZoom: 16.5, duration: 700 });
+      // רק הסטייה הנוכחית בולטת (האחרות – דהויות), כך שברור על מה שואלים
+      map.getSource('devs')?.setData({ type: 'FeatureCollection', features: [...(a.devs || []).map((c) => ({ c, cur: 0 })), ...devs.map((d2, k) => ({ c: d2.coords, cur: k === i ? 1 : 0 }))]
+        .map((f) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: f.c }, properties: { cur: f.cur } })) });
+      $('dv-count').textContent = devs.length > 1 ? `מקום ${i + 1} מתוך ${devs.length}` : '';
+      $('dv-text').textContent = `הלכתם ${Geo.fmtDist(x.len)} מחוץ למסלול` + (x.stopMin ? ` ועצרתם כאן ${x.stopMin} דקות` : '');
+      $('dv-name').value = ''; $('dv-ok').disabled = true;
+      dlg.returnValue = '';
+      dlg.showModal();
+      const v = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue), { once: true }));
+      const name = $('dv-name').value.trim();
+      if (v === 'ok' && name) { named.push({ name, coord: x.pin.map((q) => +q.toFixed(6)), t: Date.now() }); kept.push(x.coords); }
+    }
+    devReview = false;
+    // דילוג – לא נשמר כלום מהסטייה הזו; שמירה – הקו שלה והנקודה עם השם
+    a.devs = [...(a.devs || []), ...kept];
+    setDevs(a);
+    a.waypoints = [...(a.waypoints || []), ...named];
+    map.getSource('wpts').setData({ type: 'FeatureCollection', features: a.waypoints.map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name } : {} })) });
+    await libEdit((lib) => { const r = lib.find((q) => q.id === a.libId); if (r) { r.devs = a.devs; r.waypoints = a.waypoints; } });
+    db.set('active', a).catch(() => {});
+    if (!named.length) return;
+    toast(named.length > 1 ? `${named.length} מקומות נשמרו במסלול "${a.name}"` : `המקום נשמר במסלול "${a.name}"`);
   }
   function stopNav() {
     if (!active) return;
@@ -4027,7 +4138,7 @@
   });
   async function savePlan(name, folder) {
     const a = { kind: 'plan', name, folder, wps: plan.wps, auto: plan.auto, lc: plan.lc, opts: plan.opts, segs: plan.segs,
-      waypoints: plan.orig?.waypoints || [], libId: (!plan.asNew && plan.libId) || Date.now() };
+      waypoints: plan.orig?.waypoints || [], devs: plan.orig?.devs, libId: (!plan.asNew && plan.libId) || Date.now() };
     endPlan();
     await libPut(a);
     await setActive(a, { fit: true });
@@ -4045,7 +4156,7 @@
   async function libPut(a) {
     const lib = await libLoad();
     const entry = { id: a.libId, kind: a.kind, name: a.name, folder: a.folder || '', segs: a.segs, wps: a.wps, opts: a.opts, lc: a.lc, auto: a.auto,
-      waypoints: a.waypoints,
+      waypoints: a.waypoints, devs: a.devs,
       len: segsToLines(a.segs).reduce((s2, l) => s2 + l.reduce((acc, p, j) => (j ? acc + Geo.haversine(l[j - 1], p) : 0), 0), 0),
       gain: a.gain, loss: a.loss, updated: Date.now() };
     if (a.story) entry.story = a.story; // מסלול סיפור – הנקודות נשמרות איתו (בלי לדרוס כשאין)
@@ -4522,6 +4633,7 @@
       onPosition.acc = { p, a: accuracy };
       map.getSource('acc')?.setData({ type: 'Feature', geometry: Geo.circle(p, accuracy), properties: {} });
     }
+    if (active?.nav) trkAdd(p, accuracy);
     if (follow && first) map.easeTo({ center: p, zoom: Math.max(map.getZoom(), 15.5), duration: 600 });
     else if (follow) startCamera();
     updateStatus();
@@ -5529,10 +5641,10 @@
   const SOFT = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function checkFar() {
     clearTimeout(farTimer);
-    if (!showingRoute() || follow || sheetOpen()) return; // במעקב – המפה ממילא עליך; הספר פתוח – המפה עומדת
+    if (!showingRoute() || follow || sheetOpen() || devReview) return; // במעקב – המפה ממילא עליך; הספר פתוח – המפה עומדת
     const nav = active.nav && watchId != null;
     farTimer = setTimeout(() => {
-      if (!showingRoute() || follow || sheetOpen()) return;
+      if (!showingRoute() || follow || sheetOpen() || devReview) return;
       if (touching || map.isMoving?.()) return checkFar();
       if (nav) {
         // חזרה למיקום שמתחילה רך ונגמרת רך (ולא קפיצה מהירה בהתחלה); אחרי זה – מעקב רגיל
@@ -5610,7 +5722,7 @@
     bike: ['bike', 'path-bike'],
     places: ['place-minor', 'place-major', 'ov-city', 'ovh-place'],
     parking: PARK_IDS,
-    route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'wpts', 'story-park', 'story-pt', 'story-num'],
+    route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'devs-line', 'wpts', 'wpts-label', 'story-park', 'story-pt', 'story-num'],
   };
   const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
   const layerPrefs = Object.assign(
@@ -5868,7 +5980,7 @@
     const go = () => flyToBbox(bbox);
     if (dockMode() !== 'route' || !active) return go();
     const leave = async () => { dock.libOpen = false; await clearRoute(); go(); };
-    if (active.nav) return ask('לעצור את הניווט?', 'עצור', () => { stopNav(); leave(); });
+    if (active.nav) return ask('לעצור את הניווט?', 'עצור', async () => { stopNav(); await reviewDevs(); leave(); });
     leave();
   }
   function flyToBbox(b) {

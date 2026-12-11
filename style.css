@@ -441,6 +441,12 @@ section.open .lib-body { grid-template-rows: 1fr; }
 #btn-theme[data-mode="light"] .i-moon, #btn-theme[data-mode="dark"] .i-sun { display: block; }
 /* חלון אישור מחיקה */
 #confirm-dlg h2 { font-size: 18px; color: inherit; overflow-wrap: anywhere; }
+/* סטייה מהמסלול (v375): למטה, בלי להחשיך – רואים את הסטייה במפה */
+#dv-dlg { margin: auto auto 12px; }
+#dv-dlg::backdrop { background: transparent; }
+#dv-dlg h2 { font-size: 18px; color: inherit; }
+#dv-count { font-size: 13px; margin-bottom: 2px; }
+#dv-text { margin: 0 0 4px; }
 .cf-btns { display: flex; gap: 8px; margin-top: 14px; }
 .cf-btns button { flex: 1; margin: 0; }
 .danger-btn { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; font-weight: 700; }

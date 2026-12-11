@@ -184,6 +184,17 @@
 
   <!-- מצב המסלול היום: גשם, אפיק, חום, שקיעה (נגיעה בשורה שמתחת לשם המסלול) -->
 
+  <!-- בסיום ניווט: סטייה מהמסלול – "מה היה כאן?" (v375) -->
+  <dialog id="dv-dlg">
+    <form method="dialog">
+      <div id="dv-count" class="muted"></div>
+      <h2>מה היה כאן?</h2>
+      <p id="dv-text" class="muted"></p>
+      <label class="fld">שם המקום<input id="dv-name" maxlength="40" placeholder="למשל: תצפית, הפסקת קפה" enterkeyhint="done" autocomplete="off"></label>
+      <div class="cf-btns"><button value="skip" formnovalidate>דילוג</button><button value="ok" id="dv-ok" class="primary">שמירה</button></div>
+    </form>
+  </dialog>
+
   <!-- אישור מחיקה: מה יקרה, ביטול / מחיקה -->
   <dialog id="confirm-dlg">
     <form method="dialog">
