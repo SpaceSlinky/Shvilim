@@ -3235,6 +3235,7 @@
     moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
     clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
     tree: '<path d="M12 21v-5.5"/><path d="M12 3.5c-3.3 0-5.5 2.6-5.5 5.6 0 3.3 2.6 6.4 5.5 6.4s5.5-3.1 5.5-6.4c0-3-2.2-5.6-5.5-5.6z"/>',
+    path: '<path d="M7 22c0-4 9-3.5 9-7.5S8 10.5 8 7s6-3.5 8-5" stroke-dasharray="3 1.8"/>',
     walk: '<circle cx="13" cy="4.5" r="1.6"/><path d="M10.5 21l2-6 2.5 2.5v3.5M8 12.5l1.5-4 3.5-1 2.5 3.5 2.5 1M12.5 15l-1-5.5"/>',
   };
   const wxIc = (k) => `<svg class="wi ic-${k}" viewBox="0 0 24 24" aria-hidden="true">${WX_IC[k]}</svg>`;
@@ -3299,8 +3300,10 @@
       P.push(`<section class="pp-sec"><h4>${cond.lvl === 2 ? 'מה לעשות' : 'מה להכין'}</h4><ul class="pp-items">`
         + items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('') + '</ul></section>');
     }
-    // המסלול: צל, ערוץ הנחל, זמן ההליכה
+    // המסלול: סוג הדרך, צל, ערוץ הנחל, זמן ההליכה
     const R = [], st = prof?.shadeSt, bed = cond.bed;
+    const mix = mixWords(active.segs);
+    if (mix) R.push(`${wxIc('path')}<span>${mix}</span>`);
     if (st) {
       // במילים, בלי אחוז ("בערך 87%" – מספר מדויק עם "בערך" סותר)
       const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'רוב הדרך בשמש, עם קטעי צל' : 'כל הדרך בשמש';
@@ -3321,6 +3324,25 @@
     if (w?.ims) src.push(`הגשם בימים האחרונים: נמדד בתחנה של השירות המטאורולוגי, כ-${Math.max(1, Math.round(w.ims.d / 1000))} ק"מ מהמסלול. השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו.`);
     if (src.length) P.push(`<p class="pp-src">${src.map(esc).join('<br>')}</p>`); // מקור לכל שורה (v345; פעם שורה אחת עם · – עמוס)
     return `<article class="ss-ch ss-prep" data-i="${PREP}">${P.join('')}</article>`;
+  }
+  // סוג הדרך באחוזים (v374, "שבילים צרים ורגליים בעיקרם… אם רוב המסלול הוא דרך עפר או אספלט אז אין הרגשת 'טבע'"):
+  // לפי סוג הדרך ב-OSM (h) ולא לפי מי מורשה בה – סינגל בשביל צר = בטבע, סינגל על דרך עפר = דרך עפר; בלי שביל – בטבע
+  const NATURE_H = new Set(['path', 'footway', 'bridleway', 'steps', 'cycleway']);
+  const mixKind = (h) => (!h || NATURE_H.has(h) ? 0 : h === 'track' ? 1 : 2);
+  function roadMix(segs) {
+    const L = [0, 0, 0];
+    for (const s of segs || []) { let d = 0; for (let i = 1; i < s.coords.length; i++) d += Geo.haversine(s.coords[i - 1], s.coords[i]); L[mixKind(s.h)] += d; }
+    const tot = L[0] + L[1] + L[2];
+    if (tot < 50) return null;
+    // אחוזים שלמים שמסתכמים ב-100 (השארית הגדולה מקבלת)
+    const raw = L.map((x) => (100 * x) / tot), pct = raw.map(Math.floor);
+    raw.map((x, i) => [x - pct[i], i]).sort((a, b) => b[0] - a[0]).slice(0, 100 - pct.reduce((a, b) => a + b, 0)).forEach(([, i]) => pct[i]++);
+    return pct;
+  }
+  const MIX_NAMES = ['בטבע', 'דרך עפר רחבה', 'כביש']; // הניסוח של המשתמש
+  function mixWords(segs) {
+    const p = roadMix(segs);
+    return p && p.map((v, i) => (v ? `${MIX_NAMES[i]} ⁦${v}%⁩` : '')).filter(Boolean).join(' · ');
   }
   // הגשם שכבר ירד – באזור התחזית, לכל רוחב השורה (v361, "המידע של כמה גשם ירד בימים האחרונים… מופיע רק כמידע צדדי
   // ב'מה להכין'. אני רוצה שהמידע יהיה באזור התחזית למעלה"); המספרים – רק כאן (ב"מה להכין" – במילים)
@@ -4383,7 +4405,7 @@
       if (r) {
         if (!(await confirmDlg(`למחוק את "${r.name}"?`, 'המסלול יימחק מהטלפון, ואי אפשר יהיה לשחזר אותו.'))) return;
         await db.set('library', (await libLoad()).filter((x) => x.id !== r.id));
-        if (r.story) storyGc().catch(() => {});
+        storyGc().catch(() => {});
         toast(`"${r.name}" נמחק`);
       }
       if (c) {
@@ -4753,6 +4775,10 @@
     for (const k of await db.keys('sph:')) if (!keep.has(k)) db.del(k).catch(() => {});
     const keepSp = new Set([...(await libLoad()), active].flatMap((r) => spUrls(r?.story)).map(spKey));
     for (const k of await db.keys('spi:')) if (!keepSp.has(k)) db.del(k).catch(() => {});
+    // תמונות המצלמה (cam:) של מסלולים שנמחקו – גם הן (v374, "אין צורך להחזיק את ההיסטוריה/תמונות/מידע של המסלולים שנמחקו")
+    const libRaw = await db.get('library').catch(() => undefined); if (libRaw === undefined) return; // לא נקרא – לא מוחקים תמונות
+    const ids = new Set((libRaw || []).map((r) => r.id)); if (active) { ids.add(active.id); if (active.libId != null) ids.add(active.libId); }
+    window.Cam?.gc(ids).catch(() => {});
   }
   // תמונות המינים (טבע, v317) – קטנות (~240), נשמרות בטלפון: spi:<hash של הכתובת>
   const spKey = (u) => 'spi:' + strHash(u);
@@ -5188,11 +5214,11 @@
     });
   }
   const storyFileOf = new Map(); // id של מסלול סיפור → שם הקובץ (carmel-kelah)
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-gamzo', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid', 'shfela-gezer'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid', 'shfela-gezer'];
   // מסלול בלי סיפור (v343, "תבנה את המסלולים שאוכל לראות אותם באפליקציה" – לפני שבונים סיפור): קובץ בלי `story`, עם `v`;
   // כשהסיפור נכתב – אותו id עם `story.v` גבוה יותר מחליף אותו
   // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
-  const STORY_RETIRED = [1000013, 1000019];
+  const STORY_RETIRED = [1000013, 1000019, 1000017];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
   // localStorage `story:<id>`, ולכלח – `storyDemo1` הישן); גרסה חדשה של סיפור (`story.v`) מחליפה את הישנה במסלול השמור
   // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)

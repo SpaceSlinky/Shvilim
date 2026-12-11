@@ -946,11 +946,11 @@ svg.wi { width: 14px; height: 14px; vertical-align: -2.5px; margin-inline-end: 3
   stroke-linejoin: round; stroke-linecap: round; flex: none; }
 .ic-rain, .ic-water { color: #0a9fc4; }
 .ic-sun { color: #e0a100; }
-.ic-wind, .ic-cloud, .ic-clock, .ic-moon, .ic-walk { color: #858d94; }
+.ic-wind, .ic-cloud, .ic-clock, .ic-moon, .ic-walk, .ic-path { color: #858d94; }
 .ic-tree, .ic-ok { color: var(--acc); }
 html.ui-dark body .ic-rain, html.ui-dark body .ic-water { color: #4dd0e1; }
 html.ui-dark body .ic-sun { color: #ffd54f; }
-html.ui-dark body .ic-wind, html.ui-dark body .ic-cloud, html.ui-dark body .ic-clock, html.ui-dark body .ic-moon, html.ui-dark body .ic-walk { color: #aeb4ba; }
+html.ui-dark body .ic-wind, html.ui-dark body .ic-cloud, html.ui-dark body .ic-clock, html.ui-dark body .ic-moon, html.ui-dark body .ic-walk, html.ui-dark body .ic-path { color: #aeb4ba; }
 html.ui-dark body .ic-tree, html.ui-dark body .ic-ok { color: var(--acc); }
 .r-note .cs { font-weight: 400; }
 /* "לפני היציאה" – עמוד בספר (v320; במקום החלון #cond-dlg) */

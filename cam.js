@@ -386,6 +386,8 @@
   window.Cam = {
     on, open: openCam, close, isOpen: () => !!st, panel, upload, CAM_SVG,
     count: async (routeId, n) => (await all()).filter(([, r]) => r.meta.route.id === routeId && (n == null || r.meta.pt?.n === n)).length,
+    // מחיקת התמונות (והמידע) של מסלולים שכבר לא שמורים
+    gc: async (keep) => { for (const [k, r] of await all()) if (!keep.has(r.meta?.route?.id)) await del(k); },
     setOnState(fn) { onState = fn || (() => {}); },
   };
 })();

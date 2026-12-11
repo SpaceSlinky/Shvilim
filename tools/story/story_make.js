@@ -55,11 +55,16 @@ console.error('total', Math.round(total), 'm');
       for (const f of bk) { const cs = f.geometry.coordinates; const bb = f._bb || (f._bb = cs.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [1e9, 1e9, -1e9, -1e9])); if (p[0] < bb[0] - 0.0002 || p[0] > bb[2] + 0.0002 || p[1] < bb[1] - 0.0002 || p[1] > bb[3] + 0.0002) continue;
         for (let i = 1; i < cs.length && m > 4; i++) { const u = cs[i - 1], v = cs[i]; const ax = (p[0] - u[0]) * kx, ay = (p[1] - u[1]) * ky, cx = (v[0] - u[0]) * kx, cy = (v[1] - u[1]) * ky; const t = Math.max(0, Math.min(1, (ax * cx + ay * cy) / (cx * cx + cy * cy || 1))); m = Math.min(m, Math.hypot(ax - t * cx, ay - t * cy)); } }
       if (m < 4) on += L / n; } }
-  console.error(`on MTB singles (not on dirt roads): ${Math.round(on)} m (${Math.round(100 * on / all)}%)${on / all > 0.05 ? '  ⚠ bike single' : ''}`); }
+  console.error(`on MTB singles (not on dirt roads): ${Math.round(on)} m (${Math.round(100 * on / all)}%)`); } // מידע בלבד (v374: סינגל בשביל צר משותף למטיילים – בסדר)
 { const by = {}; for (const s of segs) { let L = 0; for (let k = 1; k < s.coords.length; k++) L += Geo.haversine(s.coords[k - 1], s.coords[k]); const key = s.c ? 'marked' : (s.h || '?'); by[key] = (by[key] || 0) + L; }
   const road = ['primary','secondary','tertiary','trunk','residential','unclassified','service','living_street','primary_link','secondary_link','tertiary_link'];
   const rd = Object.entries(by).filter(([k]) => road.includes(k)).reduce((a, [, v]) => a + v, 0);
   console.error('by type', Object.entries(by).map(([k, v]) => k + ':' + Math.round(v)).join(' '), `| on roads/streets ${Math.round(rd)} m (${Math.round(100 * rd / total)}%)${rd / total > 0.15 ? '  ⚠ too much road' : ''}`); }
+// סוג הדרך (v374, כמו "לפני היציאה" באפליקציה): בטבע (שביל צר / סינגל בשביל / בלי שביל) · דרך עפר רחבה · כביש
+{ const NAT = new Set(['path', 'footway', 'bridleway', 'steps', 'cycleway']), L = [0, 0, 0];
+  for (const s of segs) { let d = 0; for (let k = 1; k < s.coords.length; k++) d += Geo.haversine(s.coords[k - 1], s.coords[k]); L[!s.h || NAT.has(s.h) ? 0 : s.h === 'track' ? 1 : 2] += d; }
+  const t = L[0] + L[1] + L[2] || 1, P = L.map((x) => Math.round(100 * x / t));
+  console.error(`mix: nature ${P[0]}% · wide dirt road ${P[1]}% · road ${P[2]}%${P[0] < 50 ? '  ⚠ mostly dirt road/road – not a nature walk' : ''}`); }
 const line = segs.flatMap((s) => s.coords);
 const near = (p) => { let b = 1e9; for (let i = 1; i < line.length; i++) { const a = line[i - 1], c = line[i];
   const kx = 94000, ky = 111000, ax = (p[0] - a[0]) * kx, ay = (p[1] - a[1]) * ky, cx = (c[0] - a[0]) * kx, cy = (c[1] - a[1]) * ky;
