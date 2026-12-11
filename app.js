@@ -828,12 +828,21 @@
     envGroups = areaGroups();
     map.getSource('areas-env')?.setData({ type: 'FeatureCollection', features: feats });
   }
-  map.on('click', 'env-fill', (e) => {
-    if (inMaps() || areaSel.size || map.getZoom() >= SEL_Z0) return;
-    const { lng, lat } = e.lngLat;
+  // נגיעה במעטפת של מפות שמורות (v379, "המפה תבצע מירכוז על המעטפת בכל זום עד למעטפת הממורכזת. אחרי שהיא ממורכזת הזום
+  // יהיה ידני"): כל עוד הזום רחוק מהזום שבו המעטפת ממלאת את המסך (בין סרגל הכלים לדוק) – מירכוז עליה; משם ומעלה – כלום
+  // (מידע, רמז). מחכים רגע: נגיעה כפולה (זום אין) / הזזה מבטלות. פעם – רק מרחוק (מתחת ל-8.4), עם ריפוד של 40 מכל צד
+  let envT = 0;
+  function envFit(lng, lat) {
     const g = envGroups.find((x) => lng >= x.bbox[0] && lng <= x.bbox[2] && lat >= x.bbox[1] && lat <= x.bbox[3]);
-    if (g) map.fitBounds([[g.bbox[0], g.bbox[1]], [g.bbox[2], g.bbox[3]]], { padding: 40, duration: 900 });
-  });
+    if (!g) return false;
+    const bb = [[g.bbox[0], g.bbox[1]], [g.bbox[2], g.bbox[3]]], pad = routePad();
+    const cam = map.cameraForBounds(bb, { padding: pad });
+    if (!cam || map.getZoom() >= cam.zoom - 0.05) return false;
+    clearTimeout(envT);
+    envT = setTimeout(() => map.fitBounds(bb, { padding: pad, duration: 900 }), 320);
+    return true;
+  }
+  for (const ev of ['dblclick', 'zoomstart', 'movestart']) map.on(ev, () => clearTimeout(envT));
   // עותק של המפה הכללית בלי מה שבתוך אזורים שמורים (מלבנים): קווים נחתכים בגבול, נקודות שבתוכם – בחוץ
   // v293: הזום שבו כל יישוב נכנס (rz) והסדר בהתנגשות (sk – קודם מי שנכנס קודם, ובין שווים הגדול):
   // ערים מרכזיות – תמיד; שאר הערים 8.8; עיירות 9.3–10.3 לפי הגודל; כפרים עם אוכלוסייה 10.4–11; השאר 10.9–11.8 – מפוזר
@@ -1312,7 +1321,11 @@
       // נגיעה כפולה בחרה וביטלה, ו"מחיקה" צץ מתחת לאצבע); בזום האמצע – רמז, כמה פעמים בהתחלה.
       // כשכבר יש בחירה (מלחיצה ארוכה) – נגיעה מוסיפה/מורידה משבצת שמורה (מחיקה מרובה)
       const z = map.getZoom();
-      if (!areaSel.size) { if (z >= SEL_Z0 && z < SEL_Z1) hintLong(); return; }
+      if (!areaSel.size) {
+        if (envFit(lng, lat)) { e.shvSel = true; return; }
+        if (z >= SEL_Z0 && z < SEL_Z1) hintLong();
+        return;
+      }
       e.shvSel = true;
       return selectSaved(a);
     }
