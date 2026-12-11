@@ -62,8 +62,17 @@ button, input, select, textarea { font-family: inherit; }
 .me { width: 22px; height: 22px; position: absolute; }
 .me-dot { position: absolute; inset: 0; border-radius: 50%; background: var(--blue); border: 3px solid #fff; box-shadow: 0 0 6px rgba(0,0,0,.4); }
 .me.poor .me-dot { background: #90a4ae; }
-.me-heading { display: none; position: absolute; left: 50%; top: -14px; transform: translateX(-50%);
-  width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid var(--blue); }
+/* לאן הטלפון מכוון (v371, "לא עדיף חץ שמראה לאן הסלולר פונה?"): אלומה כחולה שקופה שדועכת מהנקודה (±32°), וחץ עם קו לבן
+   צמוד לנקודה; שניהם מסתובבים עם ה-Marker (setRotation). פעם – משולש כחול קטן בלבד, כמעט לא נראה */
+.me-heading { display: none; position: absolute; left: 50%; top: 50%; width: 110px; height: 110px; transform: translate(-50%, -50%);
+  pointer-events: none; background: conic-gradient(from -32deg, rgba(30,136,229,.55) 0deg 64deg, transparent 64deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 18%, rgba(0,0,0,.7) 45%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 18%, rgba(0,0,0,.7) 45%, transparent 100%); }
+.me-arrow { display: none; position: absolute; left: 50%; top: -13px; transform: translateX(-50%); width: 0; height: 0;
+  border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 14px solid var(--blue);
+  filter: drop-shadow(0 -1.5px 0 #fff) drop-shadow(1.2px .8px 0 #fff) drop-shadow(-1.2px .8px 0 #fff); }
+.me.has-heading .me-arrow { display: block; }
+.me.poor .me-arrow { border-bottom-color: #90a4ae; }
 .me.has-heading .me-heading { display: block; }
 
 /* הודעה קופצת */

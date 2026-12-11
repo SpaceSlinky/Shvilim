@@ -4483,7 +4483,7 @@
     if (!marker) {
       const el = document.createElement('div');
       el.className = 'me';
-      el.innerHTML = '<div class="me-heading"></div><div class="me-dot"></div>';
+      el.innerHTML = '<div class="me-heading"></div><div class="me-dot"></div><div class="me-arrow"></div>';
       marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map' }).setLngLat(p).addTo(map);
     }
     marker.setLngLat(p);
@@ -5384,6 +5384,12 @@
     for (const n of document.querySelectorAll('.needle')) n.style.transform = `rotate(${-map.getBearing()}deg)`;
     $('btn-compass').classList.toggle('active', compassMode);
     $('btn-compass').classList.toggle('rotated', Math.abs(map.getBearing()) > 0.5);
+    compassBtn();
+  }
+  // כפתור המצפן: בניווט – תמיד (v371, "נגעתי בו והוא נעלם לחלוטין": כבוי וצפון למעלה – הוסתר, ולא היה איך להדליק שוב);
+  // בשאר הזמן – רק כשהמפה מסובבת או במצב מצפן
+  function compassBtn() {
+    $('btn-compass').classList.toggle('show', compassMode || Math.abs(map.getBearing()) > 0.5 || !!active?.nav);
   }
   map.on('rotate', updateCompassIcon);
 
@@ -5408,6 +5414,8 @@
   const mapEl = map.getContainer();
   mapEl.addEventListener('touchstart', () => (touching = true), { passive: true });
   mapEl.addEventListener('touchend', (e) => { if (!e.touches.length) touching = false; }, { passive: true });
+  // נגיעה שנקטעה (touchcancel – למשל התראה או מחווה של המערכת) – בלי זה touching נשאר true, והמפה הפסיקה להסתובב ולעקוב
+  mapEl.addEventListener('touchcancel', (e) => { if (!e.touches.length) touching = false; }, { passive: true });
   // סוללה: כל תזוזה של המצלמה מציירת את כל המפה מחדש. לכן – רק כשיש סיבה, ולא יותר מ-30 פעמים בשנייה:
   // סיבוב רק כשהכיוון סטה יותר מ-2° (רעידות המצפן לא מסובבות), ואז עד שמתיישר; מעקב – רק כשהנקודה התרחקה
   // מהמרכז יותר מ-24 פיקסלים (בהליכה – פעם בחצי דקה בערך), ואז החלקה למרכז. כשאין מה להזיז – הלולאה נעצרת
@@ -5517,6 +5525,7 @@
       if (compassMode) { compassMode = false; updateCompassIcon(); }
       if (Math.abs(map.getBearing()) > 0.01) map.rotateTo(0, { duration: 400 });
     }
+    compassBtn();
   }
   syncRotate();
 
@@ -6253,7 +6262,7 @@
     th.style.setProperty('--d', open ? all.length * STAGGER + 'ms' : '0ms');
     th.classList.toggle('on', open);
     // מיקום – תמיד; מצפן – רק כשהמפה מסובבת או במצב מצפן; כשהדוק תופס את רוב המסך – נעלמים
-    try { $('btn-compass').classList.toggle('show', compassMode || Math.abs(map.getBearing()) > 0.5); } catch { /* לפני ההפעלה */ }
+    try { compassBtn(); } catch { /* לפני ההפעלה */ }
     syncBar();
   }
   // השורה שליד הדוק (מיקום/מצפן, הסליידר): נעלמת רק כשהיא מגיעה לכלים – לעמודה הפתוחה או ל-☰/שורת החיפוש
