@@ -4140,6 +4140,7 @@
       waypoints: plan.orig?.waypoints || [], devs: plan.orig?.devs, libId: (!plan.asNew && plan.libId) || Date.now() };
     endPlan();
     await libPut(a);
+    freshRouteSlider();
     await setActive(a, { fit: true });
     toast(`"${name}" נשמר${folder ? ` ב"${folder}"` : ''} · ${Geo.fmtDist(route.total)}`, 4000);
   }
@@ -4196,6 +4197,7 @@
     const r = (await libLoad()).find((x) => x.id === id);
     if (!r) return;
     clearSel();
+    freshRouteSlider();
     await setActive({ ...r, libId: r.id, nav: false }, { fit: true });
   }
   // עריכה: הטקסט עצמו נהיה שדה, עם קו דק מתחתיו
@@ -5755,6 +5757,9 @@
   // השלב הראשון (המסלול על מפה מעומעמת); localStorage `routeSlider`. בשיטוט ובתכנון – כמו פעם (מתחיל ב"מפה" בכל פתיחה)
   let routeSl = { sat: 0, focus: 1 }, freeSl = { sat: 0, focus: 0 }, slInRoute = false;
   try { const v = JSON.parse(localStorage.getItem('routeSlider')); if (v && typeof v.sat === 'number') routeSl = { sat: v.sat, focus: v.focus || 0 }; } catch { /* ignore */ }
+  // פתיחת מסלול (מהרשימה, או אחרי שמירה בעריכה) – תמיד מבידוד על המסלול; חזרה לאפליקציה עם מסלול פתוח – המצב האחרון
+  // (v376, "מסלול מתחיל כשהסליידר בבידוד על המסלול. ואחכ, אם מזיזים אותו… האפליקציה 'זוכרת' את המצב האחרון")
+  function freshRouteSlider() { routeSl = { sat: 0, focus: 1 }; try { localStorage.setItem('routeSlider', JSON.stringify(routeSl)); } catch { /* ignore */ } }
   function syncRouteSlider() {
     const r = !!active && !plan;
     if (r === slInRoute) return;
