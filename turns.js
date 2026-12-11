@@ -174,25 +174,27 @@
     return out;
   }
   // ההסתעפויות בצומת: הכיוון של כל אחת (כ-20 מ' לאורכה), בלי הקשתות הקצרות שבתוך צומת כפול
-  function branchesAt(g, J, C) {
-    const out = [];
+  function branchesAt(g, J, C, rc) {
+    const out = []; out.cols = []; // cols[i] – צבעי הסימון של כל הסתעפות
     for (const n of J.nodes) for (let j = g.adjStart[n]; j < g.adjStart[n + 1]; j++) {
       const e = g.adj[j], m = g.ceA[e] === n ? g.ceB[e] : g.ceA[e];
       if (J.nodes.has(m) && g.ceLen[e] < 25) continue;
       const q = alongEdge(g, e, n, 20);
       if (hav(C, q) < 4) continue;
       const b = brg(C, q);
-      if (out.some((x) => Math.abs(ang(x, b)) < 12)) continue; // אותה הסתעפות פעמיים (קו כפול)
-      out.push(b);
+      const at = g.attrs?.[g.ceAttr[e]], cs = (at ? (at.cs || (at.c ? [at.c] : [])) : []).map((c) => rc?.[c] || c); // rc – צבע מתוקן במסלול (story.recolor)
+      const k = out.findIndex((x) => Math.abs(ang(x, b)) < 12);
+      if (k >= 0) { for (const c of cs) if (!out.cols[k].includes(c)) out.cols[k].push(c); continue; } // אותה הסתעפות פעמיים (קו כפול)
+      out.push(b); out.cols.push([...cs]);
     }
     return out;
   }
 
   /**
-   * segs – הקטעים של המסלול; route – Geo.buildRoute שלהם; g – הגרף (או null).
+   * segs – הקטעים של המסלול; route – Geo.buildRoute שלהם; g – הגרף (או null); rc – { צבע ב-OSM: הצבע בשטח } (story.recolor).
    * מחזיר { list: [{ at, p, turn, u, to, from }], tab } – turn: מעלות, חיובי = ימינה; u – חוזרים באותה דרך.
    */
-  function compute(segs, route, g) {
+  function compute(segs, route, g, rc) {
     if (!route || route.pts.length < 2 || route.total < 50) { const tb = segTable(segs || []); return { list: [], kindAt: kindFn(tb, markRuns(tb)) }; }
     const G = geomOf(route), tab = segTable(segs), total = G.total;
     const turnAt = (d, back = 25, fwd = 25) => {
@@ -213,7 +215,7 @@
       for (const J of junctionPasses(g, G)) {
         const at = J.at;
         if (at < 20 || at > total - 20) continue;
-        const t = turnAt(at), br = branchesAt(g, J, t.C);
+        const t = turnAt(at), br = branchesAt(g, J, t.C, rc);
         if (br.length < 3) continue;
         // ההסתעפות שממנה הגענו ושאליה ממשיכים – צריכות להתאים למסלול (אחרת הצומת לא על המסלול)
         const back = (t.inB + 180) % 360;
@@ -225,7 +227,10 @@
         const others = br.filter((_, i) => i !== iIn && i !== iOut).map((b) => ang(b, t.inB));
         if (!others.length) continue;
         const from = kAt(at - 10), to = kAt(at + 10);
-        if (from.k === 'mark' && to.k === 'mark' && from.c === to.c) continue; // ממשיכים באותו סימון – הסימון מוביל
+        // ממשיכים באותו סימון – הסימון מוביל; אבל לא כששני שבילים באותו צבע נפגשים, ועוד הסתעפות מסומנת כמוהו
+        // (v372, נחל גמזו: שתי דרכים שחורות בצומת – בלי הוראה לא ידעת לאיזו מהן לפנות)
+        const twin = from.k === 'mark' && br.cols.some((cs, i) => i !== iIn && i !== iOut && cs.includes(from.c));
+        if (from.k === 'mark' && to.k === 'mark' && from.c === to.c && !twin) continue;
         const turn = ang(br[iOut], t.inB);
         // ישר בערך, ואין הסתעפות שאפשר להתבלבל איתה – לא צריך הוראה
         if (Math.abs(turn) < 40 && !others.some((o) => Math.abs(o) < 60)) continue;

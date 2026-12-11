@@ -2135,7 +2135,9 @@
     if (!a.libId) { a.libId = Date.now(); a.folder ||= ''; libPut(a); }
     if (save) db.set('active', a).catch(console.error);
     map.getSource('walked')?.setData(empty);
-    if (a.nav) { startGps(); setFollow(true); }
+    // ניווט שנפתח מחדש (כרום טען את הדף מהרקע, או שהאפליקציה נסגרה) – גם המצפן חוזר; פעם רק ה-GPS והמעקב,
+    // והמפה נשארה בצפון למעלה (v372, "המפה עדיין לא מסתובבת")
+    if (a.nav) { startGps(); setFollow(true); navCompass(); }
     updateStatus();
     prof = null;
     clearScrub(); resetRange();
@@ -3366,7 +3368,7 @@
     // מתחת לספר: המפה קופצת אליך בלי הנפשה, והמעקב מתחיל כשהספר נסגר (בזמן הקריאה – המפה עומדת)
     if (sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
     else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
-    enableOrientation().then((on) => { if (on && !compassMode && active?.nav) { compassMode = true; updateCompassIcon(); } });
+    navCompass();
     setDockOpen(false);
     turnBuzz.clear();
     ensureGraph().then(() => active?.nav && navTurnTick()); // הצמתים – מרשת השבילים (נבנית ברקע)
@@ -4513,7 +4515,7 @@
     if (!Platform.hasGeo()) return toast('המכשיר אינו תומך ב-GPS');
     if (watchId != null) return;
     watchId = Platform.watchPosition(onPosition, onGeoError,
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }); // maximumAge 0 – רק מיקום טרי (פעם 2000: נקודה בת עד 2 שנ', v372)
     $('btn-locate').classList.add('gps-on');
     requestWake();
   }
@@ -5258,7 +5260,7 @@
     if (!active || !route) return null;
     const g = getGraph(); // לא מוכנה – מתחילה להיבנות, ובינתיים רק החלפות הסימון
     if (turnsC && turnsC.segs === active.segs && turnsC.route === route && turnsC.g === g) return turnsC.r;
-    turnsC = { segs: active.segs, route, g, r: Turns.compute(active.segs, route, g) };
+    turnsC = { segs: active.segs, route, g, r: Turns.compute(active.segs, route, g, active.story?.recolor) };
     return turnsC.r;
   }
   // סימון השביל כמו על הסלע – שלושה פסים מאונכים, לבן–צבע–לבן (v364, "כל סימון הצבעים מסומנים בשטח כפסים מאונכים"), או אייקון של סוג הדרך
@@ -5399,11 +5401,13 @@
     else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
     if (h == null) return;
     h = (h + (screen.orientation?.angle || 0) + 360) % 360;
-    // סינון רעשי חיישן (low-pass) עם התחשבות במעבר 359→0
-    if (devHeading == null) devHeading = h;
-    else devHeading = (devHeading + angDiff(h, devHeading) * 0.12 + 360) % 360;
+    // סינון רעשי חיישן (low-pass) עם התחשבות במעבר 359→0 – לפי הזמן ולא לפי מספר האירועים: פעם 12% מהפער בכל אירוע,
+    // ובטלפון שהחיישן שולח בו מעט אירועים בשנייה החץ פיגר שנייה ויותר (v372, "למה החץ מגיב לאט?"); עכשיו ~0.15 שנ'
     const now = performance.now();
-    if (now - lastRotate > 100) { lastRotate = now; updateMarkerHeading(); }
+    if (devHeading == null) devHeading = h;
+    else { const k = 1 - Math.exp(-Math.min(500, now - (onOrientation.t || now)) / 150); devHeading = (devHeading + angDiff(h, devHeading) * k + 360) % 360; }
+    onOrientation.t = now;
+    if (now - lastRotate > 50) { lastRotate = now; updateMarkerHeading(); }
     if (compassMode) startCamera();
   }
   const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
@@ -5511,15 +5515,25 @@
       compassMode = true;
       toast('המפה מסתובבת לפי כיוון הטלפון · הקשה נוספת: צפון למעלה', 3500);
       setTimeout(() => devHeading == null && compassMode && toast('לא מתקבל מצפן מהטלפון'), 2500);
+      startCamera();
     }
     updateCompassIcon();
+    if (active?.nav) syncRotate();
   });
-  // סיבוב ידני בשתי אצבעות מבטל את מצב המצפן
+  // בניווט – המפה מסתובבת לפי הטלפון מההתחלה
+  function navCompass() {
+    enableOrientation().then((on) => { if (on && !compassMode && active?.nav) { compassMode = true; updateCompassIcon(); syncRotate(); startCamera(); } });
+  }
+  // סיבוב ידני בשתי אצבעות מבטל את מצב המצפן (אפשרי רק כשהמצפן כבוי – ראו syncRotate)
   map.on('rotatestart', (e) => { if (e.originalEvent && compassMode) { compassMode = false; updateCompassIcon(); } });
   // סיבוב המפה – רק בניווט; בכל שאר הזמן (שיטוט, תצוגת מסלול, תכנון) צפון תמיד למעלה, וצביטה רק מגדילה/מקטינה
+  // כשהמצפן דולק – צביטה רק מגדילה/מקטינה: סיבוב קטן בטעות בזמן הליכה כיבה פעם את המצפן בשקט (v372)
   function syncRotate() {
     const on = !!active?.nav;
-    if (on) { map.dragRotate.enable(); map.touchZoomRotate.enableRotation(); map.keyboard.enableRotation(); }
+    if (on) {
+      map.dragRotate.enable(); map.keyboard.enableRotation();
+      if (compassMode) map.touchZoomRotate.disableRotation(); else map.touchZoomRotate.enableRotation();
+    }
     else {
       map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
       if (compassMode) { compassMode = false; updateCompassIcon(); }

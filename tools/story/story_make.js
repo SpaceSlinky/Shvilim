@@ -34,6 +34,12 @@ for (let i = 0; i < P.length - 1; i++) {
   console.error(`leg ${i} ${src.skeleton[i].label} → ${src.skeleton[i + 1].label}: ${Math.round(r.len)} m (straight ${Math.round(crow)})${r.len > crow * 2.2 && r.len > 400 ? '  ⚠ detour' : ''}`);
   segs.push(...r.segs.map((s) => ({ coords: s.coords.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]), c: s.c ?? null, h: s.h })));
 }
+// צבע ב-OSM שלא תואם את הסימון בשטח – מתוקן במסלול בלבד (src.recolor = { "#16a03a": "#222222" }; v372, נחל גמזו:
+// "דרך היער הראשית" רשומה ב-OSM כירוקה, ובשטח מסומנת בשחור לכל אורכה). את OSM עצמו – רק באישור המשתמש
+if (src.recolor) for (const s of segs) {
+  if (s.c && src.recolor[s.c]) s.c = src.recolor[s.c];
+  if (s.cs) { s.cs = [...new Set(s.cs.map((c) => src.recolor[c] || c))]; if (s.cs.length < 2) delete s.cs; }
+}
 console.error('total', Math.round(total), 'm');
 { const big = feats.filter((f) => f.properties.k === 'road' && /^(motorway|trunk|primary|secondary)/.test(f.properties.h || '') && f.geometry.type === 'LineString');
   const kx = 94000, ky = 111000; let near = 0, all = 0; console.error('big roads', big.length, JSON.stringify(big.find(f=>f.properties.h==='motorway')?.geometry.coordinates.slice(0,2)), JSON.stringify(segs[0].coords[0]));
@@ -64,5 +70,5 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !k.
 const pts = (src.points || []).map(clean);
 const base = { id, name: src.name, folder: src.folder || '', opts: { bike: false }, segs };
 if (out && !src.points) fs.writeFileSync(out, JSON.stringify({ ...base, v: src.v || 1 }));
-else if (out) fs.writeFileSync(out, JSON.stringify({ ...base, story: clean({ v: src.story_v || 1, points: pts, park: src.park, land: src.land, nature: src.nature, species: src.species }) }));
+else if (out) fs.writeFileSync(out, JSON.stringify({ ...base, story: clean({ v: src.story_v || 1, points: pts, park: src.park, recolor: src.recolor, land: src.land, nature: src.nature, species: src.species }) }));
 if (out) console.error('wrote', out, Math.round(fs.statSync(out).size / 1024), 'KB');
