@@ -5260,11 +5260,15 @@
     if (!active || !route) return null;
     const g = getGraph(); // לא מוכנה – מתחילה להיבנות, ובינתיים רק החלפות הסימון
     if (turnsC && turnsC.segs === active.segs && turnsC.route === route && turnsC.g === g) return turnsC.r;
-    turnsC = { segs: active.segs, route, g, r: Turns.compute(active.segs, route, g, active.story?.recolor) };
+    turnsC = { segs: active.segs, route, g, r: Turns.compute(active.segs, route, g, active.story?.recolor, namedTrail) };
     return turnsC.r;
   }
   // סימון השביל כמו על הסלע – שלושה פסים מאונכים, לבן–צבע–לבן (v364, "כל סימון הצבעים מסומנים בשטח כפסים מאונכים"), או אייקון של סוג הדרך
   function kindIcon(t) {
+    if (t.k === 'mark' && NAMED_TRAILS[t.n]) {
+      const [a, m, z] = NAMED_TRAILS[t.n];
+      return `<svg class="tk tm" viewBox="0 0 15 17" aria-hidden="true"><rect x=".6" y=".6" width="13.8" height="15.8" rx="1.6" class="tm-w"/><rect x=".6" y=".6" width="4.6" height="15.8" fill="${a}"/><rect x="5.2" y=".6" width="4.6" height="15.8" fill="${m}"/><rect x="9.8" y=".6" width="4.6" height="15.8" fill="${z}"/></svg>`;
+    }
     if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 15 17" aria-hidden="true"><rect x=".6" y=".6" width="13.8" height="15.8" rx="1.6" class="tm-w"/><rect x="5" y=".6" width="5" height="15.8" fill="${t.c}"/></svg>`;
     const d = { track: '<path d="M5 21L14 3" stroke-dasharray="3.4 2.4"/><path d="M11 21L20 3" stroke-dasharray="0.1 2.4"/>',
       path: '<path d="M7 21L17 3" stroke-dasharray="3 2.6"/>',
@@ -5280,12 +5284,38 @@
     return `<svg class="ta" viewBox="0 0 24 24" style="transform:rotate(${r}deg)" aria-hidden="true"><path d="M12 21V3.5M5.5 10L12 3.5 18.5 10"/></svg>`;
   };
   const markName = (c) => 'שביל ' + (MARK_NAME[c] || 'המסומן');
+  // שבילים ארציים עם סימון משלהם (v373, "המקטע הקצר הכתום, הוא בעצם שביל ישראל"): במפה – צבע אחד (שביל ישראל כתום,
+  // שביל גולני צהוב), ובשטח – שלושה פסים; בהוראות – השם והפסים כמו על הסלע
+  const NAMED_TRAILS = { 'שביל ישראל': ['#ffffff', '#1f5bd8', '#f57c00'], 'שביל גולני': ['#16a03a', '#e8b800', '#16a03a'] };
+  // השם של השביל המסומן בצבע c שעובר ליד הנקודות (עד ~15 מ' מרובן), מהמפות שהורדו
+  function namedTrail(c, pts) {
+    if (!mapFC) return null;
+    const kx = 94000, ky = 111000; // מטרים למעלה (בערך, בישראל)
+    const near = (cs, p) => {
+      for (let i = 1; i < cs.length; i++) {
+        const a = cs[i - 1], b = cs[i], ax = (p[0] - a[0]) * kx, ay = (p[1] - a[1]) * ky, bx = (b[0] - a[0]) * kx, by = (b[1] - a[1]) * ky;
+        const t = Math.max(0, Math.min(1, (ax * bx + ay * by) / (bx * bx + by * by || 1)));
+        if (Math.hypot(ax - t * bx, ay - t * by) < 15) return true;
+      }
+      return false;
+    };
+    const hit = {}; // השביל מפוצל בהרבה דרכים ב-OSM – סופרים נקודות בכל הדרכים שלו יחד
+    for (const f of mapFC.features) {
+      const pr = f.properties;
+      if (pr.k !== 'trail' || !NAMED_TRAILS[pr.n] || OSM.canonColor(pr.c) !== c) continue;
+      const ls = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+      const h = hit[pr.n] ||= new Set();
+      pts.forEach((p, i) => { if (!h.has(i) && ls.some((cs) => near(cs, p))) h.add(i); });
+      if (h.size >= 2) return pr.n;
+    }
+    return null;
+  }
   // "לשביל השחור" / "בשביל השחור"
   function kindWord(t, pre) {
-    if (t.k === 'mark') return pre + markName(t.c);
+    if (t.k === 'mark') return pre + (t.n || markName(t.c));
     return pre + { track: 'דרך העפר', path: pre === 'ל' ? 'שביל לא מסומן' : 'שביל', road: 'כביש', street: 'רחוב' }[t.k];
   }
-  const sameKind = (a, b) => a.k === b.k && (a.k !== 'mark' || a.c === b.c);
+  const sameKind = (a, b) => a.k === b.k && (a.k !== 'mark' || (a.c === b.c && a.n === b.n));
   function turnText(x) {
     if (x.u) return 'חוזרים באותה דרך';
     const dir = Turns.dirOf(x), side = x.turn > 0 ? 'ימינה' : 'שמאלה';

@@ -191,10 +191,10 @@
   }
 
   /**
-   * segs – הקטעים של המסלול; route – Geo.buildRoute שלהם; g – הגרף (או null); rc – { צבע ב-OSM: הצבע בשטח } (story.recolor).
+   * segs – הקטעים של המסלול; route – Geo.buildRoute שלהם; g – הגרף (או null); rc – { צבע ב-OSM: הצבע בשטח } (story.recolor); nameOf – שם של שביל עם סימון משלו.
    * מחזיר { list: [{ at, p, turn, u, to, from }], tab } – turn: מעלות, חיובי = ימינה; u – חוזרים באותה דרך.
    */
-  function compute(segs, route, g, rc) {
+  function compute(segs, route, g, rc, nameOf) {
     if (!route || route.pts.length < 2 || route.total < 50) { const tb = segTable(segs || []); return { list: [], kindAt: kindFn(tb, markRuns(tb)) }; }
     const G = geomOf(route), tab = segTable(segs), total = G.total;
     const turnAt = (d, back = 25, fwd = 25) => {
@@ -204,6 +204,11 @@
     const list = [];
     // 1. החלפות סימון
     const runs = markRuns(tab), kAt = kindFn(tab, runs);
+    // שביל עם שם וסימון משלו (שביל ישראל – כתום במפה, לבן-כחול-כתום בשטח): nameOf(צבע, נקודות לאורך הרצף) → שם או null
+    if (nameOf) for (const r of runs) if (r.t.k === 'mark') {
+      const n = nameOf(r.t.c, [0.25, 0.5, 0.75].map((f) => G.at(r.a + (r.b - r.a) * f)));
+      if (n) r.t = { ...r.t, n };
+    }
     for (let i = 1; i < runs.length; i++) {
       const at = runs[i].a;
       if (at < 15 || at > total - 15) continue;
