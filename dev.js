@@ -122,27 +122,32 @@
   const LIST = [
     ['כותרת "מסלולים"', [
       ['hs', 'גודל', 12, 24, 0.5, 'px', 16, '--ls-head-s'],
-      ['hw', 'משקל', 200, 800, 50, '', 400, '--ls-head-w'],
+      ['hw', 'משקל', 200, 800, 50, '', 350, '--ls-head-w'],
     ]],
     ['קטגוריה', [
       ['cs', 'גודל', 12, 24, 0.5, 'px', 16, '--ls-cat-s'],
-      ['cw', 'משקל', 200, 800, 50, '', 400, '--ls-cat-w'],
-      ['cp', 'ריפוד למעלה ולמטה', 0, 20, 1, 'px', 8, '--ls-cat-pad'],
-      ['cg', 'רווח מעל', 0, 20, 1, 'px', 6, '--ls-cat-gap'],
+      ['cw', 'משקל', 200, 800, 50, '', 200, '--ls-cat-w'],
+      ['cp', 'ריפוד למעלה ולמטה', 0, 20, 1, 'px', 6, '--ls-cat-pad'],
+      ['cg', 'רווח מעל', 0, 20, 1, 'px', 0, '--ls-cat-gap'],
+    ]],
+    // v378: קטגוריה פתוחה או מסומנת – השם מודגש
+    ['קטגוריה פתוחה', [
+      ['ow', 'שם – משקל', 200, 800, 50, '', 500, '--ls-cat-ow'],
+      ['oc', 'שם – כמה ירוק', 0, 100, 5, '%', 100, '--ls-cat-oc'],
     ]],
     ['מסלול', [
       ['rs', 'שם – גודל', 12, 24, 0.5, 'px', 16, '--ls-row-s'],
       ['rw', 'שם – משקל', 200, 800, 50, '', 400, '--ls-row-w'],
       ['ls', 'אורך – גודל', 10, 24, 0.5, 'px', 16, '--ls-len-s'],
       ['lw', 'אורך – משקל', 200, 800, 50, '', 400, '--ls-len-w'],
-      ['rp', 'ריפוד למעלה ולמטה', 0, 20, 1, 'px', 8, '--ls-pad'],
-      ['rg', 'רווח בין השם לאורך', 0, 24, 1, 'px', 8, '--ls-gap'],
+      ['rp', 'ריפוד למעלה ולמטה', 0, 20, 1, 'px', 6, '--ls-pad'],
+      ['rg', 'רווח בין השם לאורך', 0, 24, 1, 'px', 2, '--ls-gap'],
     ]],
     ['שורה והדגשה', [
-      ['sd', 'ריפוד מהצדדים', 0, 20, 1, 'px', 4, '--ls-side'],
+      ['sd', 'ריפוד מהצדדים', 0, 20, 1, 'px', 6, '--ls-side'],
       ['sr', 'הדגשה – פינות', 0, 20, 1, 'px', 8, '--ls-sel-r'],
-      ['sa', 'הדגשה – עוצמה בבהיר', 0, 40, 1, '%', 12, '--ls-sel-a'],
-      ['sk', 'הדגשה – עוצמה בכהה', 0, 50, 1, '%', 22, '--ls-sel-ad'],
+      ['sa', 'הדגשה – עוצמה בבהיר', 0, 40, 1, '%', 19, '--ls-sel-a'],
+      ['sk', 'הדגשה – עוצמה בכהה', 0, 50, 1, '%', 35, '--ls-sel-ad'],
     ]],
   ];
   const LIST_ITEMS = LIST.flatMap(([, items]) => items);
@@ -155,6 +160,16 @@
   // באופן יחסי (על המפה – כלום)
   const SAT_LIGHT = { oc: 0.4, ob: 1.5, os: 0.65, tA: 30, tH: 85, tC: 0.06, tL: 0.95 }, SAT_DARK_G = { oc: 0.4, ob: 0.45, os: 0.65, tA: 40, tH: 230, tC: 0.05, tL: 0.32 };
   const PRESETS = {
+    // מה שהמשתמש בחר (11.12): ביום כמו 7.12, ועל תצלום פחות דחוס (ניגודיות 0.7, רוויה 0.9) עם גוון שמנת עדין (15%);
+    // בלילה – כחלחל בהיר יותר (L 0.6) 20%, בלר 14, מה שמאחור מובהר (1.2), בלי צל; על תצלום – מעט כהה (0.88) עם גוון כחול (11%)
+    'ההחלטה (11.12)': {
+      light: { L: 1, C: 0, H: 0, a: 40, grad: 0, blur: 12, sat: 1, bri: 1.1, rw: 0, ra: 0, rs: 1, rf: 0, hi: 0, la: 0, lL: 0, lC: 0.02, lH: 244,
+        lr: 10, sa: 0, sb: 22, sy: 6, ca: 39, cs: 1, cr: 0, da: 12, ds: 0, oc: 0.7, ob: 1.5, os: 0.9, tA: 15, tH: 82, tC: 0.06, tL: 0.8,
+        kl: 40, kt: 55, ks: 50, kg: 38, dock: 14, lb: 80 },
+      dark: { L: 0.6, C: 0.05, H: 224, a: 20, grad: 0, blur: 14, sat: 1, bri: 1.2, rw: 0, ra: 0, rs: 1, rf: 0, hi: 0, la: 0, lL: 0.7, lC: 0.1, lH: 244,
+        lr: 80, sa: 0, sb: 22, sy: 0, ca: 5, cs: 1, cr: 0, da: 20, ds: 1, oc: 1, ob: 0.88, os: 1.1, tA: 11, tH: 226, tC: 0.175, tL: 0.5,
+        kl: 70, kt: 90, ks: 75, kg: 60, dock: 14, lb: 80 },
+    },
     // מה שהמשתמש בחר (7.12) – המראה של כולם: ביום – לבן 40% עם בלר 12, בלי קו, בלי הברקה, בלי אור מלמעלה ובלי צל;
     // בלילה – כחלחל (L 0.5, גוון 224) 20%, צל 45%, בלי קו ובלי אור מלמעלה; על תצלום בלילה – כמעט בלי דחיסה (oc 1, ob 1.1)
     'ההחלטה (7.12)': {
@@ -192,23 +207,25 @@
         la: 6, lL: 0.7, lC: 0.1, lH: 244, lr: 80, lb: 80, sa: 0, sb: 34, sy: 13, ca: 50, cs: 0.42, cr: 7, da: 20, ds: 1 },
     },
   };
-  const FIRST = 'ההחלטה (7.12)';
+  const FIRST = 'ההחלטה (11.12)';
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ }
     const def = { on: true, scope: { search: true, tools: true, dock: true, menus: true }, preset: FIRST, ...clone(PRESETS[FIRST]) };
-    def.map = { light: mapDef(), dark: mapDef() }; def.mapV = 4; def.list = listDef();
+    def.map = { light: mapDef(), dark: mapDef() }; def.mapV = 5; def.list = listDef();
     if (!s || typeof s !== 'object') return def;
     // החוצצים: v339 – לבנים (בלילה 20%); v351 – ביום כהים (שחור 12%, "במצב בהיר מן הסתם צריכים להיות כהים") –
     // מה שנשמר לפני כן מתאפס פעם אחת
+    // v378: ההחלטות של 11.12 הן ברירת המחדל – נקודת ההתחלה (לאיפוס) עוברת אליהן פעם אחת
+    if (s.glassV !== 1) { s.preset = FIRST; s.glassV = 1; }
     if (s.divV !== 2) { for (const t of s.divV === 1 ? ['light'] : ['light', 'dark']) if (s[t]) { s[t].da = def[t].da; s[t].ds = def[t].ds; } s.divV = 2; }
     // ערכים שנוספו אחרי שנשמר – מהברירה
     return { ...def, ...s, scope: { ...def.scope, ...s.scope }, light: { ...def.light, ...s.light }, dark: { ...def.dark, ...s.dark },
-      // ההחלטות (1.12, ו-7.12 – mapV 4) עברו לאפליקציה (TUNE_BASE ב-app.js) – ×1 = הן; מה שנשמר לפני כן מתאפס (אחרת מוכפל פעמיים)
+      // ההחלטות (1.12, 7.12 – mapV 4, ו-11.12 – mapV 5) עברו לאפליקציה (TUNE_BASE ב-app.js) – ×1 = הן; מה שנשמר לפני כן מתאפס (אחרת מוכפל פעמיים)
       list: { ...listDef(), ...s.list },
-      map: s.mapV === 4 ? { light: { ...mapDef(), ...s.map?.light }, dark: { ...mapDef(), ...s.map?.dark } } : def.map, mapV: 4 };
+      map: s.mapV === 5 ? { light: { ...mapDef(), ...s.map?.light }, dark: { ...mapDef(), ...s.map?.dark } } : def.map, mapV: 5 };
   }
   const st = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } };
@@ -299,7 +316,7 @@
         <div class="dv-groups dv-listgroups"></div>
         <div class="dv-cambox"></div>
       </div>
-      <div class="dv-foot"><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת ההחלטות</button></div>`;
+      <div class="dv-foot"><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת השינויים</button></div>`;
     let tab = 'glass';
     try { tab = localStorage.getItem('devTab') || 'glass'; } catch { /* ignore */ }
     const $ = (sel) => panel.querySelector(sel);
@@ -388,14 +405,21 @@
       st[t] = clone((PRESETS[st.preset] || PRESETS[FIRST])[t]); save(); apply(); sync();
     };
     $('.dv-copy').onclick = async () => {
-      const r2 = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, Math.round(x * 1000) / 1000]));
-      // מהמפה – רק מה ששונה מהיום
-      const chg = (o) => r2(Object.fromEntries(Object.entries(o).filter(([k, x]) => x !== mapDef()[k])));
-      const lchg = () => r2(Object.fromEntries(Object.entries(st.list).filter(([k, x]) => x !== listDef()[k])));
-      const text = tab === 'list' ? 'רשימה – ההחלטות שלי (devGlass.list, רק מה ששונה):\n' + JSON.stringify(lchg())
-        : tab === 'map'
-        ? 'מפה – ההחלטות שלי (devGlass.map, רק מה ששונה):\n' + JSON.stringify({ light: chg(st.map.light), dark: chg(st.map.dark) })
-        : 'זכוכית – ההחלטות שלי (devGlass):\n' + JSON.stringify({ on: st.on, scope: st.scope, from: st.preset, light: r2(st.light), dark: r2(st.dark) });
+      // כפתור אחד (v378): כל מה ששונה מברירת המחדל, בכל הלשוניות יחד – הזכוכית (מול ההחלטה האחרונה), המפה והרשימה
+      const r3 = (x) => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x);
+      const diff = (o, d) => Object.fromEntries(Object.entries(o).filter(([k, x]) => x !== d[k]).map(([k, x]) => [k, r3(x)]));
+      const out = {}, P = PRESETS[FIRST];
+      const glass = { light: diff(st.light, P.light), dark: diff(st.dark, P.dark) };
+      if (!st.on) glass.on = false;
+      const sc = diff(st.scope, { search: true, tools: true, dock: true, menus: true });
+      if (Object.keys(sc).length) glass.scope = sc;
+      const map = { light: diff(st.map.light, mapDef()), dark: diff(st.map.dark, mapDef()) };
+      const list = diff(st.list, listDef());
+      const nz = (o) => Object.values(o).some((x) => typeof x !== 'object' || Object.keys(x).length);
+      if (nz(glass)) out.glass = glass;
+      if (nz(map)) out.map = map;
+      if (Object.keys(list).length) out.list = list;
+      const text = Object.keys(out).length ? 'פיתוח – השינויים שלי (רק מה ששונה):\n' + JSON.stringify(out) : 'פיתוח – אין שינויים';
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch { /* ננסה בדרך הישנה */ }
       if (!ok) {
@@ -404,7 +428,7 @@
         try { ok = document.execCommand('copy'); } catch { /* ignore */ }
         ta.remove();
       }
-      const b = $('.dv-copy'); b.textContent = ok ? 'הועתק ✓' : 'לא הצליח'; setTimeout(() => { b.textContent = 'העתקת ההחלטות'; }, 1600);
+      const b = $('.dv-copy'); b.textContent = ok ? 'הועתק ✓' : 'לא הצליח'; setTimeout(() => { b.textContent = 'העתקת השינויים'; }, 1600);
     };
     dot.onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) sync(); };
 

@@ -347,21 +347,22 @@ html.ui-dark body .edit-in { border-color: var(--acc); }
 
 /* ===== מסלולים: טבלה לפי קטגוריות ===== */
 #lib-list { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.lib-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: var(--ls-gap, 8px); padding: var(--ls-pad, 8px) var(--ls-side, 4px); border-bottom: 1px solid rgba(0,0,0,.12); cursor: pointer; }
+.lib-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: var(--ls-gap, 2px); padding: var(--ls-pad, 6px) var(--ls-side, 6px); border-bottom: 1px solid rgba(0,0,0,.12); cursor: pointer; }
 .c-len { font-size: var(--ls-len-s, 16px); font-weight: var(--ls-len-w, 400); color: #444; white-space: nowrap; font-variant-numeric: tabular-nums; }
 html.ui-dark body .c-len { color: #ccc; }
 .c-name { font-size: var(--ls-row-s, 16px); font-weight: var(--ls-row-w, 400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-row.sel { background: rgb(var(--acc-hl) / var(--ls-sel-a, .12)); border-radius: var(--ls-sel-r, 8px); border-color: transparent; }
+.lib-row.sel { background: rgb(var(--acc-hl) / var(--ls-sel-a, .19)); border-radius: var(--ls-sel-r, 8px); border-color: transparent; }
 /* הידית – בגובה השורה בדיוק (בלי לחרוג ממנה: פיקסל אחד מעבר לשורה האחרונה גרם לרשימה קצרה להיגלל) */
-.dh { display: grid; place-items: center; width: 34px; height: calc(22px + 2 * var(--ls-pad, 8px)); margin: calc(-1 * var(--ls-pad, 8px)) -6px; touch-action: none; cursor: grab; color: #aaa; }
+.dh { display: grid; place-items: center; width: 34px; height: calc(22px + 2 * var(--ls-pad, 6px)); margin: calc(-1 * var(--ls-pad, 6px)) -6px; touch-action: none; cursor: grab; color: #aaa; }
 .dh svg { width: 10px; height: 16px; fill: currentColor; }
 /* קטגוריה: כותרת ממורכזת; נגיעה פותחת/סוגרת ברכות */
-.cat { margin-top: var(--ls-cat-gap, 6px); }
-.cat-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; gap: 6px; padding: var(--ls-cat-pad, 8px) var(--ls-side, 4px); cursor: pointer; } /* v351: ריפוד סימטרי – פעם 10 למעלה ו-6 למטה, והשם ישב נמוך בהדגשה */
-.cat-name { text-align: center; font-size: var(--ls-cat-s, 16px); font-weight: var(--ls-cat-w, 400); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s; }
+.cat { margin-top: var(--ls-cat-gap, 0px); }
+.cat-head { display: grid; grid-template-columns: 26px minmax(0, 1fr) 26px; align-items: center; gap: 6px; padding: var(--ls-cat-pad, 6px) var(--ls-side, 6px); cursor: pointer; } /* v351: ריפוד סימטרי – פעם 10 למעלה ו-6 למטה, והשם ישב נמוך בהדגשה */
+.cat-name { text-align: center; font-size: var(--ls-cat-s, 16px); font-weight: var(--ls-cat-w, 200); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .2s; }
 .cat-count { font-size: 12px; color: #999; text-align: center; }
-.cat.sel .cat-name { color: var(--acc); }
-.cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-a, .12)); border-radius: var(--ls-sel-r, 8px); }
+/* קטגוריה פתוחה או מסומנת – השם מודגש (v378): משקל וכמה ירוק (`--ls-cat-ow`, `--ls-cat-oc`; מהלוח, לשונית "רשימה") */
+.cat.open .cat-name, .cat.sel .cat-name { font-weight: var(--ls-cat-ow, 500); color: color-mix(in oklch, var(--acc) calc(var(--ls-cat-oc, 1) * 100%), currentColor); }
+.cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-a, .19)); border-radius: var(--ls-sel-r, 8px); }
 .cat-head .edit-in { text-align: center; font-size: 16px; font-weight: 700; }
 /* פתיחה/סגירה רכה (catOpen – גובה מפורש בזמן התנועה): התחלה עדינה וסיום רך (פעם .32s עם התחלה חדה – רוב התנועה ב-100 מ"ש הראשונות), והשורות מופיעות/דוהות יחד */
 .cat-body { height: 0; overflow: hidden; transition: height .44s cubic-bezier(.45,0,.2,1); }
@@ -398,8 +399,8 @@ html.ui-dark body .c-len { color: #ccc; }
 .tgrp button:active:not(:disabled) { background: #e7efe9; }
 
 html.ui-dark body .lib-row:not(.sel) { border-color: var(--div); }
-html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-ad, .22)); } /* ירוק בשתי התמות (v351; פעם כחלחל); בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה (v352; #4caf50 נראה זר עליה) */
-html.ui-dark body .cat.sel .cat-name { color: var(--acc); }
+html.ui-dark body .lib-row.sel, html.ui-dark body .cat.sel .cat-head { background: rgb(var(--acc-hl) / var(--ls-sel-ad, .35)); } /* ירוק בשתי התמות (v351; פעם כחלחל); בלילה – ירוק-טורקיז שמתאים לזכוכית הכחלחלה (v352; #4caf50 נראה זר עליה) */
+html.ui-dark body .cat.open .cat-name, html.ui-dark body .cat.sel .cat-name { color: color-mix(in oklch, var(--acc) calc(var(--ls-cat-oc, 1) * 100%), currentColor); }
 html.ui-dark body .ghost { background: #252b31; color: #e6e6e6; } /* הגרירה – מחוץ לדוק: בלי זה הטקסט כהה בתמה הכהה */
 html.ui-dark body .tgrp { border-color: #3a3f45; background: #3a3f45; }
 html.ui-dark body .tgrp button { background: #2a3036; color: var(--acc); }
@@ -428,7 +429,7 @@ section[data-mode="lib"] > .grip { display: none; }
 /* הרשימה גדלה עד שני שליש מהמסך (כל החלון, כולל הכותרת והכלים), ורק מעבר לזה נגללת בפנים (פעם – מ-58% / 480 פיקסלים)
    (הגובה המקסימלי של הרשימה מחושב – fitLibList; פעם flex: בזמן הפתיחה הרשימה התכווצה והכפתורים "קפצו") */
 .lib-head { display: block; width: calc(100% + 20px); height: var(--kb); margin: 0 -10px; padding: 0 16px; /* v358: לכל רוחב הדוק (מעבר לריפוד של ה-section) – הסימון בלחיצה ממלא את כל הגלולה; הפינות – מהדוק */ line-height: var(--kb); border: 0; background: none; text-align: center;
-  font: inherit; font-size: var(--ls-head-s, 16px); font-weight: var(--ls-head-w, 400); color: #7a7a7a; touch-action: none; cursor: pointer; } /* כמו "חיפוש מקום" */
+  font: inherit; font-size: var(--ls-head-s, 16px); font-weight: var(--ls-head-w, 350); color: #7a7a7a; touch-action: none; cursor: pointer; } /* כמו "חיפוש מקום" */
 html.ui-dark body .lib-head { color: #d0d4d8; }
 .lib-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1); }
 .lib-body > div { overflow: hidden; min-height: 0; }
@@ -893,8 +894,8 @@ html.ui-dark body .r-icons .pace-t { color: #cfd4d8; }
 html.glass .lib-row.ghost, html.glass .cat.ghost, html.glass .ghost { background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
   box-shadow: var(--g-shadow), 0 6px 18px rgba(0,0,0,.25) !important; opacity: 1; border-radius: 12px; }
 /* v358: מסלול מסומן שנגרר – נשאר מסומן (פעם הזכוכית דרסה את רקע הסימון) */
-html.glass .lib-row.ghost.sel { background: linear-gradient(rgb(var(--acc-hl) / var(--ls-sel-a, .12)), rgb(var(--acc-hl) / var(--ls-sel-a, .12))), var(--g-bg) !important; }
-html.glass.ui-dark body .lib-row.ghost.sel { background: linear-gradient(rgb(var(--acc-hl) / var(--ls-sel-ad, .22)), rgb(var(--acc-hl) / var(--ls-sel-ad, .22))), var(--g-bg) !important; }
+html.glass .lib-row.ghost.sel { background: linear-gradient(rgb(var(--acc-hl) / var(--ls-sel-a, .19)), rgb(var(--acc-hl) / var(--ls-sel-a, .19))), var(--g-bg) !important; }
+html.glass.ui-dark body .lib-row.ghost.sel { background: linear-gradient(rgb(var(--acc-hl) / var(--ls-sel-ad, .35)), rgb(var(--acc-hl) / var(--ls-sel-ad, .35))), var(--g-bg) !important; }
 /* סליידר התצלום – הכול זכוכית עם בלר, כמו הכפתורים: הקו – זכוכית (10), המילוי – ירוק שקוף על הזכוכית, הידית – עיגול זכוכית
    עם גוון ירוק (כמו כפתור דלוק), והשלבים – קווים לבנים */
 
