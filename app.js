@@ -5263,7 +5263,7 @@
   }
   // סימון השביל כמו על הסלע – שלושה פסים מאונכים, לבן–צבע–לבן (v364, "כל סימון הצבעים מסומנים בשטח כפסים מאונכים"), או אייקון של סוג הדרך
   function kindIcon(t) {
-    if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 16 12" aria-hidden="true"><rect x=".6" y=".6" width="14.8" height="10.8" rx="1.6" class="tm-w"/><rect x="5.6" y=".6" width="4.8" height="10.8" fill="${t.c}"/></svg>`;
+    if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 20 12" aria-hidden="true"><rect x=".6" y=".6" width="18.8" height="10.8" rx="1.6" class="tm-w"/><rect x="7" y=".6" width="6" height="10.8" fill="${t.c}"/></svg>`;
     const d = { track: '<path d="M5 21L14 3" stroke-dasharray="3.4 2.4"/><path d="M11 21L20 3" stroke-dasharray="0.1 2.4"/>',
       path: '<path d="M7 21L17 3" stroke-dasharray="3 2.6"/>',
       road: '<path d="M6 21L10 3M18 21L14 3"/><path d="M12 20v-2.5M12 13.3v-2.6M12 6.5V4"/>',
@@ -5271,14 +5271,12 @@
       free: '<path d="M5 20c3-1 4-5 7-7.5S16 7 19 4" stroke-dasharray="0.1 3"/>' }[t.k] || '';
     return `<svg class="tk" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   }
-  const ARROWS = {
-    straight: '<path d="M12 21V4"/><path d="M7 9l5-5 5 5"/>',
-    slight: '<path d="M9 21v-7l8-8"/><path d="M11.5 6H17v5.5"/>',
-    turn: '<path d="M7 21v-7a4 4 0 0 1 4-4h9"/><path d="M16 6l4 4-4 4"/>',
-    sharp: '<path d="M8 21V5l9 10"/><path d="M17 9.5V15h-5.5"/>',
-    u: '<path d="M16 21V10a4 4 0 0 0-8 0v7"/><path d="M4.5 13.5L8 17l3.5-3.5"/>',
+  // חץ פשוט (בלי "רגל"), מסובב לפי הזווית הכללית של הפנייה: 0 / 45 / 90 (חד – 135, חזרה – 180) (v365)
+  const ROT = { straight: 0, slight: 45, turn: 90, sharp: 135, u: 180 };
+  const turnArrow = (x) => {
+    const dir = Turns.dirOf(x), r = dir === 'u' || dir === 'straight' ? ROT[dir] : Math.sign(x.turn) * ROT[dir];
+    return `<svg class="ta" viewBox="0 0 24 24" style="transform:rotate(${r}deg)" aria-hidden="true"><path d="M12 21V3.5M5.5 10L12 3.5 18.5 10"/></svg>`;
   };
-  const turnArrow = (x) => { const dir = Turns.dirOf(x); return `<svg class="ta${x.turn < 0 && dir !== 'u' && dir !== 'straight' ? ' l' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ARROWS[dir]}</svg>`; };
   const markName = (c) => 'שביל ' + (MARK_NAME[c] || 'המסומן');
   // "לשביל השחור" / "בשביל השחור"
   function kindWord(t, pre) {
