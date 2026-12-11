@@ -3394,8 +3394,7 @@
     db.set('active', active);
     startGps();
     if (pos && !lastPos) onPosition({ coords: { longitude: pos.p[0], latitude: pos.p[1], accuracy: pos.accuracy } });
-    // הניווט מתחיל בהדגשה מלאה של המסלול (השלב הראשון בסליידר)
-    layerPrefs.sat = 0; layerPrefs.focus = 1; applyLayers();
+    // הסליידר – כמו שהוא בתוך המסלול (ברירת המחדל: הדגשה מלאה; שינוי נשמר – v376). פעם: תמיד הדגשה מלאה בתחילת הניווט
     navigator.vibrate?.(30);
     // מתחת לספר: המפה קופצת אליך בלי הנפשה, והמעקב מתחיל כשהספר נסגר (בזמן הקריאה – המפה עומדת)
     if (sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
@@ -5751,6 +5750,19 @@
   // (רק כשיש מסלול). כשעוברים בין שיטוט למסלול – אותו שלב, והידית זזה מעט למקומו (פעם: ארבעה שלבים גם בשיטוט –
   // "להכהות את כל המפה בלי מסלול לא משיג כלום")
   layerPrefs.sat = 0; layerPrefs.focus = 0; // כל פתיחה – "מפה" (הערכים נשמרים רק בתוך אותה פתיחה)
+  // בתוך מסלול (תצוגה/ניווט) – הסליידר לחוד, ונשמר גם בין פתיחות (v376, "בתוך מסלול מוכן, הסליידר צריך להיות בבידוד
+  // על המסלול, אם משנים את המצב שלו, גם אם מכבים את האפליקציה וחוזרים אליה, הוא יישאר במצב שהיה"): ברירת המחדל –
+  // השלב הראשון (המסלול על מפה מעומעמת); localStorage `routeSlider`. בשיטוט ובתכנון – כמו פעם (מתחיל ב"מפה" בכל פתיחה)
+  let routeSl = { sat: 0, focus: 1 }, freeSl = { sat: 0, focus: 0 }, slInRoute = false;
+  try { const v = JSON.parse(localStorage.getItem('routeSlider')); if (v && typeof v.sat === 'number') routeSl = { sat: v.sat, focus: v.focus || 0 }; } catch { /* ignore */ }
+  function syncRouteSlider() {
+    const r = !!active && !plan;
+    if (r === slInRoute) return;
+    if (r) { freeSl = { sat: layerPrefs.sat, focus: layerPrefs.focus }; Object.assign(layerPrefs, routeSl); }
+    else { routeSl = { sat: layerPrefs.sat, focus: layerPrefs.focus }; Object.assign(layerPrefs, freeSl); }
+    slInRoute = r;
+    mapReady.then(applyLayers);
+  }
   const FOCUS_DIM = 0.82; // השלב העליון כשיש מסלול: המפה כמעט מוסתרת
   // ערך אחד לסליידר בכל האפליקציה, נשמר (layers.sat) – בשיטוט ובתוך מסלול הידית באותו מקום, רק המשמעות משתנה
   // (פעם: בתוך מסלול ערך נפרד שהתחיל תמיד מ-0 – בוטל)
@@ -5806,6 +5818,7 @@
     map.setPaintProperty('dim', 'fill-opacity', dimValue());
     showSat();
     try { localStorage.setItem('layers', JSON.stringify(layerPrefs)); } catch { /* ignore */ }
+    if (slInRoute) { routeSl = { sat: layerPrefs.sat, focus: layerPrefs.focus }; try { localStorage.setItem('routeSlider', JSON.stringify(routeSl)); } catch { /* ignore */ } }
   }
   if (typeof layerPrefs.smooth === 'number') layerPrefs.smooth = layerPrefs.smooth > 0; // מעבר מהגרסה עם רמות
   function smoothLevel() { return layerPrefs.smooth ? 2 : 0; }
@@ -6184,6 +6197,7 @@
     // חיפוש – רק כשלא בתוך מסלול או בתכנון: בכניסה למסלול השורה מתכנסת לתוך ה-☰ (משמאל לימין), וביציאה נפתחת ממנו
     layoutTools();
     if (modeChanged) closeSearch(); // (פעם: בכל renderDock מחוץ לרשימה – אין חיפוש במסלול; היום יש)
+    syncRouteSlider();
     if (!fourStage()) layerPrefs.focus = 0; // "מסלול על מפה מעומעמת" → בשיטוט: "מפה"
     showSat();
     dockEl.classList.toggle('open', dock.open);
