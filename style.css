@@ -58,7 +58,8 @@ button, input, select, textarea { font-family: inherit; }
 
 
 /* מיקום המשתמש */
-.me { width: 22px; height: 22px; position: relative; }
+/* position: absolute – כמו כל Marker של MapLibre (פעם relative גבר על המחלקה של הספרייה, ובעברית הנקודה ישבה ~390 פיקסלים ימינה – מחוץ למסך) */
+.me { width: 22px; height: 22px; position: absolute; }
 .me-dot { position: absolute; inset: 0; border-radius: 50%; background: var(--blue); border: 3px solid #fff; box-shadow: 0 0 6px rgba(0,0,0,.4); }
 .me.poor .me-dot { background: #90a4ae; }
 .me-heading { display: none; position: absolute; left: 50%; top: -14px; transform: translateX(-50%);
