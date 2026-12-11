@@ -5186,7 +5186,7 @@
     });
   }
   const storyFileOf = new Map(); // id של מסלול סיפור → שם הקובץ (carmel-kelah)
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-gamzo', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid'];
+  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokef', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-gamzo', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid', 'shfela-gezer'];
   // מסלול בלי סיפור (v343, "תבנה את המסלולים שאוכל לראות אותם באפליקציה" – לפני שבונים סיפור): קובץ בלי `story`, עם `v`;
   // כשהסיפור נכתב – אותו id עם `story.v` גבוה יותר מחליף אותו
   // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
