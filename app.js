@@ -1980,6 +1980,8 @@
   let route = null;      // לחישובי מיקום (Geo.buildRoute)
   let active = null;     // { kind:'gpx'|'plan', segs:[{coords,c,h}], waypoints, name, text?, wps?, opts? }
   let prevAlong = null;
+  let locFrom = null;   // המקום הקודם (4 מ' ומעלה) – הכיוון שבו זזת, ל-Geo.locate
+  let turnsC = null, turnBadge = null, turnBuzz = new Set(); // הוראות הדרך בניווט (navTurns)
   let prof = null;       // פרופיל גובה
 
   // קטעים משותפים במפה מוזזים הצידה (קו לכל צבע); המסלול זז בדיוק כמו הקו בצבע שלו, כדי לשבת עליו.
@@ -2210,6 +2212,7 @@
 
   async function clearRoute() {
     route = active = prof = null;
+    turnsOff();
     await mapReady;
     syncRotate();
     map.getSource('route').setData(empty);
@@ -3352,7 +3355,7 @@
   setInterval(() => { if (!document.hidden && showingRoute() && !active.nav) condCheck(); }, 10 * 60e3);
   function beginNav(pos) {
     autoStop(); routeNote('');
-    active.nav = true; prevAlong = null; paceLog = null;
+    active.nav = true; prevAlong = null; locFrom = null; paceLog = null;
     syncRotate();
     db.set('active', active);
     startGps();
@@ -3365,6 +3368,8 @@
     else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
     enableOrientation().then((on) => { if (on && !compassMode && active?.nav) { compassMode = true; updateCompassIcon(); } });
     setDockOpen(false);
+    turnBuzz.clear();
+    ensureGraph().then(() => active?.nav && navTurnTick()); // הצמתים – מרשת השבילים (נבנית ברקע)
     updateStatus();
   }
   // ---------- כיול אישי: זמן התנועה בפועל (בלי עצירות) מול ההערכה, על הקטע שהלכת ----------
@@ -3407,6 +3412,7 @@
     setFollow(false);
     if (compassMode) { compassMode = false; map.rotateTo(0, { duration: 400 }); updateCompassIcon(); }
     setWalked(null);
+    turnsOff();
     stopGps(); // ה-GPS פועל רק בניווט (או אחרי לחיצה על "מיקום")
     renderRouteInfo();
   }
@@ -3543,6 +3549,7 @@
     graphStale.t = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => ensureGraph()), 3000);
   }
   function onGraphReady() {
+    if (active?.nav) navTurnTick();
     if (!plan) return;
     while (pendTaps.length) addPoint(snapWp(pendTaps.shift()));
     renderPlan();
@@ -5239,18 +5246,123 @@
     if (changed && dockMode() === 'lib') renderLibrary();
   })().catch(() => { /* ננסה בפתיחה הבאה */ });
 
+  // ---------- הוראות דרך בניווט (v363) ----------
+  // "פנה שמאלה בשביל השחור" – רק בנקודות החלטה (Turns.compute): החלפת סימון, צומת שבו הכיוון לא מובן מאליו (גם של
+  // דרכי עפר לא מסומנות), חזרה באותה דרך. בדוק – במקום שם המסלול: רחוק – "ממשיכים בשביל הירוק עוד 1.2 ק"מ", קרוב –
+  // חץ + סימון + "שמאלה לשביל השחור · בעוד 120 מ'"; על המפה – תג בנקודה הבאה בלבד; רטט 50 מ' לפני ובנקודה עצמה.
+  // הניסוחים – נבדקו מול קורא בלי ידע מוקדם ("עוד" מול "בעוד" – הבדל מבני: "ממשיכים … עוד X" / "… · בעוד X")
+  const TURN_NEAR = { walk: 150, bike: 300 }, TURN_HERE = 15;
+  const MARK_NAME = { '#e0262b': 'האדום', '#1f5bd8': 'הכחול', '#16a03a': 'הירוק', '#222222': 'השחור', '#f57c00': 'הכתום',
+    '#8e24aa': 'הסגול', '#e8b800': 'הצהוב', '#8d5524': 'החום', '#ffffff': 'הלבן', '#808080': 'האפור' };
+  function navTurns() {
+    if (!active || !route) return null;
+    const g = getGraph(); // לא מוכנה – מתחילה להיבנות, ובינתיים רק החלפות הסימון
+    if (turnsC && turnsC.segs === active.segs && turnsC.route === route && turnsC.g === g) return turnsC.r;
+    turnsC = { segs: active.segs, route, g, r: Turns.compute(active.segs, route, g) };
+    return turnsC.r;
+  }
+  // סימון השביל כמו על הסלע (לבן–צבע–לבן), או אייקון של סוג הדרך
+  function kindIcon(t) {
+    if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 12 16" aria-hidden="true"><rect x=".6" y=".6" width="10.8" height="14.8" rx="1.6" class="tm-w"/><rect x=".6" y="5.6" width="10.8" height="4.8" fill="${t.c}"/></svg>`;
+    const d = { track: '<path d="M5 21L14 3" stroke-dasharray="3.4 2.4"/><path d="M11 21L20 3" stroke-dasharray="0.1 2.4"/>',
+      path: '<path d="M7 21L17 3" stroke-dasharray="3 2.6"/>',
+      road: '<path d="M6 21L10 3M18 21L14 3"/><path d="M12 20v-2.5M12 13.3v-2.6M12 6.5V4"/>',
+      street: '<path d="M6 21L10 3M18 21L14 3"/>',
+      free: '<path d="M5 20c3-1 4-5 7-7.5S16 7 19 4" stroke-dasharray="0.1 3"/>' }[t.k] || '';
+    return `<svg class="tk" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  }
+  const ARROWS = {
+    straight: '<path d="M12 21V4"/><path d="M7 9l5-5 5 5"/>',
+    slight: '<path d="M9 21v-7l8-8"/><path d="M11.5 6H17v5.5"/>',
+    turn: '<path d="M7 21v-7a4 4 0 0 1 4-4h9"/><path d="M16 6l4 4-4 4"/>',
+    sharp: '<path d="M8 21V5l9 10"/><path d="M17 9.5V15h-5.5"/>',
+    u: '<path d="M16 21V10a4 4 0 0 0-8 0v7"/><path d="M4.5 13.5L8 17l3.5-3.5"/>',
+  };
+  const turnArrow = (x) => { const dir = Turns.dirOf(x); return `<svg class="ta${x.turn < 0 && dir !== 'u' && dir !== 'straight' ? ' l' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ARROWS[dir]}</svg>`; };
+  const markName = (c) => 'שביל ' + (MARK_NAME[c] || 'המסומן');
+  // "לשביל השחור" / "בשביל השחור"
+  function kindWord(t, pre) {
+    if (t.k === 'mark') return pre + markName(t.c);
+    return pre + { track: 'דרך העפר', path: pre === 'ל' ? 'שביל לא מסומן' : 'שביל', road: 'כביש', street: 'רחוב' }[t.k];
+  }
+  const sameKind = (a, b) => a.k === b.k && (a.k !== 'mark' || a.c === b.c);
+  function turnText(x) {
+    if (x.u) return 'חוזרים באותה דרך';
+    const dir = Turns.dirOf(x), side = x.turn > 0 ? 'ימינה' : 'שמאלה';
+    const w = dir === 'straight' ? 'ישר' : dir === 'slight' ? 'קצת ' + side : dir === 'sharp' ? 'חד ' + side : side;
+    if (x.to.k === 'free') return w + ', הליכה בלי שביל';
+    if (sameKind(x.from, x.to)) return 'בצומת – ' + w + ' ' + kindWord(x.to, 'ב');
+    return (dir === 'straight' ? 'ישר, עוברים ' : w + ' ') + kindWord(x.to, 'ל');
+  }
+  // השורה בדוק (בניווט, במקום השם): null – אין מה להראות (עוד לא ידוע איפה אתה במסלול)
+  function turnLine() {
+    if (!active?.nav || prevAlong == null) return null;
+    const T = navTurns();
+    if (!T) return null;
+    const bike = !!active.opts?.bike;
+    const i = T.list.findIndex((x) => x.at > prevAlong - TURN_HERE);
+    const x = i >= 0 ? T.list[i] : null, d = x ? Math.max(0, x.at - prevAlong) : 0;
+    if (x && d <= TURN_NEAR[bike ? 'bike' : 'walk'])
+      return { i, x, d, html: turnArrow(x) + kindIcon(x.u ? x.from : x.to) + `<span class="tt">${turnText(x)} · ${d <= TURN_HERE ? 'כאן' : 'בעוד ' + Geo.fmtDist(Math.round(d / 10) * 10)}</span>` };
+    const cur = T.kindAt(prevAlong + 1);
+    const inW = cur.k === 'free' ? 'בלי שביל' : kindWord(cur, 'ב');
+    if (x) return { i, x, d, html: kindIcon(cur) + `<span class="tt">ממשיכים ${inW} עוד ${turnDist(d)}</span>` };
+    const left = Math.max(0, route.total - prevAlong);
+    return { i: -1, x: null, d: left, html: kindIcon(cur) + `<span class="tt">עד הסוף ${inW} · ${turnDist(left)}</span>` };
+  }
+  // מרחק עגול: עד ק"מ – ב-50 מ', מעבר – ספרה אחת אחרי הנקודה ("1.9 ק"מ")
+  const turnDist = (d) => (d < 950 ? `${Math.round(d / 50) * 50 || 50} מ'` : `${(Math.round(d / 100) / 10).toFixed(1)} ק"מ`);
+  // בכל עדכון מיקום בניווט: השורה, התג על המפה והרטט
+  function navTurnTick() {
+    const L = active?.nav ? turnLine() : null;
+    const el = $('ri-turn');
+    if (el) {
+      el.hidden = !L; $('ri-name').hidden = !!L;
+      if (L && el.dataset.h !== L.html) { el.innerHTML = L.html; el.dataset.h = L.html; }
+    }
+    // התג על המפה – בנקודת ההחלטה הבאה בלבד (גם כשהיא רחוקה – רואים איפה מתחלפים)
+    const x = L?.x;
+    if (!x) { turnBadge?.remove(); turnBadge = null; return; }
+    const html = turnArrow(x) + kindIcon(x.u ? x.from : x.to);
+    if (!turnBadge) {
+      const b = document.createElement('div');
+      b.className = 'turn-badge';
+      turnBadge = new maplibregl.Marker({ element: b, anchor: 'bottom', offset: [0, -4] }).setLngLat(x.p).addTo(map);
+    }
+    const b = turnBadge.getElement();
+    if (b.dataset.h !== html) { b.innerHTML = html; b.dataset.h = html; }
+    turnBadge.setLngLat(x.p);
+    // רטט: 50 מ' לפני (שתי פעימות) ובנקודה עצמה (ארוכה) – פעם אחת לכל אחת
+    if (document.hidden) return;
+    for (const [k, lim, pat] of [['n', 50, [70, 80, 70]], ['h', 12, [220]]]) {
+      const key = L.i + k + Math.round(x.at);
+      if (L.d <= lim && !turnBuzz.has(key)) {
+        turnBuzz.add(key);
+        if (k === 'n' && L.d <= 12) continue; // הגעת ישר לנקודה – רק הרטט שלה
+        try { navigator.vibrate?.(pat); } catch { /* ignore */ }
+      }
+    }
+  }
+  function turnsOff() {
+    turnBadge?.remove(); turnBadge = null; turnBuzz.clear();
+    const el = $('ri-turn');
+    if (el) { el.hidden = true; $('ri-name').hidden = false; }
+  }
+
   // ---------- מיקום ביחס למסלול ----------
   function updateStatus() {
     if (!route || route.pts.length < 2) return;
     // ההתקדמות נמדדת רק בניווט – מתחילה מהמקום שבו יצאת לדרך
     if (lastPos && active?.nav) {
-      const r = Geo.locate(route, lastPos.p, prevAlong);
+      const r = Geo.locate(route, lastPos.p, prevAlong, locFrom);
+      if (!locFrom || prevAlong == null || Geo.haversine(locFrom, lastPos.p) >= 4) locFrom = lastPos.p;
       prevAlong = r.along;
       setWalked(r.along);
       logPace(r.along);
       storyArrive(lastPos.p);
     }
     renderRouteInfo();
+    navTurnTick();
   }
 
   // ---------- כפתורים ותפריט ----------

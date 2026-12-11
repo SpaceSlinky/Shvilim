@@ -62,7 +62,7 @@
    * prevAlong – ההתקדמות הקודמת; משמש להעדפת הקטע הנכון כשהמסלול חוזר על עצמו.
    * מחזיר { off: מטרים מהמסלול, along: מטרים שנעשו לאורך המסלול, point: [lon,lat] }
    */
-  function locate(route, p, prevAlong) {
+  function locate(route, p, prevAlong, from = null) {
     const { pts, cum, breaks } = route;
     if (pts.length < 2) return null;
     const kx = Math.cos(rad(p[1])) * 111320;
@@ -80,14 +80,30 @@
       const cx = ax + t * dx, cy = ay + t * dy;
       const d = Math.hypot(cx, cy);
       const along = cum[i - 1] + t * (cum[i] - cum[i - 1]);
-      cands.push({ d, along, i, t });
+      cands.push({ d, along, i, t, dx, dy });
       if (d < best) best = d;
     }
     // כמה מקומות במסלול קרובים (מסלול שחוזר לאותה נקודה): בהתחלה – המוקדם שבהם; אחר כך – הקרוב להתקדמות הקודמת
-    const near = cands.filter((c) => c.d <= best + 25);
+    // כל מעבר של המסלול במקום (קטעים רצופים) – פעם אחת, בנקודה הקרובה שלו (v363; פעם כל קטע לחוד: הקטע הקודם באותו
+    // מעבר, עד 25 מ' משם, "ניצח" כי הוא קרוב להתקדמות הקודמת – וההתקדמות פיגרה עד שהתרחקת מהפינה)
+    const near = [];
+    for (const c of cands) {
+      if (c.d > best + 25) continue;
+      const last = near[near.length - 1];
+      if (last && last.i === c.i - 1 && !breaks.has(c.i)) { if (c.d < last.c.d) last.c = c; last.i = c.i; continue; }
+      near.push({ i: c.i, c });
+    }
+    for (let k = 0; k < near.length; k++) near[k] = near[k].c;
+    // הקרוב להתקדמות הקודמת – וקדימה עדיף: בהלוך-חזור, כשחוזרים, ההלוך והחזור באותו מרחק ממנה (v363; פעם בתיקו –
+    // ההלוך, וההתקדמות "חזרה אחורה" לאורך כל הדרך חזרה). אחורה – רק כשבאמת קרוב יותר (רעש של ה-GPS)
+    // ועוד: הכיוון שבו זזת (מהמקום הקודם, 4 מ' ומעלה) – מעבר שהולך הפוך ממך לא נבחר (בקצה של הלוך-חזור שני המעברים
+    // כמעט באותו מרחק מההתקדמות, וההתקדמות נתקעה בהלוך)
+    let mx = 0, my = 0;
+    if (from && haversine(from, p) >= 4) { mx = (p[0] - from[0]) * kx; my = (p[1] - from[1]) * ky; }
+    const gap = (c) => (c.along >= prevAlong ? c.along - prevAlong : (prevAlong - c.along) * 1.5 + 5) + ((mx || my) && c.dx * mx + c.dy * my < 0 ? 40 : 0);
     const pick = prevAlong == null
       ? near.reduce((a, b) => (b.along < a.along ? b : a))
-      : near.reduce((a, b) => (Math.abs(b.along - prevAlong) < Math.abs(a.along - prevAlong) ? b : a));
+      : near.reduce((a, b) => (gap(b) < gap(a) ? b : a));
     const a = pts[pick.i - 1], b = pts[pick.i];
     return {
       off: pick.d,

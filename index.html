@@ -88,7 +88,7 @@
     <section data-mode="route" hidden>
       <button class="grip" id="r-grip" aria-label="גרף"></button>
       <!-- הכותרת – לבד בשורה (מקום לשם מלא); נגיעה/גרירה – הגרף -->
-      <div class="r-title-row"><b id="ri-name"></b></div>
+      <div class="r-title-row"><b id="ri-name"></b><span id="ri-turn" class="ri-turn" hidden></span></div>
       <!-- הודעה קטנה מתחת לשם (רחוק מהמסלול / אין מיקום) – נעלמת לבד; המקום שמור מראש בתצוגה, כדי שהדוק לא יקפוץ -->
       <div id="r-note" class="r-note"></div>
       <!-- שורת אייקונים (בלי רקע): יציאה (חזרה לרשימה; בניווט – עצירה) · ✦ הסיפור · ✎ עריכה; בקצה – הקצב,
@@ -202,6 +202,7 @@
   <script src="router.js"></script>
   <script src="elev.js"></script>
   <script src="cam.js"></script>
+  <script src="turns.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
