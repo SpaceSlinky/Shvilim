@@ -5263,7 +5263,7 @@
   }
   // סימון השביל כמו על הסלע – שלושה פסים מאונכים, לבן–צבע–לבן (v364, "כל סימון הצבעים מסומנים בשטח כפסים מאונכים"), או אייקון של סוג הדרך
   function kindIcon(t) {
-    if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 20 12" aria-hidden="true"><rect x=".6" y=".6" width="18.8" height="10.8" rx="1.6" class="tm-w"/><rect x="7" y=".6" width="6" height="10.8" fill="${t.c}"/></svg>`;
+    if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 15 17" aria-hidden="true"><rect x=".6" y=".6" width="13.8" height="15.8" rx="1.6" class="tm-w"/><rect x="5" y=".6" width="5" height="15.8" fill="${t.c}"/></svg>`;
     const d = { track: '<path d="M5 21L14 3" stroke-dasharray="3.4 2.4"/><path d="M11 21L20 3" stroke-dasharray="0.1 2.4"/>',
       path: '<path d="M7 21L17 3" stroke-dasharray="3 2.6"/>',
       road: '<path d="M6 21L10 3M18 21L14 3"/><path d="M12 20v-2.5M12 13.3v-2.6M12 6.5V4"/>',
