@@ -5831,6 +5831,7 @@
     for (const id of ['ov-border', 'ovh-border']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', borderCol);
     map.setPaintProperty('sat-top', 'raster-opacity', over);
     applyLabels();
+    tuneSat();
     for (const [g, ids] of Object.entries(GROUPS))
       for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis(layerPrefs[g] && (!LABELS.has(id) || layerPrefs.labels)));
     map.setLayoutProperty('dim', 'visibility', vis(dimValue() > 0)); // גם בשיטוט – השלב העליון של הסליידר
@@ -5875,13 +5876,23 @@
     ['muw', T_ROUTE, 'line-width', 'x'], ['muw', T_ROUTE, 'line-offset', 'x'], ['muc', ['route-casing', 'scrub-glow-casing'], 'line-width', 'x'],
     ['mgw', T_GRID, 'line-width', 'x'], ['mgo', T_GRID, 'line-opacity', 'x'],
     ['mew', ['env-line'], 'line-width', 'x'], ['meo', ['env-fill'], 'fill-opacity', 'x'],
+    // v381 ("במצב בהיר על תצלום לווין לא רואים את משבצות המפות שירדו… שליטה בהדרגה עם הסליידר"): המפות השמורות על
+    // תצלום – ההשפעה גדלה עם הסליידר (satParts().under: 0 על המפה, 1 תצלום מלא מתחת/רק תצלום; `TUNE_SAT`)
+    ['meso', ['env-fill'], 'fill-opacity', 'x'], ['mesw', ['env-line'], 'line-width', 'x'],
+    ['mesL', ['env-fill'], 'fill-color', 'L'], ['mesL', ['env-line', 'env-grid'], 'line-color', 'L'],
+    // בהירות התצלום בזום הכי רחוק (כל הארץ) – חוזרת לרגילה עד זום 9 (`FAR_Z`)
+    ['mfar', ['base-sat', 'sat-top'], 'raster-brightness-max', 'f'],
   ];
+  const TUNE_SAT = new Set(['meso', 'mesw', 'mesL']), FAR_Z = [7, 9];
   // ההחלטות (1.12, מלשונית "מפה"): הבסיס לכל תמה – ×1 / 0 בערכת הפיתוח = מה שכאן. בלילה: כל הקווים דקים יותר, גבול הארץ
   // דק, שקוף ובהיר, קו החוף דק, שבילים מסומנים דקים עם מסגרת דקה ושקופה יותר, מסגרת המסלול דקה, ומפות שמורות עדינות
   const TUNE_BASE = {
     // v307 ("השבילים בתמה הכהה הם הנכונים… הכל קופץ בעובי"): העוביים כמו בלילה – רק הצבעים והשקיפויות לפי התמה
     // 11.12 (ביום): שבילים לא מסומנים בהירים יותר (+0.2), הגריד ×1.2 ושקיפות ×2.1, קו המפות השמורות ×2 (0.7 → 1.4), המילוי ×0.6 (0.35 → 0.21)
-    light: { mw: 0.5, mbw: 0.7, mcw: 0.55, mtw: 0.7, mtc: 0.85, muc: 0.8, mew: 1.4, meo: 0.21, mpL: 0.2, mgw: 1.2, mgo: 2.1 },
+    // 12.12 (v381, ביום על תצלום – "לא רואים את משבצות המפות שירדו"): המשבצות בירוק בהיר, מילוי ×2.5 וקו ×1.5 – בהדרגה
+    // עם הסליידר (TUNE_SAT); והתצלום בזום הכי רחוק מעט כהה (×0.9, חוזר לרגיל עד זום 9)
+    light: { mw: 0.5, mbw: 0.7, mcw: 0.55, mtw: 0.7, mtc: 0.85, muc: 0.8, mew: 1.4, meo: 0.21, mpL: 0.2, mgw: 1.2, mgo: 2.1,
+      meso: 2.5, mesw: 1.5, mesL: 0.25, mfar: 0.9 },
     // 7.12: בלילה הגריד ×2, קו המפות השמורות ×3.5 (0.7 → 2.45), המילוי ×1.5 (0.35 → 0.525)
     dark: { mw: 0.5, mbw: 0.7, mbo: 0.7, mbL: 1, mcw: 0.55, mtw: 0.7, mtc: 0.85, mto: 0.75, muc: 0.8, mew: 2.45, meo: 0.525, mgw: 2 },
   };
@@ -5893,11 +5904,11 @@
     const out = {};
     for (const k of new Set([...Object.keys(b), ...Object.keys(t)])) {
       if (!T_KIND[k]) continue;
-      out[k] = T_KIND[k] === 'x' ? (b[k] ?? 1) * (t[k] ?? 1) : (b[k] ?? 0) + (t[k] ?? 0);
+      out[k] = T_KIND[k] !== 'L' ? (b[k] ?? 1) * (t[k] ?? 1) : (b[k] ?? 0) + (t[k] ?? 0);
     }
     return out;
   }
-  const T_DEF = { 'line-width': 1, 'line-opacity': 1, 'fill-opacity': 1, 'text-size': 16 };
+  const T_DEF = { 'line-width': 1, 'line-opacity': 1, 'fill-opacity': 1, 'text-size': 16, 'raster-brightness-max': 1 };
   const isZoomIn = (x) => Array.isArray(x) && x[0] === 'zoom';
   // מכפיל ערך/ביטוי: בביטוי זום – כל אחת מהתוצאות (ביטוי זום חייב להישאר בראש); שקיפות – לא מעבר ל-1
   function scaleExpr(e, k, max) {
@@ -5940,16 +5951,19 @@
   };
   function tunedValue(id, prop, base) {
     const t = tuneVals();
-    let k = 1, d = 0;
+    let k = 1, d = 0, far = 1;
+    const u = satParts().under;
     for (const [key, ids, p, kind] of TUNE) {
       if (p !== prop || (ids ? !ids.includes(id) : map.getLayer(id)?.type !== 'line')) continue;
-      const v = t[key];
+      let v = t[key];
       if (v == null) continue;
-      if (kind === 'x') k *= v; else d += v;
+      if (TUNE_SAT.has(key)) v = kind === 'L' ? v * u : 1 + (v - 1) * u; // בהדרגה עם הסליידר
+      if (kind === 'x') k *= v; else if (kind === 'f') far *= v; else d += v;
     }
     let v = base;
     if (k !== 1 && (v != null || T_DEF[prop] != null)) v = scaleExpr(v ?? T_DEF[prop], k, /opacity/.test(prop) ? 1 : 0);
     if (d) v = shiftColor(v, d);
+    if (far !== 1 && typeof (v ?? T_DEF[prop]) === 'number') { const b0 = v ?? T_DEF[prop]; v = ['interpolate', ['linear'], ['zoom'], FAR_Z[0], b0 * far, FAR_Z[1], b0]; }
     return v;
   }
   const rawPaint = map.setPaintProperty.bind(map), rawLayout = map.setLayoutProperty.bind(map);
@@ -5970,6 +5984,18 @@
     for (const key of tuneKeys) {
       const [id, prop] = key.split('|');
       if (!tuneBase.has(key)) tuneBase.set(key, prop === 'text-size' ? map.getLayoutProperty(id, prop) : map.getPaintProperty(id, prop));
+      try { setTuned(id, prop, tunedValue(id, prop, tuneBase.get(key))); } catch (e) { console.warn('tune', key, e.message); }
+    }
+  }
+  // הסליידר זז – רק השכבות שהכיוונון שלהן תלוי בו (TUNE_SAT)
+  let tuneU = -1;
+  function tuneSat() {
+    const u = satParts().under;
+    if (u === tuneU || !tuneKeys) return;
+    tuneU = u;
+    const ids = new Set(TUNE.filter(([key]) => TUNE_SAT.has(key)).flatMap(([, l, p]) => l.map((id) => id + '|' + p)));
+    for (const key of ids) if (tuneKeys.has(key)) {
+      const [id, prop] = key.split('|');
       try { setTuned(id, prop, tunedValue(id, prop, tuneBase.get(key))); } catch (e) { console.warn('tune', key, e.message); }
     }
   }
