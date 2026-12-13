@@ -551,6 +551,9 @@ html.ui-dark body .cat { border-bottom-color: var(--div); }
 .tgrp button:first-child { width: 72px; }
 .tgrp button:last-child { width: 72px; }
 .tgrp button:only-child { width: 78px; }
+/* כפתורי טקסט ("מסלול חדש", "הוספת קטגוריה"; v384) – רוחב לפי הטקסט הארוך, שווה בקבוצה */
+.tgrp.txtg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.tgrp button.txt, .tgrp button.txt:first-child, .tgrp button.txt:last-child, .tgrp button.txt:only-child { width: auto; justify-content: center; padding: 13px 20px; font-size: 15px; line-height: 1.2; }
 .tgrp button.primary { background: var(--acc-fill); color: #fff; border: 0; }
 html.ui-dark body .tgrp button.primary { background: var(--acc-fill); color: #fff; }
 .tgrp button:disabled { opacity: 1; color: #9aa3a0; }

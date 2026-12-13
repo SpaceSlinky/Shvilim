@@ -4521,7 +4521,9 @@
     const grp = () => tools.appendChild(el('div', 'tgrp'));
     const btn = (g, ico, label, fn, cls = '') => {
       const b = el('button', cls);
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[ico]}</svg><span></span>`;
+      // בלי אייקון – כפתור טקסט (v384, "במקום אייקונים: 'מסלול חדש', 'הוספת קטגוריה'")
+      b.innerHTML = ico ? `<svg viewBox="0 0 24 24">${ICON[ico]}</svg><span></span>` : '<span></span>';
+      if (!ico) { b.classList.add('txt'); g.classList.add('txtg'); }
       b.querySelector('span').textContent = label;
       b.addEventListener('click', fn);
       g.appendChild(b);
@@ -4542,8 +4544,8 @@
       clearSel(); renderLibrary();
     }, 'danger');
     const cf = ctxFolder(lib);
-    const addRoute = (g) => { btn(g, 'add', 'מסלול', () => { clearSel(); startPlan(cf ? { folder: cf } : undefined); }).title = cf ? `מסלול חדש ב"${cf}"` : 'מסלול חדש'; };
-    const addCatBtn = (g) => btn(g, 'cat', 'קטגוריה', () => addCat(cats));
+    const addRoute = (g) => { btn(g, null, 'מסלול חדש', () => { clearSel(); startPlan(cf ? { folder: cf } : undefined); }).title = cf ? `מסלול חדש ב"${cf}"` : 'מסלול חדש'; };
+    const addCatBtn = (g) => btn(g, null, 'הוספת קטגוריה', () => addCat(cats));
     if (r) {
       const g1 = grp();
       // בלי "פתח" (נגיעה שנייה / כפולה פותחת) ובלי "מסלול": "עריכה" פותחת את המסלול לעריכה – הדרך והשם (בדוק);
