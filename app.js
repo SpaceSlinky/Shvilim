@@ -5173,14 +5173,14 @@
   };
   const sheetEase = bezier(.16, 1, .3, 1);
   const rInfo = $('r-info'), sGrip = sheet.querySelector('.ss-grip');
-  const bk = { p: 1, sT: 0, sB: 0, Hc: 0, rad: '0px', raf: 0 };
+  const bk = { p: 1, sT: 0, sB: 0, Hc: 0, rad: 0, raf: 0 };
   // מודדים כשהספר עוד סגור (p = 1, הדוק מלא) או פתוח (p = 0) – מה שמתקפל = כל הגובה של #r-info
   function bookMeasure() {
     bk.Hc = rInfo.scrollHeight;
     const H1 = dockEl.offsetHeight - rInfo.offsetHeight; // הדוק המקופל
     sheet.style.bottom = `calc(var(--dock-gap) + ${H1 + 8}px)`;
     const sr = sheet.getBoundingClientRect();
-    bk.sT = sr.top; bk.sB = sr.bottom; bk.rad = getComputedStyle(sheet).borderTopLeftRadius;
+    sheet.style.borderRadius = ''; bk.sT = sr.top; bk.sB = sr.bottom; bk.rad = parseFloat(getComputedStyle(sheet).borderTopLeftRadius) || 0;
   }
   function bookApply(p) {
     bk.p = p;
@@ -5192,7 +5192,11 @@
     // והתוכן דהה פנימה; "צריך להרגיש כמו משטח שעולה למעלה בזמן שהדוק יורד")
     const sh = p * Math.max(0, sB - Hc - sT);
     sheet.style.transform = sh ? `translateY(${sh}px)` : '';
-    sheet.style.clipPath = `inset(0px 0px ${sh + p * Hc}px 0px round ${rad})`;
+    // הפינות – גלולה שהרדיוס שלה קטן עם הגובה שנראה (v388, "שינוי רדיוס הגלולה ולא חיתוך של הרדיוס"): פעם רק החלון
+    // נחתך, והפינות העליונות (ברדיוס המלא) נקטעו בקו ישר כשנראה רק פס דק מהספר
+    const vis = Math.max(0, sB - sT - sh - p * Hc), r = Math.min(rad, vis / 2);
+    sheet.style.borderRadius = r < rad ? r + 'px' : '';
+    sheet.style.clipPath = `inset(0px 0px ${sh + p * Hc}px 0px round ${r}px)`;
   }
   // מניע את p אל היעד – רציף מהמקום שבו הוא (גם באמצע משיכה או הנפשה הפוכה)
   function bookAnim(to, done) {
@@ -5252,7 +5256,7 @@
   function bookReset() {
     cancelAnimationFrame(bk.raf); bk.raf = 0; bk.p = 1;
     rInfo.style.height = ''; rInfo.style.opacity = '';
-    sheet.style.clipPath = ''; sheet.style.bottom = ''; sheet.style.transform = '';
+    sheet.style.clipPath = ''; sheet.style.bottom = ''; sheet.style.transform = ''; sheet.style.borderRadius = '';
   }
   function closeSheet(now = false) {
     if (!sheetOpen() || (sheetClosing && !now)) return;
