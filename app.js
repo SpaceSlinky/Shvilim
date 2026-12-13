@@ -4079,7 +4079,7 @@
     };
     setTimeout(next, 30);
   }
-  const PLAN_MIN_Z = 10.6, PLAN_TAP_Z = 12.5; // מ-10.6 כל סוגי השבילים והדרכים כבר מלאים (FADES); הנגיעה מרחוק מקרבת ל-12.5
+  const PLAN_MIN_Z = 10.6, PLAN_TAP_Z = 10.8; // מ-10.6 כל סוגי השבילים והדרכים כבר מלאים (FADES); הנגיעה מרחוק מקרבת רק עד שרואים אותם (v392; פעם 12.5 – משבצת אחת)
   map.on('movestart', (e) => { if (e.originalEvent) closeWpMenu(); });
   map.on('click', (e) => {
     if (!plan) return;
@@ -4088,7 +4088,7 @@
     // מסלול – רק על מפה שהורדה (v391, "וכמובן רק במקומות שיש מפות שירדו"); ביטול – רק כשאין עדיין נקודות (אחרת ימחק את העבודה)
     if (!savedAt(p[0], p[1])) return toast(plan.wps.length ? 'אפשר לסמן רק על משבצות שהורדו' : 'המשבצת הזו עוד לא הורדה · להורדה: ביטול ונגיעה במשבצת', plan.wps.length ? 3000 : 4500);
     // מרחוק – קודם מתקרבים לזום שבו רואים את כל סוגי השבילים, ורק אז מסמנים (v391, "בנגיעה הראשונה, קודם יתבצע זום אין")
-    if (map.getZoom() < PLAN_MIN_Z) { map.easeTo({ center: e.lngLat, zoom: PLAN_TAP_Z, duration: 900, easing: SOFT }); return; }
+    if (map.getZoom() < PLAN_MIN_Z) { map.easeTo({ around: e.lngLat, zoom: PLAN_TAP_Z, duration: 1600, easing: SOFT }); return; }
     // רשת השבילים עוד נבנית – הנגיעה מחכה לה (ואז נצמדת לשביל כרגיל)
     if (plan.opts.snap && !getGraph()) { pendTaps.push(p); toast('מכין את רשת השבילים…', 1500); return; }
     addPoint(snapWp(p));
