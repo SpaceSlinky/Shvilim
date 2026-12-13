@@ -5343,12 +5343,15 @@
     });
   }
   const storyFileOf = new Map(); // id של מסלול סיפור → שם הקובץ (carmel-kelah)
-  const STORY_FILES = ['carmel-kelah', 'carmel-maarot', 'carmel-oren', 'carmel-muhraka', 'carmel-siach', 'carmel-galim', 'carmel-shokefv', 'carmel-rakefet', 'menashe-ramatshofet', 'menashe-einshofet', 'sharon-poleg', 'sharon-alexander', 'sharon-hofhasharon', 'sharon-hadera', 'benshemen-monks', 'benshemen-natuf', 'benshemen-hadid', 'shfela-gezer', 'carmel-yagur', 'carmel-etzba', 'carmel-ofer'];
+  const STORY_FILES = ['carmel-shokefv', 'sharon-hofhasharon', 'carmel-yagur', 'carmel-etzba', 'carmel-ofer'];
   // מסלול בלי סיפור (v343, "תבנה את המסלולים שאוכל לראות אותם באפליקציה" – לפני שבונים סיפור): קובץ בלי `story`, עם `v`;
   // כשהסיפור נכתב – אותו id עם `story.v` גבוה יותר מחליף אותו
   // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
   // v382: הר שוקף – "כמו חרבת רקית רק פחות מוצלח… בדרך חזור עוברים בדרך עפר לרכבים. לא טבע"
-  const STORY_RETIRED = [1000013, 1000019, 1000017, 1000007];
+  // v385: "תמחק את כל המסלולים שלא עוברים לפחות 80% בשביל טבע צר" – 16 מסלולים (לפי `roadMix`: נשארו רק 80%+ "בטבע")
+  const STORY_RETIRED = [1000013, 1000019, 1000017, 1000007, 1000001, 1000002, 1000003, 1000004, 1000005, 1000006, 1000009, 1000010, 1000011, 1000012, 1000014, 1000016, 1000018, 1000020, 1000021, 1000022];
+  // הקטגוריות שהתרוקנו מזה – נמחקות, פעם אחת ורק אם ריקות (localStorage `retire385`)
+  const RETIRED_CATS = ['רמות מנשה', 'יער בן שמן', 'השפלה'];
   // מסלולי סיפור בכרמל (stories/*.json) – כל אחד נכנס לרשימת המסלולים פעם אחת, בקטגוריה "הכרמל" (מחיקה – לא חוזר;
   // localStorage `story:<id>`, ולכלח – `storyDemo1` הישן); גרסה חדשה של סיפור (`story.v`) מחליפה את הישנה במסלול השמור
   // (אותו id) – בלי לגעת בקטגוריה ובסדר. כלח, שנכנס פעם בלי קטגוריה, עובר פעם אחת ל"הכרמל" (`storyCat`)
@@ -5399,6 +5402,11 @@
       if (STORY_RETIRED.includes(r.id) && (r.story || r.v) && !r.wps && !(active && (active.libId === r.id || active.id === r.id))) { lib.splice(k, 1); changed = true; }
     }
     if (changed) await db.set('library', lib);
+    if (!localStorage.getItem('retire385')) {
+      const cats = await catLoad(), keepC = cats.filter((c) => !RETIRED_CATS.includes(c) || lib.some((r) => r.folder === c));
+      if (keepC.length !== cats.length) { await db.set('folders', keepC); changed = true; }
+      localStorage.setItem('retire385', '1');
+    }
     for (const j of files) if (j) localStorage.setItem(j.id === 1000001 ? 'storyDemo1' : 'story:' + j.id, '1');
     localStorage.setItem('storyCat', '1');
     if (changed && dockMode() === 'lib') renderLibrary();
