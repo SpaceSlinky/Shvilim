@@ -139,11 +139,12 @@
   // הנקודה והשם מרחוק – מלאים עד 8.6, נעלמים עד 9.2 (בדיוק כשהמעטפת והשם בתוכה מופיעים)
   const ENV_FADE = (max) => ['interpolate', ['linear'], ['zoom'], 10.4, max, 11.2, 0]; // נשארת עוד קצת (פעם 9.6–10.4)
   const FADES = { // שכבה: [מתחיל להופיע, מלא] – מיד אחרי השבילים המסומנים, כל שכבה 0.2 זום אחרי הקודמת
-    'trail-casing': [9.2, 9.8], trail: [9.2, 9.8], // השבילים המסומנים – ראשונים, כבר כשרואים כמה משבצות
-    track: [9.4, 10], bike: [9.4, 10], 'path-bike': [9.4, 10],
-    water: [9.6, 10.2], 'medium-casing': [9.6, 10.2], medium: [9.6, 10.2], 'major-casing': [9.6, 10.2], major: [9.6, 10.2],
-    path: [9.8, 10.4],
-    'minor-casing': [10, 10.6], minor: [10, 10.6],
+    // v393: אותן הדרגות, 0.8 זום מוקדם יותר (פעם 9.2–10.6) – השבילים המסומנים יחד עם הגריד של המשבצות (8.4)
+    'trail-casing': [8.4, 9], trail: [8.4, 9], // השבילים המסומנים – ראשונים, כבר כשרואים כמה משבצות
+    track: [8.6, 9.2], bike: [8.6, 9.2], 'path-bike': [8.6, 9.2],
+    water: [8.8, 9.4], 'medium-casing': [8.8, 9.4], medium: [8.8, 9.4], 'major-casing': [8.8, 9.4], major: [8.8, 9.4],
+    path: [9, 9.6],
+    'minor-casing': [9.2, 9.8], minor: [9.2, 9.8],
   };
   const style = {
     version: 8,
@@ -375,7 +376,7 @@
   style.sources['overview-hi'] = { type: 'geojson', data: empty };
   style.sources['ov-cities'] = { type: 'geojson', data: empty };
   // המפות שהורדו – אריחים וקטוריים שנבנו בטלפון (vt-worker.js) ונשמרו; המפה מבקשת svt://z/x/y (למטה)
-  style.sources.osm = { type: 'vector', tiles: ['svt://{z}/{x}/{y}'], minzoom: 9, maxzoom: 14, attribution: '© OpenStreetMap' };
+  style.sources.osm = { type: 'vector', tiles: ['svt://{z}/{x}/{y}'], minzoom: 8, maxzoom: 14, attribution: '© OpenStreetMap' };
   for (const l of style.layers) if (l.source === 'osm') l['source-layer'] = 'osm';
   for (const l of style.layers) {
     const f = FADES[l.id];
@@ -507,18 +508,22 @@
   // לכל משבצת: `vt<גרסה>:i_j` = { idx: {"z/x/y": [offset, length]}, buf }. המפה מבקשת svt://z/x/y; אריח שחוצה כמה
   // משבצות – החלקים מאוחדים (mergeTiles, ברמת ה-protobuf, בלי לפענח גאומטריה). פעם: GeoJSON שהמפה עיבדה וחתכה בעצמה
   // בכל כניסה לאזור – שניות בטלפון; עכשיו האריחים מוכנים. (הנתונים הגולמיים `cell:` נשארים – ניתוב, חיפוש, מידע.)
-  const VT_KEY = Display.VT_KEY;
+  const VT_KEY = Display.VT_KEY, VT_LO = Display.VT_LO, VT_OLD = Display.VT_OLD;
   const vtKnown = new Set(); // משבצות שיש להן אריחים
-  const vtCells = new Map(); // משבצת → Promise<{idx, buf}> – נטען בבקשה הראשונה, ושומרים עד 40 אחרונות
+  const vtOld = new Set(); // משבצות שיש להן רק אריחים מהגרסה הקודמת – מוצגים עד שהחדשים נבנים (המפה לא מתרוקנת)
+  const vtCells = new Map(); // רשומה → Promise<{idx, buf}> – נטען בבקשה הראשונה, ושומרים עד 40 אחרונות (הקטנות – 400)
   let vtReadyRes;
   const vtReady = new Promise((r) => (vtReadyRes = r));
+  const vtLo = new Map();
   function vtLoad(k) {
-    if (vtCells.has(k)) { const p = vtCells.get(k); vtCells.delete(k); vtCells.set(k, p); return p; } // אחרון בשימוש – לסוף
-    const p = db.get(VT_KEY + k).catch(() => null);
-    vtCells.set(k, p);
-    while (vtCells.size > 40) vtCells.delete(vtCells.keys().next().value);
+    const m = k.startsWith(VT_LO) ? vtLo : vtCells, max = m === vtLo ? 400 : 40;
+    if (m.has(k)) { const p = m.get(k); m.delete(k); m.set(k, p); return p; } // אחרון בשימוש – לסוף
+    const p = db.get(k).catch(() => null);
+    m.set(k, p);
+    while (m.size > max) m.delete(m.keys().next().value);
     return p;
   }
+  const vtForget = (k) => { vtCells.delete(VT_KEY + k); vtCells.delete(VT_OLD + k); vtLo.delete(VT_LO + k); };
   // איחוד אריחי pbf עם שכבה באותו שם: המפתחות והערכים של כל חלק נוספים לסוף, וה-tags של הישויות מוזזים בהתאם
   function mergeTiles(bufs) {
     if (bufs.length === 1) return bufs[0];
@@ -593,7 +598,7 @@
     const lon = (xx) => (xx / n) * 360 - 180, lat = (yy) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * yy) / n))) * 180) / Math.PI;
     const b = [lon(x) - pad, lat(y + 1) - pad, lon(x + 1) + pad, lat(y) + pad];
     const keys = [];
-    for (let i = Math.floor(b[0] / 0.1); i <= Math.floor(b[2] / 0.1); i++) for (let j = Math.floor(b[1] / 0.1); j <= Math.floor(b[3] / 0.1); j++) if (vtKnown.has(i + '_' + j)) keys.push(i + '_' + j);
+    for (let i = Math.floor(b[0] / 0.1); i <= Math.floor(b[2] / 0.1); i++) for (let j = Math.floor(b[1] / 0.1); j <= Math.floor(b[3] / 0.1); j++) { const c = i + '_' + j; if (vtKnown.has(c)) keys.push((z <= 9 ? VT_LO : VT_KEY) + c); else if (vtOld.has(c) && z >= 9) keys.push(VT_OLD + c); }
     const id = `${z}/${x}/${y}`, parts = [];
     for (const r of await Promise.all(keys.map(vtLoad))) {
       const e = r?.idx[id];
@@ -614,7 +619,7 @@
       const done = (e) => {
         if (e.data?.id !== id) return;
         vtWorker.removeEventListener('message', done);
-        if (e.data.ok) { vtKnown.add(k); vtCells.delete(k); vtRefresh(); }
+        if (e.data.ok) { vtKnown.add(k); vtOld.delete(k); vtForget(k); vtRefresh(); }
         else if (e.data.error) console.warn('vt', k, e.data.error);
         res(e.data);
       };
@@ -625,8 +630,8 @@
     return p;
   }
   async function vtDrop(k) {
-    vtKnown.delete(k); vtCells.delete(k);
-    await db.del(VT_KEY + k).catch(() => {});
+    vtKnown.delete(k); vtOld.delete(k); vtForget(k);
+    await Promise.all([VT_KEY, VT_LO, VT_OLD].map((p) => db.del(p + k).catch(() => {})));
     vtRefresh();
   }
   // אחרי בנייה/מחיקה – האריחים שעל המסך נטענים מחדש (בלי הבהוב: הישנים נשארים עד שהחדשים מוכנים), ומה שנשמר
@@ -687,7 +692,7 @@
     return { tm, Tile: live.constructor, ids };
   }
   async function vtPrefetch() {
-    if (vtPre.busy || document.hidden || active?.nav || map.getZoom() < 8.5) return;
+    if (vtPre.busy || document.hidden || active?.nav || map.getZoom() < 7.7) return;
     const r = vtPrefetchIds();
     if (!r?.ids.length) return;
     vtPre.busy = true;
@@ -1082,6 +1087,7 @@
   async function loadCells() {
     // אילו משבצות כבר יש להן אריחים (רק המפתחות – האריחים עצמם נטענים כשהמפה מבקשת)
     for (const k of await db.keys(VT_KEY).catch(() => [])) vtKnown.add(k.slice(VT_KEY.length));
+    for (const k of await db.keys(VT_OLD).catch(() => [])) { const c = k.slice(VT_OLD.length); if (!vtKnown.has(c)) vtOld.add(c); }
     vtReadyRes();
     let rows = await db.range('cell:').catch(() => []);
     if (!rows.length) rows = await migrateMapdata();
@@ -4079,7 +4085,7 @@
     };
     setTimeout(next, 30);
   }
-  const PLAN_MIN_Z = 10.6, PLAN_TAP_Z = 10.8; // מ-10.6 כל סוגי השבילים והדרכים כבר מלאים (FADES); הנגיעה מרחוק מקרבת רק עד שרואים אותם (v392; פעם 12.5 – משבצת אחת)
+  const PLAN_MIN_Z = 9.8, PLAN_TAP_Z = 10; // מ-9.8 כל סוגי השבילים והדרכים כבר מלאים (FADES, v393; פעם 10.6); הנגיעה מרחוק מקרבת רק עד שרואים אותם (v392; פעם 12.5 – משבצת אחת)
   map.on('movestart', (e) => { if (e.originalEvent) closeWpMenu(); });
   map.on('click', (e) => {
     if (!plan) return;

@@ -87,8 +87,8 @@
   }
 
   // גרסת האריחים הווקטוריים (vt-worker.js): שינוי בעיבוד או בקידוד – מעלים, והאפליקציה בונה את כולם מחדש
-  const VT_V = 1;
-  const Display = { taperSplit, sharedV, taperTrails, markShared, displayFC, VT_V, VT_KEY: 'vt' + VT_V + ':' };
+  const VT_V = 2; // v393: גם זום 8, והרחובות מ-9 (המפות נכנסות מוקדם יותר); האריחים 8–9 ברשומה קטנה נפרדת (VT_LO)
+  const Display = { taperSplit, sharedV, taperTrails, markShared, displayFC, VT_V, VT_KEY: 'vt' + VT_V + ':', VT_LO: 'vtl' + VT_V + ':', VT_OLD: 'vt' + (VT_V - 1) + ':' };
   if (typeof module !== 'undefined' && module.exports) module.exports = Display;
   root.Display = Display;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -5,12 +5,13 @@
    חתכה בעצמה בכל כניסה לאזור – שניות בטלפון). */
 importScripts('geo.js', 'osm.js', 'display.js', 'lib/geojson-vt.js');
 
-const MINZ = 9, MAXZ = 14, EXTENT = 4096, BUFFER = 128;
+const MINZ = 8, LOZ = 9, MAXZ = 14, EXTENT = 4096, BUFFER = 128;
 // רק מה שהשכבות והמידע בנגיעה קוראים
 const KEEP = ['k', 'c', 'n', 'h', 'r', 't', 'b', 'fn', 'ph', 'e', 'si', 'sn', 'tf'];
 // מאיזה זום כל ישות נחוצה (לפי minzoom/FADES של השכבות ב-app.js) – פחות בזומים הרחוקים
+// (v393: הכול נכנס 0.8 זום מוקדם יותר – השבילים המסומנים מ-8.4, דרכי עפר 8.6, כבישים ונחלים 8.8, שבילים לא מסומנים 9, רחובות 9.2)
 function minZoom(p) {
-  if (p.k === 'road' && p.r !== 'major' && p.r !== 'medium' && p.r !== 'track' && p.r !== 'path') return 10; // רחובות – מ-10
+  if (p.k === 'road' && p.r !== 'major' && p.r !== 'medium' && p.r !== 'track') return 9; // רחובות ושבילים לא מסומנים – מ-9
   if (p.k === 'place') return ['city', 'town', 'village'].includes(p.t) ? 10 : 12;
   if (p.k === 'poi') return 12;
   return MINZ;
@@ -92,7 +93,7 @@ function buildCell(fc) {
     return { type: 'Feature', properties: p, geometry: f.geometry };
   });
   const index = geojsonvt({ type: 'FeatureCollection', features: feats }, { maxZoom: MAXZ, indexMaxZoom: MAXZ, indexMaxPoints: 0, extent: EXTENT, buffer: BUFFER, tolerance: 2.4 });
-  const b = fc.bbox, out = [];
+  const b = fc.bbox, out = [], lo = [];
   for (let z = MINZ; z <= MAXZ; z++) {
     // גם אריחים שרק השוליים שלהם נוגעים במשבצת – אחרת קצוות קווים נחתכים בתפר
     const pad = (BUFFER / EXTENT) * (360 / 2 ** z);
@@ -101,10 +102,14 @@ function buildCell(fc) {
       const t = index.getTile(z, x, y);
       if (!t) continue;
       const fs = t.features.filter((f) => f.tags.mz <= z).map((f) => { const { mz, ...tags } = f.tags; return { type: f.type, geometry: f.geometry, tags }; });
-      if (fs.length) out.push([`${z}/${x}/${y}`, encodeTile(fs)]);
+      if (fs.length) (z <= LOZ ? lo : out).push([`${z}/${x}/${y}`, encodeTile(fs)]);
     }
   }
-  // אריזה: כל האריחים במאגר אחד, ואינדקס למיקום של כל אחד
+  return { rec: pack(out), lo: pack(lo) };
+}
+// אריזה: כל האריחים במאגר אחד, ואינדקס למיקום של כל אחד. הזומים הרחוקים (8–9) – ברשומה נפרדת וקטנה: אריח כזה
+// נוגע בעשרות משבצות, ואין צורך לקרוא בשבילו את כל האריחים של כל אחת
+function pack(out) {
   const idx = {};
   let off = 0;
   for (const [k, u8] of out) { idx[k] = [off, u8.length]; off += u8.length; }
@@ -134,9 +139,9 @@ self.onmessage = async (e) => {
     const fc = await tx(d, 'readonly', (s) => s.get('cell:' + key));
     if (!fc) { self.postMessage({ id, key, ok: false, gone: true }); return; }
     const t0 = performance.now();
-    const rec = buildCell(fc);
-    await tx(d, 'readwrite', (s) => s.put(rec, Display.VT_KEY + key));
-    self.postMessage({ id, key, ok: true, tiles: Object.keys(rec.idx).length, bytes: rec.buf.byteLength, ms: Math.round(performance.now() - t0) });
+    const { rec, lo } = buildCell(fc);
+    await tx(d, 'readwrite', (s) => { s.put(lo, Display.VT_LO + key); s.delete(Display.VT_OLD + key); return s.put(rec, Display.VT_KEY + key); });
+    self.postMessage({ id, key, ok: true, tiles: Object.keys(rec.idx).length + Object.keys(lo.idx).length, bytes: rec.buf.byteLength + lo.buf.byteLength, ms: Math.round(performance.now() - t0) });
   } catch (err) {
     self.postMessage({ id, key, ok: false, error: String(err?.message || err) });
   }
