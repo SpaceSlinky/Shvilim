@@ -21,23 +21,26 @@ jobs:
       - run: curl -sSfL --retry 5 --retry-all-errors --retry-delay 30 -o il.osm.pbf https://download.geofabrik.de/asia/israel-and-palestine-latest.osm.pbf && ls -la il.osm.pbf
       - run: pip install -q osmium
       - run: python3 tools/overview.py israel.json --pbf il.osm.pbf
+      # מקומות לחיפוש בכל הארץ (גנים לאומיים, שמורות, אתרים, נחלים, יערות, שכונות, יישובים קטנים) – v396
+      - run: python3 tools/places_build.py il.osm.pbf places.json && ls -la places.json
       - name: commit + גרסה חדשה לאפליקציה
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la israel.json
+          ls -la israel.json places.json
           rm -f il.osm.pbf
-          # הבנייה לוקחת זמן – בינתיים main אולי התקדם: מעבירים את הקובץ החדש על הגרסה העדכנית
-          cp israel.json "$RUNNER_TEMP/israel.json"
+          # הבנייה לוקחת זמן – בינתיים main אולי התקדם: מעבירים את הקבצים החדשים על הגרסה העדכנית
+          cp israel.json places.json "$RUNNER_TEMP/"
           git fetch -q origin main && git reset -q --hard origin/main
-          cp "$RUNNER_TEMP/israel.json" israel.json
-          git diff --quiet -- israel.json && { echo "אין שינוי"; exit 0; }
+          cp "$RUNNER_TEMP/israel.json" "$RUNNER_TEMP/places.json" .
+          git add -N places.json
+          git diff --quiet -- israel.json places.json && { echo "אין שינוי"; exit 0; }
           n=$(grep -oP "shvilim-v\K[0-9]+" sw.js | head -1); m=$((n + 1))
           sed -i "s/shvilim-v$n\b/shvilim-v$m/g" sw.js CLAUDE.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add israel.json sw.js CLAUDE.md
-          git commit -m "מפה כללית של כל הארץ (israel.json) מ-OpenStreetMap – גרסה v$m"
+          git add israel.json places.json sw.js CLAUDE.md
+          git commit -m "מפה כללית ומקומות לחיפוש (israel.json, places.json) מ-OpenStreetMap – גרסה v$m"
           git push
           # push של GITHUB_TOKEN לא מפעיל workflows אחרים – מפרסמים את האתר במפורש (בלי לבנות מחדש את המשבצות)
           gh workflow run pages.yml -f tiles=false

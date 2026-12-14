@@ -739,6 +739,7 @@
     if (!Array.isArray(ref)) { const c = map.getCenter(); ref = [c.lng, c.lat]; }
     const d = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - ref[0], (b[1] + b[3]) / 2 - ref[1]); };
     const cells = [...vtKnown].sort((a, b) => d(a) - d(b));
+    if (d(cells[0]) > 0.08) { const b = keyBox(cells[0]); ref = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; } // לא ליד מפה שמורה – במרכז הקרובה
     for (const c of cells) await vtLoad(VT_LO + c);
     let bytes = 0, n = 0;
     for (const c of cells) {
@@ -746,23 +747,21 @@
       const r = await vtLoad(VT_KEY + c);
       bytes += r?.buf?.byteLength || 0; n++;
     }
-    // MapLibre: האריחים של זומים 8–10 סביב המקום (עד 24) – כאילו התקרבנו
+    // MapLibre: האריחים של זומים 8–10 סביב המקום – כאילו התקרבנו
     const tm = map.style?.tileManagers?.osm, k = vtCtor();
     if (!tm?._outOfViewCache || !tm._source?.loadTile || !k) return;
-    const ids = [], seen = new Set();
-    for (const z of [8, 9, 10]) {
-      const n2 = 2 ** z, R = z === 10 ? 1 : 2;
-      const x0 = Math.floor(((ref[0] + 180) / 360) * n2), y0 = Math.floor(((1 - Math.log(Math.tan(Math.PI / 4 + (ref[1] * Math.PI) / 360)) / Math.PI) / 2) * n2);
-      for (let x = x0 - R; x <= x0 + R; x++) for (let y = y0 - R; y <= y0 + R; y++) {
-        const id = new k.OID(z, 0, z, x, y);
-        if (!seen.has(id.key)) { seen.add(id.key); ids.push(id); }
-      }
+    // רק האריחים שמסך הטלפון מראה סביב המקום בכל זום (2×2 עד 2×3), כדי שייכנסו כולם למטמון של MapLibre (~30 אריחים);
+    // ו-14 – לציור הנסתר של glWarm בזום 14.5
+    const ids = [], { width: W, height: H } = map.getCanvas().getBoundingClientRect();
+    for (const [z, sc] of [[8, 1], [9, 1], [10, 1], [14, Math.SQRT2]]) {
+      const n2 = 2 ** z, fx = ((ref[0] + 180) / 360) * n2, fy = ((1 - Math.log(Math.tan(Math.PI / 4 + (ref[1] * Math.PI) / 360)) / Math.PI) / 2) * n2;
+      const dx = W / 2 / 512 / sc, dy = H / 2 / 512 / sc;
+      for (let x = Math.floor(fx - dx); x <= Math.floor(fx + dx); x++) for (let y = Math.floor(fy - dy); y <= Math.floor(fy + dy); y++) ids.push(new k.OID(z, 0, z, x, y));
     }
-    ids.sort((a, b) => a.canonical.z - b.canonical.z);
     const gen = vtPre.gen;
     vtPre.busy = true;
     try {
-      for (const id of ids.slice(0, 24)) {
+      for (const id of ids.slice(0, 26)) {
         if (gen !== vtPre.gen || document.hidden || map.isMoving()) break;
         if (tm._inViewTiles.getTileById(id.key) || tm._outOfViewCache.has(id)) continue;
         const t = new k.Tile(id, 512);
@@ -774,6 +773,30 @@
       }
     } catch (e) { console.warn('vt warm', e); }
     vtPre.busy = false;
+    glWarm(ref);
+  }
+  // v396: תוכנות הציור של המפה (shaders) נבנות בכרטיס הגרפי בפעם הראשונה שכל שכבה מצוירת – בהתקרבות הראשונה.
+  // כאן: ציור "נסתר" אחד בזום 14.5 ליד המקום (האריחים של זום 14 כבר בזיכרון), ומיד ציור חוזר של מה שעל המסך –
+  // באותה משימה, כך שהמסך מציג רק את השני. בלי דהייה (fadeDuration 0) – אחרת השמות שעל המסך היו דוהים פנימה מחדש
+  function glWarm(ref) {
+    const tr = map.transform;
+    if (!tr?.setZoom || !tr.setCenter || !map.painter?.cache || map.isMoving() || document.hidden) return;
+    const z0 = tr.zoom, c0 = new maplibregl.LngLat(tr.center.lng, tr.center.lat), fd = map._fadeDuration;
+    const n0 = Object.keys(map.painter.cache).length;
+    map._fadeDuration = 0;
+    try {
+      tr.setZoom(14.5); tr.setCenter(new maplibregl.LngLat(ref[0], ref[1]));
+      map._styleDirty = map._sourcesDirty = true;
+      map.redraw();
+      glWarm.tiles = map.style.tileManagers.osm?.getRenderableIds().length; // כמה אריחים צוירו (לבדיקה)
+    } catch (e) { console.warn('gl warm', e); }
+    try {
+      tr.setZoom(z0); tr.setCenter(c0);
+      map._styleDirty = map._sourcesDirty = true;
+      map.redraw();
+    } catch (e) { console.warn('gl warm', e); }
+    map._fadeDuration = fd;
+    glWarm.n = Object.keys(map.painter.cache).length - n0; // כמה תוכנות נבנו (לבדיקה)
   }
   map.on('movestart', () => clearTimeout(vtPre.t));
   // זום אאוט נגמר כשכל ישראל (מאילת עד החרמון) על המסך – לפי גודל המסך, מעל הדוק הסגור
@@ -861,6 +884,18 @@
     map.getSource('overview')?.setData(fc);
     updateOverviewHi();
   }).catch(() => {});
+  // v396: מקומות לחיפוש בכל הארץ (places.json, נבנה פעם בחודש עם המפה הכללית – tools/places_build.py): גנים לאומיים,
+  // שמורות, אתרים, נחלים, יערות, שכונות ויישובים קטנים – גם מה שממופה כשטח או כקו (מצדה – לא נמצאה). נטען בחיפוש הראשון
+  let placesData = null;
+  function loadPlaces() {
+    loadPlaces.p ||= fetch('places.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d?.p) return;
+      placesData = d; searchIndex = null;
+      const q = $('search-input').value.trim();
+      if (q && $('search').classList.contains('searching')) runSearch(q);
+    }).catch(() => { loadPlaces.p = null; });
+    return loadPlaces.p;
+  }
   // מעטפת האזורים שהורדו: איחוד המלבנים (רשת לפי כל קווי הקצה) – משטח (תאים), קו המתאר (רק צלעות שבצד השני שלהן
   // אין אזור) ושם לכל קבוצה מחוברת (של האזור הגדול בה, במרכזו). נגיעה – מתקרבים לקבוצה
   let envGroups = [];
@@ -6130,9 +6165,24 @@
   // תוצאת חיפוש (v344, "לאפשר לחפש… ולחיצה על חפש לשאול אם לצאת מהמסלול"): השאלה רק בבחירת תוצאה, לא בנגיעה בזכוכית המגדלת.
   // בתצוגת מסלול – יוצאים ממנו (נשאר ברשימה) ועפים למקום; אחרת המפה הייתה חוזרת לבד למסלול (`checkFar`).
   // בניווט – "לעצור את הניווט?"; בתכנון ובשיטוט – רק עפים
-  function goPlace(bbox) {
+  // v396: המקום שנבחר בחיפוש – נקודה אדומה עם השם (גם מהאינטרנט, וגם מקום שאין לו שם על המפה); נעלמת בנגיעה בה,
+  // בחיפוש הבא או בכניסה למסלול / לתכנון
+  let foundPin = null;
+  function clearFound() { foundPin?.remove(); foundPin = null; }
+  function showFound(bbox, name) {
+    clearFound();
+    if (!name) return;
+    const el = document.createElement('div');
+    el.className = 'found';
+    el.innerHTML = '<i></i><span><em></em><b>✕</b></span>';
+    el.querySelector('em').textContent = name;
+    el.addEventListener('click', (e) => { e.stopPropagation(); clearFound(); });
+    foundPin = new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, -8] })
+      .setLngLat([(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]).addTo(map);
+  }
+  function goPlace(bbox, name) {
     closeSearch();
-    const go = () => flyToBbox(bbox);
+    const go = () => { flyToBbox(bbox); showFound(bbox, name); };
     if (dockMode() !== 'route' || !active) return go();
     const leave = async () => { dock.libOpen = false; await clearRoute(); go(); };
     if (active.nav) return ask('לעצור את הניווט?', 'עצור', async () => { stopNav(); await reviewDevs(); leave(); });
@@ -6145,9 +6195,12 @@
   }
 
   // ---------- חיפוש ----------
-  const KIND = { trail: 'שביל', road: 'דרך', water: 'נחל', place: 'יישוב / מקום', area: 'האזור שלי', preset: 'אזור',
+  const KIND = { trail: 'שביל', road: 'דרך', water: 'נחל', place: 'יישוב', area: 'האזור שלי', preset: 'אזור',
     peak: 'פסגה', spring: 'מעיין', viewpoint: 'תצפית', ruins: 'חורבה', archaeological_site: 'אתר עתיקות',
-    cave_entrance: 'מערה', parking: 'חניה', picnic_site: 'חניון', camp_site: 'חניון לילה', attraction: 'אתר', water_poi: 'ברזייה' };
+    cave_entrance: 'מערה', parking: 'חניה', picnic_site: 'חניון', camp_site: 'חניון לילה', attraction: 'אתר תיירות', water_poi: 'ברזייה',
+    national_park: 'גן לאומי', nature_reserve: 'שמורת טבע', settlement: 'יישוב', neighbourhood: 'שכונה', historic: 'אתר היסטורי',
+    museum: 'מוזיאון', crater: 'מכתש', ridge: 'רכס', valley: 'עמק', cliff: 'מצוק', waterfall: 'מפל', lake: 'אגם / מאגר',
+    beach: 'חוף', island: 'אי', forest: 'יער', park: 'פארק', rock: 'סלע', locality: '' }; // locality – שם של מקום בלי סוג: בלי תווית
   const norm = (s) => s.toLowerCase().replace(/[\u0591-\u05C7]/g, '').replace(/["'״׳\-–]/g, ' ')
     .replace(/וו/g, 'ו').replace(/יי/g, 'י').replace(/\s+/g, ' ').trim();
   const loose = (s) => s.replace(/[וי]/g, ''); // כתיב מלא/חסר: שוויצריה = שווצריה = שויצריה
@@ -6160,10 +6213,18 @@
       const [x, y] = f.geometry.coordinates;
       idx.set('place|' + f.properties.n, { name: f.properties.n, kind: 'place', bbox: [x, y, x, y], key: norm(f.properties.n) });
     }
+    // places.json – כל הארץ; אותו שם ואותו סוג מהמפות שהורדו (למטה) מאחד את המלבן
+    for (const [n, ki, x, y, w = 0, h = 0] of placesData?.p || []) {
+      const kind = placesData.kinds[ki], cx = x / 1e4, cy = y / 1e4, hw = w / 2e4, hh = h / 2e4;
+      const key = kind + '|' + n + '|' + Math.round(cx * 10) + '_' + Math.round(cy * 10);
+      if (!idx.has(key)) idx.set(key, { name: n, kind, bbox: [cx - hw, cy - hh, cx + hw, cy + hh], key: norm(n) });
+    }
     for (const f of mapFC?.features || []) {
       const n = f.properties.n;
       if (!n) continue;
-      const kind = f.properties.k === 'poi' ? (f.properties.t === 'water' ? 'water_poi' : f.properties.t) : f.properties.k;
+      const PT = { suburb: 'neighbourhood', neighbourhood: 'neighbourhood', hamlet: 'settlement', locality: 'locality' };
+      const kind = f.properties.k === 'poi' ? (f.properties.t === 'water' ? 'water_poi' : f.properties.t)
+        : f.properties.k === 'place' ? PT[f.properties.t] || 'place' : f.properties.k;
       const key = kind + '|' + n;
       const coords = f.geometry.type === 'Point' ? [f.geometry.coordinates] : f.geometry.coordinates;
       const b = Geo.bounds(coords).flat();
@@ -6183,6 +6244,10 @@
     cave_entrance: ['מערה', 'מערת'], picnic_site: ['חניון', 'יום', 'פיקניק'], parking: ['חניה', 'חנייה', 'חניון', 'חנית', 'פרקינג'],
     camp_site: ['חניון', 'לילה', 'קמפינג', 'לינה'], attraction: ['אתר', 'אטרקציה'],
     water_poi: ['ברזייה', 'ברזיה', 'מים', 'שתייה'], area: ['אזור'], preset: ['אזור'],
+    national_park: ['גן', 'לאומי', 'גנים'], nature_reserve: ['שמורה', 'שמורת', 'טבע'], settlement: ['יישוב', 'ישוב', 'חווה', 'חוות'],
+    neighbourhood: ['שכונה', 'שכונת'], historic: ['אתר', 'היסטורי', 'מבצר', 'מצודה', 'קבר'], museum: ['מוזיאון'],
+    crater: ['מכתש'], ridge: ['רכס'], valley: ['עמק', 'ערוץ', 'קניון'], cliff: ['מצוק'], waterfall: ['מפל'],
+    lake: ['אגם', 'מאגר', 'ים'], beach: ['חוף'], island: ['אי'], forest: ['יער'], park: ['פארק', 'גן'], rock: ['סלע'],
   };
   const kindWordsNorm = Object.fromEntries(Object.entries(KIND_WORDS).map(([k, ws]) => [k, ws.map((w) => loose(norm(w)))]));
 
@@ -6193,7 +6258,8 @@
     const extra = PRESETS.map((p) => ({ ...p, kind: 'preset' }))
       .map((x) => ({ ...x, key: norm(x.name) }));
     const tokens = nq.split(' ').filter(Boolean);
-    const rank = { area: 0, preset: 0, place: 1, peak: 2, spring: 2, viewpoint: 2, picnic_site: 2, camp_site: 2, trail: 3 };
+    const rank = { area: 0, preset: 0, place: 1, national_park: 1, nature_reserve: 1, settlement: 1, archaeological_site: 2, historic: 2,
+      crater: 2, forest: 2, neighbourhood: 2, peak: 2, spring: 2, viewpoint: 2, picnic_site: 2, camp_site: 2, trail: 3 };
     const results = [];
     for (const x of [...extra, ...searchIndex]) {
       const lkey = loose(x.key);
@@ -6223,8 +6289,8 @@
       const li = document.createElement('li');
       li.innerHTML = '<span class="r-name"></span><span class="r-kind"></span>';
       li.querySelector('.r-name').textContent = it.name;
-      li.querySelector('.r-kind').textContent = KIND[it.kind] || it.kind || '';
-      li.addEventListener('click', () => goPlace(it.bbox));
+      li.querySelector('.r-kind').textContent = it.kind in KIND ? KIND[it.kind] : it.kind || '';
+      li.addEventListener('click', () => goPlace(it.bbox, it.name));
       ul.appendChild(li);
     }
     if (note) { const li = document.createElement('li'); li.className = 'note'; li.textContent = note; ul.appendChild(li); }
@@ -6251,7 +6317,10 @@
   function syncSearch() { $('search-close').hidden = !$('search-input').value; }
   function closeSearch() { $('search-input').value = ''; showResults([]); syncSearch(); $('search-input').blur(); searching(false); }
   // v344: הזכוכית המגדלת בסרגל – פותחת את שורת החיפוש (הכלים נעלמים); ✕ / "חזור" / שדה ריק שעזבו – חזרה לכלים
-  function searching(on) { $('controls').classList.toggle('searching', on); $('search').classList.toggle('searching', on); setTimeout(syncBack); }
+  function searching(on) {
+    $('controls').classList.toggle('searching', on); $('search').classList.toggle('searching', on); setTimeout(syncBack);
+    if (on) { clearFound(); loadPlaces(); }
+  }
   $('btn-find').addEventListener('pointerdown', (e) => e.preventDefault()); // בלי לעזוב את השדה לפני הנגיעה (אחרת נסגר ונפתח שוב)
   $('btn-find').addEventListener('click', () => {
     if ($('search').classList.contains('searching')) { closeSearch(); return; }
@@ -6260,11 +6329,11 @@
   $('search-input').addEventListener('blur', () => setTimeout(() => { if (!$('search-input').value && !$('search-results').children.length) searching(false); }, 150));
   $('search-input').addEventListener('focus', () => { $('toast').hidden = true; });
   $('search-close').addEventListener('click', closeSearch);
-  $('search-input').addEventListener('input', (e) => {
-    syncSearch();
-    const r = localSearch(e.target.value);
-    showResults(r, e.target.value.trim() ? (r.length ? 'לא מצאתם? הקישו "חפש" במקלדת לחיפוש באינטרנט' : 'אין תוצאות במפה השמורה – הקישו "חפש" לחיפוש באינטרנט') : '');
-  });
+  function runSearch(q) {
+    const r = localSearch(q);
+    showResults(r, q.trim() ? (r.length ? 'לא מצאתם? הקישו "חפש" במקלדת לחיפוש באינטרנט' : 'אין תוצאות במפה השמורה – הקישו "חפש" לחיפוש באינטרנט') : '');
+  }
+  $('search-input').addEventListener('input', (e) => { syncSearch(); runSearch(e.target.value); });
   $('search-form').addEventListener('submit', (e) => { e.preventDefault(); if ($('search-input').value.trim()) onlineSearch($('search-input').value.trim()); });
 
   // ---------- הסתרת הרקע מתחת למסלול: צבע מלא (לבן ביום, שחור בלילה). בלי סליידר (הוחלף בתצלום האוויר):
@@ -6327,6 +6396,7 @@
   let lastMode = null;
   function renderDock() {
     const m = dockMode();
+    if (m !== 'lib') clearFound();
     const modeChanged = !!lastMode && lastMode !== m;
     // מסלול פתוח בתצוגה – בודקים אם אתה לידו (הניווט מתחיל לבד); יוצאים ממנו – הבדיקות נעצרות
     if (m === 'route' && !active.nav) { if (renderDock.ar !== active) { renderDock.ar = active; cond.line = null; cond.key = null; routeNote(''); autoCheck(true); condCheck(); } }

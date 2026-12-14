@@ -1,7 +1,7 @@
 /* Service Worker: שומר את האפליקציה, הספריות והגופנים לשימוש אופליין.
    נתוני המפה עצמם נשמרים ב-IndexedDB (ראו app.js).
    קבצי האפליקציה: מוגשים מהמטמון ומתעדכנים ברקע. ספריות וגופנים מ-CDN: מהמטמון בלבד אחרי הפעם הראשונה. */
-const CACHE = 'shvilim-v395';
+const CACHE = 'shvilim-v396';
 const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'display.js', 'platform.js', 'dev.js', 'stories/carmel-shokefv.json', 'stories/sharon-hofhasharon.json', 'stories/carmel-yagur.json', 'stories/carmel-etzba.json', 'stories/carmel-ofer.json', 'router.js', 'router-worker.js', 'vt-worker.js', 'lib/geojson-vt.js', 'elev.js', 'cam.js', 'turns.js', 'app.js', 'land.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/noto-sans-hebrew-hebrew.woff2', 'fonts/noto-sans-hebrew-latin.woff2', 'fonts/noto-sans-hebrew-latin-ext.woff2'];
@@ -38,6 +38,7 @@ self.addEventListener('install', (e) => {
     await c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
     // המפה הכללית של כל הארץ – מתעדכנת עם כל גרסה (אם עוד לא נבנתה – בלי לעצור את ההתקנה)
     await c.add(new Request('israel.json', { cache: 'reload' })).catch(() => {});
+    await c.add(new Request('places.json', { cache: 'reload' })).catch(() => {}); // מקומות לחיפוש בכל הארץ (v396)
     const d = await caches.open(DATA);
     await Promise.all(CDN.map(async (u) => (await d.match(u)) || d.add(new Request(u, { mode: 'cors' })).catch(() => {})));
     await self.skipWaiting();
