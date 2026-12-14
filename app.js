@@ -515,8 +515,9 @@
   let vtReadyRes;
   const vtReady = new Promise((r) => (vtReadyRes = r));
   const vtLo = new Map();
+  const VT_FULL_MAX = 48; // רשומות מלאות בזיכרון (~1 MB כל אחת) – גם החימום בפתיחה לא עובר אותן
   function vtLoad(k) {
-    const m = k.startsWith(VT_LO) ? vtLo : vtCells, max = m === vtLo ? 400 : 40;
+    const m = k.startsWith(VT_LO) ? vtLo : vtCells, max = m === vtLo ? 400 : VT_FULL_MAX;
     if (m.has(k)) { const p = m.get(k); m.delete(k); m.set(k, p); return p; } // אחרון בשימוש – לסוף
     const p = db.get(k).catch(() => null);
     m.set(k, p);
@@ -712,6 +713,68 @@
     vtPre.busy = false;
   }
   map.on('idle', () => { clearTimeout(vtPre.t); vtPre.t = setTimeout(vtPrefetch, 300); });
+  // חימום בפתיחה (v395, "כשאנחנו בתוך האפליקציה, הציפייה היא שהכי יזוז חלק לחלוטין… קריאה מלאה של הכל, כאילו ביצענו
+  // זום אין"): בהתקרבות הראשונה אחרי פתיחה היה קרטוע – קריאת האריחים של המשבצות מהזיכרון של הטלפון (~1 MB למשבצת,
+  // 0.2–0.5 שנ' כל אחת), ציור הסמלים והגופנים בשימוש הראשון. עכשיו – מיד כשהמפה עומדת אחרי הפתיחה: כל הסמלים מצוירים,
+  // הרשומות נקראות לזיכרון – הקרובות למקום שבו היית בפעם האחרונה בזום קרוב (`nearView`) קודם: הקטנות (זומים 8–9) של
+  // כולן, והמלאות – עד 48 משבצות ו-40 MB (מפות של כל הארץ לא נכנסות לזיכרון – השאר כמו פעם, בהתקרבות הראשונה), והאריחים
+  // של זומים 8–10 סביב המקום הזה נכנסים מראש למטמון של MapLibre (פענוח, שמות וגופנים)
+  map.on('moveend', () => {
+    if (map.getZoom() < 9.5) return;
+    try { const c = map.getCenter(); localStorage.setItem('nearView', JSON.stringify([c.lng, c.lat])); } catch { /* ignore */ }
+  });
+  const vtCtor = () => { // OverscaledTileID ו-Tile – מכל אריח חי של מקור כלשהו (בזום הכי רחוק אין עוד אריחים של osm)
+    for (const tm of Object.values(map.style?.tileManagers || {})) {
+      const t = tm?._inViewTiles?.getAllIds?.().map((id) => tm._inViewTiles.getTileById(id)).find((x) => x?.tileID);
+      if (t) return { OID: t.tileID.constructor, Tile: t.constructor };
+    }
+    return null;
+  };
+  async function vtWarm() {
+    if (vtWarm.done || !vtKnown.size) return;
+    vtWarm.done = true;
+    for (const t of [...Object.keys(POI_ICON), 'parking']) if (!map.hasImage('poi-' + t)) map.addImage('poi-' + t, poiIcon(t), { pixelRatio: 2 });
+    let ref = null;
+    try { ref = JSON.parse(localStorage.getItem('nearView')); } catch { /* ignore */ }
+    if (!Array.isArray(ref)) { const c = map.getCenter(); ref = [c.lng, c.lat]; }
+    const d = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - ref[0], (b[1] + b[3]) / 2 - ref[1]); };
+    const cells = [...vtKnown].sort((a, b) => d(a) - d(b));
+    for (const c of cells) await vtLoad(VT_LO + c);
+    let bytes = 0, n = 0;
+    for (const c of cells) {
+      if (n >= VT_FULL_MAX || bytes > 40e6) break;
+      const r = await vtLoad(VT_KEY + c);
+      bytes += r?.buf?.byteLength || 0; n++;
+    }
+    // MapLibre: האריחים של זומים 8–10 סביב המקום (עד 24) – כאילו התקרבנו
+    const tm = map.style?.tileManagers?.osm, k = vtCtor();
+    if (!tm?._outOfViewCache || !tm._source?.loadTile || !k) return;
+    const ids = [], seen = new Set();
+    for (const z of [8, 9, 10]) {
+      const n2 = 2 ** z, R = z === 10 ? 1 : 2;
+      const x0 = Math.floor(((ref[0] + 180) / 360) * n2), y0 = Math.floor(((1 - Math.log(Math.tan(Math.PI / 4 + (ref[1] * Math.PI) / 360)) / Math.PI) / 2) * n2);
+      for (let x = x0 - R; x <= x0 + R; x++) for (let y = y0 - R; y <= y0 + R; y++) {
+        const id = new k.OID(z, 0, z, x, y);
+        if (!seen.has(id.key)) { seen.add(id.key); ids.push(id); }
+      }
+    }
+    ids.sort((a, b) => a.canonical.z - b.canonical.z);
+    const gen = vtPre.gen;
+    vtPre.busy = true;
+    try {
+      for (const id of ids.slice(0, 24)) {
+        if (gen !== vtPre.gen || document.hidden || map.isMoving()) break;
+        if (tm._inViewTiles.getTileById(id.key) || tm._outOfViewCache.has(id)) continue;
+        const t = new k.Tile(id, 512);
+        try { await tm._source.loadTile(t); } catch { continue; }
+        if (gen !== vtPre.gen || !t.hasData() || tm._inViewTiles.getTileById(id.key) || tm._outOfViewCache.has(id)) { tm._unloadTile(t); continue; }
+        t.timeAdded = performance.now();
+        tm._state?.initializeTileState?.(t, map.painter);
+        tm._outOfViewCache.add(id, t, t.getExpiryTimeout());
+      }
+    } catch (e) { console.warn('vt warm', e); }
+    vtPre.busy = false;
+  }
   map.on('movestart', () => clearTimeout(vtPre.t));
   // זום אאוט נגמר כשכל ישראל (מאילת עד החרמון) על המסך – לפי גודל המסך, מעל הדוק הסגור
   const ISRAEL = [[34.2, 29.45], [35.95, 33.35]];
@@ -1167,6 +1230,8 @@
   function areasChanged() { updateEnvelope(); updateOverviewHi(); checkArea(); }
   loadCells().then((has) => {
     if (has) {
+      // חימום: מיד כשהמפה עומדת (אחרי הפתיחה)
+      if (map.loaded() && !map.isMoving()) vtWarm(); else map.once('idle', () => vtWarm());
       // מפה מגרסה ישנה (בלי תאריך) – נחשבת עדכנית; העדכון הבא בעוד שבועיים
       const list = localStorage.getItem('dlAreas') == null ? [{ b: CARMEL, t: 0 }] : dlAreas();
       if (list.some((a) => !a.t)) try { localStorage.setItem('dlAreas', JSON.stringify(list.map((a) => ({ ...a, t: a.t || Date.now() })))); } catch { /* ignore */ }
