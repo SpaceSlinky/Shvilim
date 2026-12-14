@@ -6201,10 +6201,13 @@
     national_park: 'גן לאומי', nature_reserve: 'שמורת טבע', settlement: 'יישוב', neighbourhood: 'שכונה', historic: 'אתר היסטורי',
     museum: 'מוזיאון', crater: 'מכתש', ridge: 'רכס', valley: 'עמק', cliff: 'מצוק', waterfall: 'מפל', lake: 'אגם / מאגר',
     beach: 'חוף', island: 'אי', forest: 'יער', park: 'פארק', rock: 'סלע', locality: '' }; // locality – שם של מקום בלי סוג: בלי תווית
-  const norm = (s) => s.toLowerCase().replace(/[\u0591-\u05C7]/g, '').replace(/["'״׳\-–]/g, ' ')
+  // v398: חיפוש סלחני ("כל חיפוש שקרוב לשם, או שם שמורכב מכמה מילים אבל בסדר אחר, עדיין יימצא"): מקף/מקף עברי/נקודה –
+  // רווח; גרשיים – נמחקים (צה"ל = צהל); כתיב מלא/חסר ואותיות סופיות לא משנות; כל מילה בחיפוש נבדקת לחוד (בכל סדר), גם
+  // צמודה ("בןשמן"), גם בלי ה/ב/ל/ו בתחילתה ("החרמון"), וגם עם שגיאת כתיב (אות אחת; במילה של 6+ – שתיים)
+  const norm = (s) => s.toLowerCase().replace(/[־\-–—_/.,;:()]/g, ' ').replace(/[֑-ׇ]/g, '').replace(/["'״׳`]/g, '')
     .replace(/וו/g, 'ו').replace(/יי/g, 'י').replace(/\s+/g, ' ').trim();
-  const loose = (s) => s.replace(/[וי]/g, ''); // כתיב מלא/חסר: שוויצריה = שווצריה = שויצריה
-
+  const FINAL = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
+  const loose = (s) => s.replace(/[וי]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c]); // שוויצריה = שווצריה = שויצריה
   function buildIndex() {
     const idx = new Map();
     // כל יישובי הארץ מהמפה הכללית – חיפוש בלי רשת גם מחוץ לאזורים שהורדו
@@ -6250,36 +6253,73 @@
     lake: ['אגם', 'מאגר', 'ים'], beach: ['חוף'], island: ['אי'], forest: ['יער'], park: ['פארק', 'גן'], rock: ['סלע'],
   };
   const kindWordsNorm = Object.fromEntries(Object.entries(KIND_WORDS).map(([k, ws]) => [k, ws.map((w) => loose(norm(w)))]));
+  // מרחק עריכה (עם הגבלה – מפסיק כשכבר גדול מ-max)
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let lo = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < lo) lo = cur[j];
+      }
+      if (lo > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  const PREFIX = /^[הבל]/; // "החרמון", "בכנרת", "לכנרת" (ו – כבר נמחקה ב-loose)
+  // כמה טוב מילה אחת מהחיפוש מתאימה לשם: 4 מילה שלמה, 3 חלק משם, 2 בלי אות השימוש, 1 שגיאת כתיב, 0 – לא
+  function tokenHit(x, t, lt) {
+    if (x.lwords.some((w) => w === lt || (w.length > 3 && PREFIX.test(w) && w.slice(1) === lt))) return 4; // "כנרת" = "ימת הכנרת"
+    if (x.key.includes(t) || (lt.length > 1 && x.lkey.includes(lt)) || x.ljoin.some((j) => j.startsWith(lt))) return 3; // "בןשמן"
+    if (lt.length > 3 && PREFIX.test(t)) { const l2 = loose(t.slice(1)); if (l2.length >= 3 && x.lwords.some((w) => w.startsWith(l2))) return 2; }
+    if (lt.length >= 3) {
+      const max = lt.length >= 6 ? 2 : 1;
+      for (const w of x.lwords) {
+        if (lev(lt, w, max) <= max) return 1;
+        if (w.length > lt.length && lt.length >= 4 && lev(lt, w.slice(0, lt.length), 1) <= 1) return 1; // תחילת מילה עם שגיאה
+      }
+    }
+    return 0;
+  }
+  function prepEntry(x) {
+    x.lkey = loose(x.key);
+    x.lwords = x.lkey.split(' ').filter(Boolean);
+    x.lflat = x.lkey.replace(/ /g, '');
+    x.ljoin = x.lwords.slice(1).map((w, i) => x.lwords[i] + w); // שתי מילים צמודות – בלי לחצות אמצע של מילה
+    return x;
+  }
 
+  const BIG = new Set(['area', 'preset', 'place', 'national_park', 'nature_reserve', 'lake', 'crater', 'forest', 'settlement']);
   function localSearch(q) {
     const nq = norm(q);
     if (!nq) return [];
-    searchIndex ||= buildIndex();
-    const extra = PRESETS.map((p) => ({ ...p, kind: 'preset' }))
-      .map((x) => ({ ...x, key: norm(x.name) }));
-    const tokens = nq.split(' ').filter(Boolean);
+    if (!searchIndex) searchIndex = buildIndex().map(prepEntry);
+    const extra = PRESETS.map((p) => prepEntry({ ...p, kind: 'preset', key: norm(p.name) }));
+    const tokens = nq.split(' ').filter(Boolean), ltoks = tokens.map(loose);
+    const lq = loose(nq);
     const rank = { area: 0, preset: 0, place: 1, national_park: 1, nature_reserve: 1, settlement: 1, archaeological_site: 2, historic: 2,
       crater: 2, forest: 2, neighbourhood: 2, peak: 2, spring: 2, viewpoint: 2, picnic_site: 2, camp_site: 2, trail: 3 };
-    const results = [];
+    const full = [], part = [];
     for (const x of [...extra, ...searchIndex]) {
-      const lkey = loose(x.key);
       const kw = kindWordsNorm[x.kind] || [];
-      let nameHits = 0, ok = true;
-      for (const t of tokens) {
-        const lt = loose(t);
-        const nameHit = x.key.includes(t) || (lt.length > 1 && lkey.includes(lt));
-        const kindHit = lt.length > 0 && kw.some((w) => w.startsWith(lt));
-        if (nameHit) nameHits++;
-        else if (!kindHit) { ok = false; break; }
+      let hitSum = 0, nameHits = 0, miss = 0;
+      for (let i = 0; i < tokens.length; i++) {
+        const h = tokenHit(x, tokens[i], ltoks[i]);
+        if (h) { nameHits++; hitSum += h; } else if (!(ltoks[i].length > 0 && kw.some((w) => w.startsWith(ltoks[i])))) miss++;
       }
-      if (!ok) continue;
+      if (!nameHits && miss) continue;
       // רק מילת סוג (למשל "מעיין") – מציגים את כל המקומות מהסוג הזה
-      const score = nameHits * 10 + (x.key === nq ? 8 : 0) + (x.key.startsWith(tokens[0]) ? 3 : 0) + (nameHits < tokens.length ? 2 : 0);
-      results.push({ x, score });
+      // השם בדיוק > אותו שם בכתיב אחר > צמוד בלי רווחים; מקומות חשובים קודם, רחובות ושבילים אחרונים
+      const score = hitSum * 3 + (x.key === nq ? 12 : x.lkey === lq ? 6 : x.lflat === lq.replace(/ /g, '') ? 4 : 0) + (x.lkey.startsWith(ltoks[0]) ? 3 : 0)
+        + (nameHits < tokens.length ? 2 : 0) + (BIG.has(x.kind) ? 4 : x.kind === 'road' || x.kind === 'trail' ? -12 : 0); // רחוב "תל אביב" – אחרי העיר
+      if (!miss) full.push({ x, score });
+      else if (tokens.length >= 2 && miss === 1 && nameHits >= 1) part.push({ x, score }); // כמעט כל המילים – רק אם אין התאמה מלאה
     }
-    return results
-      .sort((a, b) => (b.score - a.score) || ((rank[a.x.kind] ?? 4) - (rank[b.x.kind] ?? 4)) || a.x.name.length - b.x.name.length)
-      .slice(0, 40).map((r) => r.x);
+    const sort = (a, b) => (b.score - a.score) || ((rank[a.x.kind] ?? 4) - (rank[b.x.kind] ?? 4)) || a.x.name.length - b.x.name.length;
+    return (full.length ? full : part).sort(sort).slice(0, 40).map((r) => r.x);
   }
 
   function showResults(items, note) {
