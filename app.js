@@ -4324,6 +4324,45 @@
     clearSel();
     freshRouteSlider();
     await setActive({ ...r, libId: r.id, nav: false }, { fit: true });
+    askRouteMaps(r);
+  }
+  // מסלול שעובר במשבצות שעוד לא הורדו – שואלים אם להוריד אותן (v399, "בעת הלחיצה על המסלול, האפליקציה תשאל אם
+  // להוריד את המפות הרלוונטיות"); "לא עכשיו" – לא שואלים שוב על המסלול הזה עד הפתיחה הבאה של האפליקציה.
+  // בלי רשת – התור נשמר וממשיך כשהחיבור חוזר (runBatch)
+  const mapsAsked = new Set();
+  function routeMissingCells(segs) {
+    const miss = new Set(dlAll.map((c) => c.join())), out = new Map();
+    const add = (p) => {
+      const c = cellBox(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL)), k = c.join();
+      if (miss.has(k) && canPick(c)) out.set(k, c);
+    };
+    for (const sg of segs || []) {
+      const cs = sg.coords || [];
+      cs.forEach((p, i) => {
+        add(p);
+        const q = cs[i + 1]; // קטע ארוך (קו ישר) – גם המשבצות שבדרך
+        const n = q ? Math.floor(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.02) : 0;
+        for (let s = 1; s <= n; s++) add([p[0] + ((q[0] - p[0]) * s) / (n + 1), p[1] + ((q[1] - p[1]) * s) / (n + 1)]);
+      });
+    }
+    if (batchQ) for (const c of batchQ.cells.slice(batchQ.done)) out.delete(c.join()); // כבר בתור
+    return [...out.values()].slice(0, DL_MAX);
+  }
+  async function askRouteMaps(r) {
+    if (mapsAsked.has(r.id)) return;
+    const cells = routeMissingCells(r.segs);
+    if (!cells.length) return;
+    mapsAsked.add(r.id);
+    const n = cells.length;
+    const v = await choiceDlg('להוריד מפות למסלול?',
+      (n > 1 ? `המסלול עובר ב-${n} משבצות מפה שעוד לא הורדו. איתן` : 'המסלול עובר במשבצת מפה אחת שעוד לא הורדה. איתה')
+      + ' רואים את השבילים סביב המסלול ומקבלים הוראות בצמתים – גם בלי קליטה.',
+      [{ v: 'cancel', label: 'לא עכשיו' }, { v: 'ok', label: 'הורדה', cls: 'primary' }]);
+    if (v !== 'ok') return;
+    const left = routeMissingCells(r.segs);
+    if (!left.length) return;
+    if (batchQ && !batchQ.cancel) { batchQ.cells.push(...left); saveQueue(batchQ); return showBusy(); } // מצטרפות להורדה שרצה
+    runBatch({ kind: 'dl', cells: left, done: 0, fails: 0, err: '' });
   }
   // עריכה: הטקסט עצמו נהיה שדה, עם קו דק מתחתיו
   function editField(value, onSave) {
