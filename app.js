@@ -3949,7 +3949,7 @@
   });
 
   function startPlan(from) {
-    if (!mapFC && !cellData.size) return toast('צריך להוריד מפה קודם'); // (נטענות עדיין – התכנון מחכה לרשת השבילים)
+    // גם בלי אף מפה שמורה (v401): נגיעה במשבצת – הורדה מתוך התכנון (planMissing)
     closeSearch();
     setFollow(false);
     const wps = from?.wps ? from.wps.map((p) => [...p]) : [];
