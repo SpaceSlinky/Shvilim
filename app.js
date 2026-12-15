@@ -1591,7 +1591,7 @@
       if (dlErr && (document.hidden || hiddenAt >= t0 || !navigator.onLine) && retries++ < 3) continue;
       retries = 0;
       if (dlErr) { q.fails++; q.err = dlErr; } else areasUpd.delete(c.join());
-      if (!dlErr) { progress('done'); await progFull(); }
+      if (!dlErr) { progress('done'); await progFull(); planCellDone(c); }
       q.done++;
       saveQueue(q);
     }
@@ -1605,7 +1605,7 @@
     saveQueue(null);
     const upd = q.kind === 'upd';
     if (q.fails) toast(`${upd ? 'העדכון' : 'ההורדה'} נכשל${upd ? '' : 'ה'}${n > 1 ? ` ב-${q.fails} מתוך ${n} משבצות` : ''}: ${q.err}`, 6000);
-    else if (!upd && hintLeft() > 0) { hintUsed(); toast('המפות נשמרו ✓ · ' + HINT_LONG, 5000); }
+    else if (!upd && !plan && hintLeft() > 0) { hintUsed(); toast('המפות נשמרו ✓ · ' + HINT_LONG, 5000); }
     else toast(upd ? 'המפות עודכנו ✓' : 'המפות נשמרו – אפשר להשתמש בהן בלי אינטרנט ✓', 3000);
   }
   function resumeBatch() {
@@ -1731,8 +1731,9 @@
   goBtn.addEventListener('click', () => {
     const cells = [...dlSel].map(keyCell);
     if (!cells.length || !navigator.onLine) return;
-    if (batchQ) return toast('הורדה אחרת עוד רצה', 2000);
     dlSel.clear(); dlLast = null;
+    if (batchQ && !batchQ.cancel && batchQ.kind === 'dl') { batchQ.cells.push(...cells); saveQueue(batchQ); return showBusy(); } // מצטרפות להורדה שרצה
+    if (batchQ) return toast('הורדה אחרת עוד רצה', 2000);
     runBatch({ kind: 'dl', cells, done: 0, fails: 0, err: '' });
   });
   function cellRect(c) {
@@ -1757,7 +1758,7 @@
     putOn(stopBtn, stopCell && cellRect(stopCell));
     // "הורדה" – על המשבצת שנבחרה אחרונה (בשיטוט בלבד)
     if (dlLast && !dlSel.has(dlLast.join())) dlLast = [...dlSel].map(keyCell).pop() || null;
-    const showGo = dlLast && dockMode() === 'lib';
+    const showGo = dlLast && (dockMode() === 'lib' || dockMode() === 'plan');
     if (showGo) {
       const n = dlSel.size, off = !navigator.onLine;
       goBtn.innerHTML = off ? 'צריך אינטרנט' : DL_ICON + (n > 1 ? `הורדה (${n})` : 'הורדה');
@@ -3760,6 +3761,7 @@
   // הדף לא נתקע בזמן הבנייה; עד שהיא מוכנה – נגיעות במפה מחכות (pendTaps), והרגליים מוצגות כקו ישר
   let graph = null, graphVer = -1, graphJob = null, graphWorker = null;
   const pendTaps = [];
+  let planPend = null; // נקודה שנגעו בה בתכנון במשבצת שעוד לא הורדה – תסומן כשתרד
   function buildGraphAsync(ver) {
     if (!graphWorker && typeof Worker !== 'undefined') {
       try { graphWorker = new Worker('router-worker.js'); } catch { graphWorker = false; }
@@ -4031,6 +4033,7 @@
   });
   function endPlan() {
     pendTaps.length = 0;
+    planPend = null; dlSel.clear(); dlLast = null; mapsChanged();
     plan?.markers.forEach((m) => m.remove());
     setScrubMap(null);
     plan = null;
@@ -4192,13 +4195,36 @@
     if (wpMenu || Date.now() - wpClosedAt < 600) return closeWpMenu(); // נגיעה במפה כשהאפשרויות פתוחות – רק סוגרת
     const p = [+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)];
     // מסלול – רק על מפה שהורדה (v391, "וכמובן רק במקומות שיש מפות שירדו"); ביטול – רק כשאין עדיין נקודות (אחרת ימחק את העבודה)
-    if (!savedAt(p[0], p[1])) return toast(plan.wps.length ? 'אפשר לסמן רק על משבצות שהורדו' : 'המשבצת הזו עוד לא הורדה · להורדה: ביטול ונגיעה במשבצת', plan.wps.length ? 3000 : 4500);
+    if (!savedAt(p[0], p[1])) return planMissing(p);
     // מרחוק – קודם מתקרבים לזום שבו רואים את כל סוגי השבילים, ורק אז מסמנים (v391, "בנגיעה הראשונה, קודם יתבצע זום אין")
     if (map.getZoom() < PLAN_MIN_Z) { map.easeTo({ around: e.lngLat, zoom: PLAN_TAP_Z, duration: 1600, easing: SOFT }); return; }
     // רשת השבילים עוד נבנית – הנגיעה מחכה לה (ואז נצמדת לשביל כרגיל)
     if (plan.opts.snap && !getGraph()) { pendTaps.push(p); toast('מכין את רשת השבילים…', 1500); return; }
     addPoint(snapWp(p));
   });
+  // נגיעה בתכנון במשבצת שעוד לא הורדה (v400, "תייצר מצב שאפשר להוריד את המפה בהודעה"; פעם: "להורדה: ביטול ונגיעה
+  // במשבצת"): המשבצת נבחרת להורדה כמו בשיטוט – לבנה, ועליה "הורדה" – בלי לצאת מהתכנון; כשהיא יורדת, הנקודה שנגעו בה
+  // מסומנת לבד (planPend; אחרי שרשת השבילים נבנית מחדש – pendTaps)
+  function planMissing(p) {
+    const inC = (c) => p[0] >= c[0] && p[0] < c[2] && p[1] >= c[1] && p[1] < c[3];
+    if (batchQ?.cells.slice(batchQ.done).some(inC)) { planPend = p; return toast('המשבצת יורדת עכשיו · הנקודה תסומן בסוף ההורדה', 3000); }
+    const c = dlAll.find(inC);
+    if (!c || !canPick(c)) return toast('אפשר לסמן רק ביבשה בארץ', 3000);
+    const k = c.join();
+    if (dlSel.has(k)) { dlSel.delete(k); if (planPend && planPend[0] >= c[0] && planPend[0] < c[2] && planPend[1] >= c[1] && planPend[1] < c[3]) planPend = null; }
+    else if (dlSel.size >= DL_MAX) return toast(`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
+    else { dlSel.add(k); planPend = p; toast('הנקודה תסומן אחרי הורדת המשבצת', 3000); }
+    if (planPend && !dlSel.size) planPend = null;
+    dlLast = dlSel.has(k) ? c : [...dlSel].map(keyCell).pop() || null;
+    mapsChanged();
+  }
+  // משבצת ירדה – אם בתכנון נגעו בה, הנקודה מסומנת עכשיו
+  function planCellDone(c) {
+    const p = planPend;
+    if (!plan || !p || !(p[0] >= c[0] && p[0] < c[2] && p[1] >= c[1] && p[1] < c[3])) return;
+    planPend = null;
+    if (plan.opts.snap && !getGraph()) pendTaps.push(p); else addPoint(snapWp(p));
+  }
   // ביטול: אם השתנה משהו – שואלים; חוזרים למסלול (אם נכנסו ממנו) או לרשימה
   async function cancelPlan() {
     if (plan?.hist.length && !(await confirmDlg('לצאת בלי לשמור?', 'השינויים במסלול לא יישמרו.', { ok: 'יציאה' }))) return;
@@ -4361,7 +4387,8 @@
     if (v !== 'ok') return;
     const left = routeMissingCells(r.segs);
     if (!left.length) return;
-    if (batchQ && !batchQ.cancel) { batchQ.cells.push(...left); saveQueue(batchQ); return showBusy(); } // מצטרפות להורדה שרצה
+    if (batchQ && !batchQ.cancel && batchQ.kind === 'dl') { batchQ.cells.push(...left); saveQueue(batchQ); return showBusy(); } // מצטרפות להורדה שרצה
+    if (batchQ) return toast('הורדה אחרת עוד רצה – אפשר להוריד אחריה', 3000);
     runBatch({ kind: 'dl', cells: left, done: 0, fails: 0, err: '' });
   }
   // עריכה: הטקסט עצמו נהיה שדה, עם קו דק מתחתיו
@@ -6617,6 +6644,7 @@
     else if (!$('dock-ask').hidden) $('dock-ask').hidden = true;
     else if ($('search-input').value || $('search').classList.contains('searching')) closeSearch();
     else if ((dlSel.size || areaSel.size) && dockMode() === 'lib') { clearMaps(); dlLast = null; }
+    else if (dlSel.size && dockMode() === 'plan') { clearMaps(); dlLast = null; planPend = null; }
     else dockBack();
     setTimeout(syncBack, 50); // אם עדיין יש לאן לחזור – שוב רשומה
   });
