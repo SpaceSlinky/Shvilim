@@ -3132,10 +3132,11 @@
     if (c) el.innerHTML = c.html; else el.textContent = routeNote.m;
     el.classList.toggle('on', !!(routeNote.m || c));
   }
+  let mapsAsking = false; // שאלת המפות פתוחה (askRouteMaps) – בדיקת המיקום מחכה לה
   function autoStop() { clearTimeout(autoT); autoT = 0; autoRun++; }
   async function autoCheck(note = false) {
     clearTimeout(autoT); autoT = 0;
-    if (!showingRoute() || active.nav || document.hidden || !Platform.hasGeo()) return;
+    if (!showingRoute() || active.nav || document.hidden || !Platform.hasGeo() || mapsAsking) return;
     const run = ++autoRun, again = (ms) => { if (run === autoRun) autoT = setTimeout(() => autoCheck(false), ms); };
     const near = (pos) => { const r = Geo.locate(route, pos.p, null); return { r, ok: !!r && r.off <= Math.max(NEAR_ROUTE, pos.accuracy || 0) }; };
     try {
@@ -4349,13 +4350,17 @@
     if (!r) return;
     clearSel();
     freshRouteSlider();
+    // חסרות מפות – קודם השאלה, ורק אחריה בדיקת המיקום (v402: בטלפון חדש כרום שואל על הרשאת המיקום באותו רגע,
+    // והחלון שלו הסתיר את השאלה שלנו)
+    const ask = routeMissingCells(r.segs).length > 0;
+    if (ask) mapsAsking = true;
     await setActive({ ...r, libId: r.id, nav: false }, { fit: true });
-    askRouteMaps(r);
+    if (ask) askRouteMaps(r).finally(() => { mapsAsking = false; if (showingRoute() && !active.nav) autoCheck(true); });
   }
   // מסלול שעובר במשבצות שעוד לא הורדו – שואלים אם להוריד אותן (v399, "בעת הלחיצה על המסלול, האפליקציה תשאל אם
-  // להוריד את המפות הרלוונטיות"); "לא עכשיו" – לא שואלים שוב על המסלול הזה עד הפתיחה הבאה של האפליקציה.
+  // להוריד את המפות הרלוונטיות"); בכל פתיחה מהרשימה כל עוד חסרות (v402, "כשמשתמש נכנס במכשיר ללא מפות ולוחץ על
+  // מסלול קיים מהרשימה, צריכה לקפוץ הודעה ברורה"; פעם – "לא עכשיו" השתיק עד הפתיחה הבאה של האפליקציה).
   // בלי רשת – התור נשמר וממשיך כשהחיבור חוזר (runBatch)
-  const mapsAsked = new Set();
   function routeMissingCells(segs) {
     const miss = new Set(dlAll.map((c) => c.join())), out = new Map();
     const add = (p) => {
@@ -4375,10 +4380,8 @@
     return [...out.values()].slice(0, DL_MAX);
   }
   async function askRouteMaps(r) {
-    if (mapsAsked.has(r.id)) return;
     const cells = routeMissingCells(r.segs);
     if (!cells.length) return;
-    mapsAsked.add(r.id);
     const n = cells.length;
     const v = await choiceDlg('להוריד מפות למסלול?',
       (n > 1 ? `המסלול עובר ב-${n} משבצות מפה שעוד לא הורדו. איתן` : 'המסלול עובר במשבצת מפה אחת שעוד לא הורדה. איתה')
