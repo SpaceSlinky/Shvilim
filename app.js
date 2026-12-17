@@ -6466,6 +6466,19 @@
     $('sat-v').setAttribute('aria-valuenow', Math.round(sliderVal() * 100));
     $('sat-v').setAttribute('aria-label', 'תצלום אוויר');
   }
+  // תווית על הידית (v403, "הודעות כמו בידוד שכבות מעל הסליידר… מפה / מפה + לוויין / לוויין"): שם השלב הקרוב,
+  // מהנגיעה בידית ועד שנייה אחרי העזיבה; מתחלפת כשעוברים שלב (יחד עם הרטט)
+  const SAT_TIP3 = ['מפה', 'מפה + לוויין', 'לוויין'];
+  const SAT_TIP4 = ['רק המסלול', ...SAT_TIP3]; // עם מסלול – שלב נוסף בהתחלה; המסלול נשאר בכל השלבים
+  function satTip(on) {
+    const sv = $('sat-v'), stops = sliderStops(), v = sliderVal();
+    let k = 0;
+    stops.forEach((s, i) => { if (Math.abs(s - v) < Math.abs(stops[k] - v)) k = i; });
+    const t = (fourStage() ? SAT_TIP4 : SAT_TIP3)[k], el = sv.querySelector('.vs-tip');
+    if (el.textContent !== t) el.textContent = t;
+    clearTimeout(satTip.t);
+    if (on) sv.classList.add('tip'); else satTip.t = setTimeout(() => sv.classList.remove('tip'), 1000);
+  }
   (() => {
     const tr = document.querySelector('#sat-v .vs-track');
     let down = false;
@@ -6487,11 +6500,12 @@
     tr.addEventListener('pointerdown', (e) => {
       const r = tr.getBoundingClientRect(), x = r.right - sliderVal() * r.width;
       if (Math.abs(e.clientX - x) > 22) return;
-      down = true; tr.setPointerCapture(e.pointerId);
+      down = true; tr.setPointerCapture(e.pointerId); satTip(true);
     });
-    tr.addEventListener('pointermove', (e) => down && at(e));
-    tr.addEventListener('pointerup', () => (down = false));
-    tr.addEventListener('pointercancel', () => (down = false));
+    tr.addEventListener('pointermove', (e) => { if (down) { at(e); satTip(true); } });
+    const up = () => { if (down) satTip(false); down = false; };
+    tr.addEventListener('pointerup', up);
+    tr.addEventListener('pointercancel', up);
   })();
 
   // ---------- הדוק התחתון: בית / רשימת מסלולים / מסלול / תכנון ----------

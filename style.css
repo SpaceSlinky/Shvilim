@@ -648,7 +648,7 @@ html.ui-dark body .dl-here.dl-go.dl-del { color: #ef5350; }
 /* ===== ערכת פיתוח (dev.js – זמנית): "זכוכית" לתפריטים. כל הערכים מגיעים מהסליידרים (משתני --g-* על html) ===== */
 html.glass.g-search #search-results,
 html.glass.g-tools #controls button:not(.kmenu):not(.pressed):not(.active):not(.gps-on),
-html.glass.g-menus #toast, html.glass.g-menus .dl-here:not(.arm), html.glass.g-menus .maplibregl-popup-content, html.glass.g-menus .wp-grp {
+html.glass.g-menus #toast, html.glass.g-menus #sat-v .vs-tip, html.glass.g-menus .dl-here:not(.arm), html.glass.g-menus .maplibregl-popup-content, html.glass.g-menus .wp-grp {
   background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
   border-color: transparent !important; box-shadow: var(--g-shadow) !important; }
 html.glass.g-dock #dock { background: var(--g-bg) !important; -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter);
@@ -910,6 +910,12 @@ html.glass.ui-dark body .lib-row.ghost.sel { background: linear-gradient(rgb(var
 #sat-v { position: fixed; z-index: 10; left: 50%; translate: -50% 0; bottom: calc(var(--dock-now, var(--dock-h, 120px)) + var(--dock-gap, 0px) + 8px);
   width: min(180px, 100vw - 216px); height: var(--kt); display: flex; align-items: center; pointer-events: auto; --f: 0; transition: opacity .2s; }
 #sat-v.away { opacity: 0; pointer-events: none; }
+/* תווית על הידית (v403): שם השלב, רק בזמן הנגיעה בידית ועד שנייה אחרי העזיבה – גלולה כמו ההודעות */
+#sat-v .vs-tip { position: absolute; bottom: calc(100% + 15px); right: calc(var(--f) * 100%); translate: 50% 0; z-index: 1;
+  width: max-content; padding: 4px 12px; border-radius: 999px; background: #fff; color: #333; font-size: 13px; font-weight: 600;
+  white-space: nowrap; box-shadow: 0 1px 6px rgba(0,0,0,.22); pointer-events: none; opacity: 0; scale: .92; transition: opacity .18s, scale .18s; }
+#sat-v.tip .vs-tip { opacity: 1; scale: 1; }
+html.ui-dark body #sat-v .vs-tip { background: #262c32; color: #f0f0f0; }
 #sat-v .vs-track { position: relative; flex: 1; height: 6px; touch-action: none; cursor: pointer; }
 /* אזור תפיסה: כל הגובה של השורה (ומעט מעבר לקצוות); מזיזים רק מהידית */
 #sat-v .vs-track::after { content: ""; position: absolute; inset: -17px -14px; }
