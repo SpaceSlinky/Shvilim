@@ -5992,6 +5992,11 @@
   }
   const sliderStops = () => (fourStage() ? [0, 1 / 3, 2 / 3, 1] : [0, 0.5, 1]);
   const satParts = () => ({ under: clamp01(layerPrefs.sat * 2), over: clamp01(layerPrefs.sat * 2 - 1), focus: fourStage() ? layerPrefs.focus : 0 });
+  // כמה תצלום רואים באמת (v404, "מה קורה כשאין אינטרנט ומזיזים את הסליידר ללוויין"): בלי רשת התצלום לא נטען (לא נשמר
+  // בטלפון) ושכבת התצלום שקופה – לכן צבעי השמות, הזכוכית, הגבול, העמעום והמשבצות נשארים "על מפה"; חוזרת הרשת – הכול מתעדכן
+  const satSeen = () => (navigator.onLine ? satParts().under : 0);
+  addEventListener('online', () => mapReady.then(applyLayers));
+  addEventListener('offline', () => mapReady.then(applyLayers));
   // הסתרת הרקע – ערך אחד ליום וללילה (פעם היו שניים: ממשיכים מהערך של המצב הנוכחי)
   if (layerPrefs.dim == null) layerPrefs.dim = (localStorage.getItem('theme') === 'dark' ? layerPrefs.dimNight : layerPrefs.dimDay) ?? 0.55;
 
@@ -5999,11 +6004,11 @@
   const LABEL_ROW = (id, prop) => LABELS_ALL.includes(id) && (prop === 'text-color' || prop === 'text-halo-color');
   let labelsDark = null;
   function applyLabels() {
-    const night = document.body.classList.contains('night'), dark = night || satParts().under >= SAT_DARK;
+    const night = document.body.classList.contains('night'), dark = night || satSeen() >= SAT_DARK;
     // הממשק לפי התמה בלבד (`html.ui-dark` = לילה; v275 החליף ביום על תצלום למראה הכהה – "לא טוב": הזכוכית הכהה כמעט
     // שקופה, ומעל מדבר בהיר הטקסט הבהיר נעלם). על תצלום – מה שמאחורי הזכוכית "נדחס" (ניגודיות נמוכה, ואז בהיר ביום /
     // כהה בלילה – משתני `--g-filter` ב-dev.js), ברציפות עם הסליידר: `--onsat` = כמה תצלום מתחת למפה (0–1)
-    document.documentElement.style.setProperty('--onsat', satParts().under.toFixed(3));
+    document.documentElement.style.setProperty('--onsat', satSeen().toFixed(3));
     if (document.documentElement.classList.contains('ui-dark') !== night) {
       document.documentElement.classList.toggle('ui-dark', night);
       if (dockMode() === 'route') renderRouteInfo();
@@ -6022,7 +6027,7 @@
     map.setPaintProperty('base-sat', 'raster-opacity', under);
     map.setLayoutProperty('sat-top', 'visibility', vis(over > 0));
     // קו המתאר של ישראל: על תצלום – שחור; על המפה – שחור ביום, לבן בלילה
-    const borderCol = under >= 0.5 || !document.body.classList.contains('night') ? '#000000' : '#ffffff';
+    const borderCol = satSeen() >= 0.5 || !document.body.classList.contains('night') ? '#000000' : '#ffffff';
     for (const id of ['ov-border', 'ovh-border']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', borderCol);
     map.setPaintProperty('sat-top', 'raster-opacity', over);
     applyLabels();
@@ -6152,7 +6157,7 @@
   function tunedValue(id, prop, base) {
     const t = tuneVals();
     let k = 1, d = 0, far = 1;
-    const u = satParts().under;
+    const u = satSeen();
     for (const [key, ids, p, kind] of TUNE) {
       if (p !== prop || (ids ? !ids.includes(id) : map.getLayer(id)?.type !== 'line')) continue;
       let v = t[key];
@@ -6190,7 +6195,7 @@
   // הסליידר זז – רק השכבות שהכיוונון שלהן תלוי בו (TUNE_SAT)
   let tuneU = -1;
   function tuneSat() {
-    const u = satParts().under;
+    const u = satSeen();
     if (u === tuneU || !tuneKeys) return;
     tuneU = u;
     const ids = new Set(TUNE.filter(([key]) => TUNE_SAT.has(key)).flatMap(([, l, p]) => l.map((id) => id + '|' + p)));
@@ -6452,7 +6457,7 @@
   function dimValue() {
     if (sel && inRoute()) return FOCUS_DIM; // טווח בגרף – רק החלק הזה של המסלול בולט
     if (!fourStage()) return 0;
-    const { under, focus } = satParts(), base = (inRoute() ? ROUTE_DIM : 0) * (1 - under);
+    const { focus } = satParts(), under = satSeen(), base = (inRoute() ? ROUTE_DIM : 0) * (1 - under);
     return base + (FOCUS_DIM - base) * focus;
   }
   // ---------- הסליידר שליד הכלים ----------
@@ -6474,10 +6479,12 @@
     const sv = $('sat-v'), stops = sliderStops(), v = sliderVal();
     let k = 0;
     stops.forEach((s, i) => { if (Math.abs(s - v) < Math.abs(stops[k] - v)) k = i; });
-    const t = (fourStage() ? SAT_TIP4 : SAT_TIP3)[k], el = sv.querySelector('.vs-tip');
+    // בלי רשת – בשלבים של הלוויין: "· אין אינטרנט", והתווית נשארת 3 שנ' (v404; במקום ההודעה שקפצה למעלה. נבדק מול
+    // קורא בלי ידע מוקדם: "צריך אינטרנט" נקרא כמשהו שצריך לעשות; ידית על "לוויין" ומפה רגילה מתחת – נראה כמו תקלה)
+    const off = k >= (fourStage() ? 2 : 1) && !navigator.onLine, t = (fourStage() ? SAT_TIP4 : SAT_TIP3)[k] + (off ? ' · אין אינטרנט' : ''), el = sv.querySelector('.vs-tip');
     if (el.textContent !== t) el.textContent = t;
     clearTimeout(satTip.t);
-    if (on) sv.classList.add('tip'); else satTip.t = setTimeout(() => sv.classList.remove('tip'), 1000);
+    if (on) sv.classList.add('tip'); else satTip.t = setTimeout(() => sv.classList.remove('tip'), off ? 3000 : 1000);
   }
   (() => {
     const tr = document.querySelector('#sat-v .vs-track');
@@ -6489,9 +6496,8 @@
       // סנאפ עדין לשלבים שבאמצע ולקצוות; רטט קצר כשנתפס בשלב
       const mid = sliderStops().slice(1, -1).find((s) => Math.abs(f - s) < 0.05);
       if (mid != null) f = mid; else if (f < 0.03) f = 0; else if (f > 0.97) f = 1;
-      const was = sliderVal(), satFrom = fourStage() ? 1 / 3 : 0; // מאיפה מתחיל התצלום
+      const was = sliderVal();
       if (mid != null && was !== mid) navigator.vibrate?.(8);
-      if (f > satFrom && was <= satFrom && !navigator.onLine) toast('תצלום אוויר דורש אינטרנט', 3000);
       if (f === was) return;
       setSlider(f);
       applyLayers();
