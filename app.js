@@ -3522,6 +3522,7 @@
     if (sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
     else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
     navCompass();
+    satBackArm(); // נכנסים לניווט כשהסליידר על "לוויין" – חוזר אחרי 15 שנ'
     setDockOpen(false);
     turnBuzz.clear();
     ensureGraph().then(() => active?.nav && navTurnTick()); // הצמתים – מרשת השבילים (נבנית ברקע)
@@ -6037,6 +6038,7 @@
     map.setLayoutProperty('dim', 'visibility', vis(dimValue() > 0)); // גם בשיטוט – השלב העליון של הסליידר
     map.setPaintProperty('dim', 'fill-opacity', dimValue());
     showSat();
+    satBackArm();
     try { localStorage.setItem('layers', JSON.stringify(layerPrefs)); } catch { /* ignore */ }
     if (slInRoute) { routeSl = { sat: layerPrefs.sat, focus: layerPrefs.focus }; try { localStorage.setItem('routeSlider', JSON.stringify(routeSl)); } catch { /* ignore */ } }
   }
@@ -6486,6 +6488,29 @@
     clearTimeout(satTip.t);
     if (on) sv.classList.add('tip'); else satTip.t = setTimeout(() => sv.classList.remove('tip'), off ? 3000 : 1000);
   }
+  // "לוויין" בניווט – לרגע (v405, "מצב 'רק לוויין'… בניווט… צריך לעבוד, אבל אחרי זמן מסוים לחזור חזרה למפה+לוויין"):
+  // מסתכלים על השטח, ואחרי 15 שנ' בלי נגיעה בסליידר הוא חוזר לבד ל"מפה + לוויין" – כדי שהשבילים יחזרו לניווט.
+  // המעבר רך (0.7 שנ'), והתווית על הידית מראה לאן חזר. בתצוגה ובשיטוט – בלי שינוי
+  const SAT_BACK = 15000;
+  let satDown = false;
+  function satBackArm() {
+    if (!active?.nav || satParts().over <= 0 || satDown) { clearTimeout(satBackArm.t); satBackArm.t = null; return; }
+    if (satBackArm.t) return;
+    satBackArm.t = setTimeout(() => {
+      satBackArm.t = null;
+      if (!active?.nav || satDown || satParts().over <= 0) return;
+      const from = sliderVal(), to = 2 / 3, t0 = performance.now();
+      satTip(true);
+      const step = (now) => {
+        if (satDown || !active?.nav) return;
+        const k = Math.min(1, (now - t0) / 700), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        setSlider(from + (to - from) * e);
+        applyLayers();
+        if (k < 1) requestAnimationFrame(step); else satTip(false);
+      };
+      requestAnimationFrame(step);
+    }, SAT_BACK);
+  }
   (() => {
     const tr = document.querySelector('#sat-v .vs-track');
     let down = false;
@@ -6506,10 +6531,10 @@
     tr.addEventListener('pointerdown', (e) => {
       const r = tr.getBoundingClientRect(), x = r.right - sliderVal() * r.width;
       if (Math.abs(e.clientX - x) > 22) return;
-      down = true; tr.setPointerCapture(e.pointerId); satTip(true);
+      down = satDown = true; tr.setPointerCapture(e.pointerId); satTip(true); satBackArm();
     });
     tr.addEventListener('pointermove', (e) => { if (down) { at(e); satTip(true); } });
-    const up = () => { if (down) satTip(false); down = false; };
+    const up = () => { if (down) satTip(false); down = satDown = false; satBackArm(); };
     tr.addEventListener('pointerup', up);
     tr.addEventListener('pointercancel', up);
   })();
