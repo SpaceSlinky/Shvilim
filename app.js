@@ -5875,6 +5875,21 @@
   mapEl.addEventListener('touchend', (e) => { if (!e.touches.length) touching = false; }, { passive: true });
   // נגיעה שנקטעה (touchcancel – למשל התראה או מחווה של המערכת) – בלי זה touching נשאר true, והמפה הפסיקה להסתובב ולעקוב
   mapEl.addEventListener('touchcancel', (e) => { if (!e.touches.length) touching = false; }, { passive: true });
+  // זום רחוק (עולם אחד, v410): המפה מתיישרת לצפון כשהתנועה נגמרת – רק כשאין אצבע על המסך, ואחרי רגע של שקט (v412).
+  // פעם – מיד ב-moveend: הוא נורה גם כשמרימים אצבע אחת מתוך שתיים, והיישור (שעוצר את המחוות של MapLibre) רץ עם אצבע
+  // על המסך – המחוות התבלבלו (אצבע אחת עשתה זום) ובטלפון המפה הפסיקה להגיב
+  const FAR_FLAT = 2.6;
+  let flatT = 0;
+  const flatSoon = () => {
+    clearTimeout(flatT);
+    flatT = setTimeout(() => {
+      if (touching || map.isMoving() || map.getZoom() >= FAR_FLAT || Math.abs(map.getBearing()) <= 0.5 || (compassMode && active?.nav)) return;
+      map.easeTo({ bearing: 0, duration: 400 });
+    }, 250);
+  };
+  map.on('moveend', flatSoon);
+  mapEl.addEventListener('touchstart', () => clearTimeout(flatT), { passive: true });
+  for (const t of ['touchend', 'touchcancel']) mapEl.addEventListener(t, (e) => { if (!e.touches.length) flatSoon(); }, { passive: true });
   // סוללה: כל תזוזה של המצלמה מציירת את כל המפה מחדש. לכן – רק כשיש סיבה, ולא יותר מ-30 פעמים בשנייה:
   // סיבוב רק כשהכיוון סטה יותר מ-2° (רעידות המצפן לא מסובבות), ואז עד שמתיישר; מעקב – רק כשהנקודה התרחקה
   // מהמרכז יותר מ-24 פיקסלים (בהליכה – פעם בחצי דקה בערך), ואז החלקה למרכז. כשאין מה להזיז – הלולאה נעצרת
@@ -5994,11 +6009,6 @@
     compassBtn();
   }
   syncRotate();
-  // v410: בזום הכי רחוק המפה מתיישרת – צפון למעלה (כמו פעם מפת ישראל)
-  const FAR_FLAT = 2.6;
-  map.on('moveend', () => {
-    if (map.getZoom() < FAR_FLAT && Math.abs(map.getBearing()) > 0.5 && !(compassMode && active?.nav)) map.rotateTo(0, { duration: 400 });
-  });
 
   // ---------- שכבות ----------
   const GROUPS = {
