@@ -3522,7 +3522,7 @@
     if (sheetOpen()) { sheetFollow = true; if (lastPos) map.jumpTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
     else { setFollow(true); if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 16) }); }
     navCompass();
-    satBackArm(); // נכנסים לניווט כשהסליידר על "לוויין" – חוזר אחרי 15 שנ'
+    satBackArm(); // נכנסים לניווט כשהסליידר על "לוויין" – חוזר אחרי 10 שנ'
     setDockOpen(false);
     turnBuzz.clear();
     ensureGraph().then(() => active?.nav && navTurnTick()); // הצמתים – מרשת השבילים (נבנית ברקע)
@@ -6019,6 +6019,8 @@
     labelsDark = dark;
     for (const [id, prop, day, nightV] of THEME) if (LABEL_ROW(id, prop) && map.getLayer(id)) map.setPaintProperty(id, prop, dark ? nightV : day);
   }
+  const ROUTE_LAYERS = ['route-casing', 'route-line', 'route-walked', 'scrub-out', 'route-ends', 'devs-line', 'wpts', 'wpts-label',
+    'story-park', 'story-pt', 'story-num', 'scrub-glow-casing', 'scrub-glow', 'scrub-end', 'scrub-mark'];
   function applyLayers() {
     const vis = (on) => (on ? 'visible' : 'none');
     // סליידר אחד, שלושה מצבים. בשיטוט: 0 – מפה; 0.5 – תצלום מלא מתחת למפה; 1 – רק תצלום (מעל המפה).
@@ -6031,10 +6033,15 @@
     const borderCol = satSeen() >= 0.5 || !document.body.classList.contains('night') ? '#000000' : '#ffffff';
     for (const id of ['ov-border', 'ovh-border']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', borderCol);
     map.setPaintProperty('sat-top', 'raster-opacity', over);
+    // "לוויין" בתוך מסלול – רק התצלום, גם בלי המסלול והנקודות שלו (v406, "עדיין רואים את המסלול כשנמצאים במסלול נבחר");
+    // מהחצי השני של הדרך ל"לוויין". בתכנון – המסלול נשאר (עורכים אותו)
+    const bare = inRoute() && over >= 0.5;
+    document.body.classList.toggle('sat-bare', bare);
     applyLabels();
     tuneSat();
     for (const [g, ids] of Object.entries(GROUPS))
       for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis(layerPrefs[g] && (!LABELS.has(id) || layerPrefs.labels)));
+    if (bare) for (const id of ROUTE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); // אחרי GROUPS.route
     map.setLayoutProperty('dim', 'visibility', vis(dimValue() > 0)); // גם בשיטוט – השלב העליון של הסליידר
     map.setPaintProperty('dim', 'fill-opacity', dimValue());
     showSat();
@@ -6488,21 +6495,21 @@
     clearTimeout(satTip.t);
     if (on) sv.classList.add('tip'); else satTip.t = setTimeout(() => sv.classList.remove('tip'), off ? 3000 : 1000);
   }
-  // "לוויין" בניווט – לרגע (v405, "מצב 'רק לוויין'… בניווט… צריך לעבוד, אבל אחרי זמן מסוים לחזור חזרה למפה+לוויין"):
-  // מסתכלים על השטח, ואחרי 15 שנ' בלי נגיעה בסליידר הוא חוזר לבד ל"מפה + לוויין" – כדי שהשבילים יחזרו לניווט.
-  // המעבר רך (0.7 שנ'), והתווית על הידית מראה לאן חזר. בתצוגה ובשיטוט – בלי שינוי
-  const SAT_BACK = 15000;
+  // "לוויין" בתוך מסלול – לרגע (v405, "מצב 'רק לוויין'… בניווט… צריך לעבוד, אבל אחרי זמן מסוים לחזור חזרה למפה+לוויין";
+  // v406 – 10 שנ', וגם בתצוגה, כי ב"לוויין" המסלול עצמו מוסתר): מסתכלים על השטח, ואחרי 10 שנ' בלי נגיעה בסליידר הוא
+  // חוזר לבד ל"מפה + לוויין" – המסלול והשבילים חוזרים. המעבר רך (0.7 שנ'), והתווית על הידית מראה לאן חזר. בשיטוט – נשאר
+  const SAT_BACK = 10000;
   let satDown = false;
   function satBackArm() {
-    if (!active?.nav || satParts().over <= 0 || satDown) { clearTimeout(satBackArm.t); satBackArm.t = null; return; }
+    if (!inRoute() || satParts().over <= 0 || satDown) { clearTimeout(satBackArm.t); satBackArm.t = null; return; }
     if (satBackArm.t) return;
     satBackArm.t = setTimeout(() => {
       satBackArm.t = null;
-      if (!active?.nav || satDown || satParts().over <= 0) return;
+      if (!inRoute() || satDown || satParts().over <= 0) return;
       const from = sliderVal(), to = 2 / 3, t0 = performance.now();
       satTip(true);
       const step = (now) => {
-        if (satDown || !active?.nav) return;
+        if (satDown || !inRoute()) return;
         const k = Math.min(1, (now - t0) / 700), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
         setSlider(from + (to - from) * e);
         applyLayers();
