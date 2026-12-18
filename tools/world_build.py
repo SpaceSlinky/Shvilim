@@ -23,6 +23,9 @@ ISRAEL_SEA = [box(33.0, 31.038, 35.83, 36.0), box(34.639, 28.9, 35.001, 29.554)]
 ISRAEL_BOX = box(34.2, 29.4, 35.95, 33.4)  # אגמים וגבולות – מ-israel.json
 ND = 3  # ספרות אחרי הנקודה (~100 מ')
 V = 1
+SEA_V = 2  # v410: הים מחולק לחלקים של 10° (split) – משטח אחד ענק עם היבשות כחורים הצטייר שבור בזום רחוק
+SPLIT = 10
+LAP = 0.02
 TOL = 0.008  # פישוט קו החוף (~800 מ')
 MIN_ISLAND = 1e-4  # מעלות רבועות (~1 קמ"ר) – אי קטן מזה לא מצויר
 CELL = 0.1
@@ -45,6 +48,21 @@ def polys(g):
     return [p for p in getattr(g, 'geoms', []) if p.geom_type == 'Polygon']
 
 
+def split(g, step=SPLIT):
+    """הים בחלקים קטנים (מלבנים של step מעלות): כל חלק פשוט, עם מעט חורים – מצטייר נכון בכל זום."""
+    out = []
+    pg = prep(g)
+    for x in range(-180, 180, step):
+        for y in range(-90, 90, step):
+            b = box(x - LAP, y - LAP, x + step + LAP, y + step + LAP)  # חפיפה קטנה – בלי פס דק בתפר (הים אטום)
+            if not pg.intersects(b):
+                continue
+            part = b if pg.contains(b) else g.intersection(b)
+            if not part.is_empty and part.area > 1e-6:
+                out.append(part)
+    return out
+
+
 def poly_feature(g, props):
     rings = [[rnd(p.exterior.coords)] + [r for r in (rnd(i.coords) for i in p.interiors) if len(r) > 3] for p in polys(g)]
     rings = [r for r in rings if len(r[0]) > 3]
@@ -64,7 +82,7 @@ def main(src):
     raw = unary_union([shape(f['geometry']).buffer(0) for f in load('ne_10m_ocean')])
     simple = [Polygon(g.exterior, [i for i in g.interiors if Polygon(i).area > MIN_ISLAND]).simplify(TOL, preserve_topology=True) for g in polys(raw)]
     ocean = unary_union(simple).buffer(0).difference(isr_land)
-    feats.append(poly_feature(ocean, {'k': 'w'}))
+    feats += [poly_feature(part, {'k': 'w'}) for part in split(ocean)]
 
     for f in load('ne_50m_lakes'):
         g = shape(f['geometry']).buffer(0)
@@ -98,7 +116,7 @@ def main(src):
         sys.exit(f'חסרים נתונים ({len(cities)} ערים, {len(feats)} ישויות) – לא נשמר')
 
     dump = lambda path, obj: json.dump(obj, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-    dump(f'world/sea-{V}.json', {'type': 'FeatureCollection', 'src': 'Natural Earth (public domain)', 'features': feats})
+    dump(f'world/sea-{SEA_V}.json', {'type': 'FeatureCollection', 'src': 'Natural Earth (public domain)', 'features': feats})
     dump(f'world/cities-{V}.json', {'src': 'Natural Earth (public domain)', 'p': cities})
 
     # המשבצות שסביב ישראל שיש בהן יבשה (25 נקודות דגימה, אחת מחוץ לים) – near ב-land.json

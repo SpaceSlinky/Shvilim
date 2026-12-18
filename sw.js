@@ -1,7 +1,7 @@
 /* Service Worker: שומר את האפליקציה, הספריות והגופנים לשימוש אופליין.
    נתוני המפה עצמם נשמרים ב-IndexedDB (ראו app.js).
    קבצי האפליקציה: מוגשים מהמטמון ומתעדכנים ברקע. ספריות וגופנים מ-CDN: מהמטמון בלבד אחרי הפעם הראשונה. */
-const CACHE = 'shvilim-v409';
+const CACHE = 'shvilim-v410';
 const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'display.js', 'platform.js', 'dev.js', 'stories/carmel-shokefv.json', 'stories/sharon-hofhasharon.json', 'stories/carmel-yagur.json', 'stories/carmel-etzba.json', 'stories/carmel-ofer.json', 'router.js', 'router-worker.js', 'vt-worker.js', 'lib/geojson-vt.js', 'elev.js', 'cam.js', 'turns.js', 'app.js', 'land.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/noto-sans-hebrew-hebrew.woff2', 'fonts/noto-sans-hebrew-latin.woff2', 'fonts/noto-sans-hebrew-latin-ext.woff2'];
@@ -15,7 +15,7 @@ const CDN_HOSTS = ['unpkg.com', 'protomaps.github.io', 's3.amazonaws.com'];
 // פעם הכול היה ב-CACHE, ונמחק בכל עדכון – כולל הגובה של האזורים שהורדו.
 const DATA = 'shvilim-data';
 // מפת העולם הכללית (v407; tools/world_build.py) – קבועה, עם גרסה בשם: נשמרת ב-DATA פעם אחת ולא יורדת שוב בכל גרסה
-const WORLD = ['world/sea-1.json', 'world/cities-1.json'];
+const WORLD = ['world/sea-2.json', 'world/cities-1.json'];
 // הורדת מפות ברקע (Background Fetch – ממשיכה גם כשהאפליקציה ברקע, המסך כבוי או שהיא נסגרה; התראה עם התקדמות):
 // תשובות Overpass נשמרות כאן עד שהאפליקציה נפתחת ומעבדת אותן; אריחי הגובה – ישר למטמון הנתונים
 const BG = 'shvilim-bg';

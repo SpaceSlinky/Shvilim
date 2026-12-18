@@ -81,7 +81,9 @@
   const road = (r) => ['all', k('road'), ['==', ['get', 'r'], r]];
   // רמות הגריד המאוחד: m = כמה ריבועים בצלע; op = עצירות [זום, שקיפות] – נכנס כשהרמה שמעליו יוצאת (פייד מוצלב)
   const GRID_LEVELS = [
-    { m: 6, op: [5, 0, 5.4, 0.4, 8.4, 0.4, 9.2, 0] }, // 0.6° – שלוש עמודות לרוחב כל ישראל, קבוע מהזום הכי רחוק
+    { m: 6, op: [5.8, 0, 6.6, 0.4, 8.4, 0.4, 9.2, 0] }, // 0.6° – שלוש עמודות לרוחב כל ישראל
+    { m: 36, op: [3.2, 0, 4, 0.4, 5.8, 0.4, 6.6, 0] }, // v410: 3.6° – 6×6 ריבועים של 0.6°
+    { m: 180, op: [3.2, 0.4, 4, 0] }, // 18° – 5×5 ריבועים של 3.6°, עד הזום הכי רחוק (כל העולם)
   ];
   const zw = (a, b) => ['interpolate', ['exponential', 1.5], ['zoom'], 11, a, 16, b];
   // כמו zw, אבל הערך בכל זום מחושב לפי המאפיינים של הקו (fn מקבל את הרוחב הבסיסי)
@@ -174,7 +176,7 @@
       overview: { type: 'geojson', data: empty }, // israel.json – כל הארץ, רק בזום רחוק
       // v407: מפת העולם (world/, Natural Earth – נשמרת בטלפון פעם אחת): ים, אגמים וגבולות – נטענים ישר ב-Worker של המפה
       // (בלי לעבור בדף); והערים – בלי אלה שבתוך מפה שהורדה
-      world: { type: 'geojson', data: 'world/sea-1.json' },
+      world: { type: 'geojson', data: 'world/sea-2.json' },
       'world-cities': { type: 'geojson', data: empty },
       'areas-env': { type: 'geojson', data: empty }, // מעטפת האזורים שהורדו (updateEnvelope)
       'dl-grid': { type: 'geojson', data: empty }, // ריבועי ההורדה שעוד חסרים (checkArea)
@@ -664,6 +666,8 @@
     center: [35.0, 31.4],
     zoom: 6,
     minZoom: 1.6, // v407: כל העולם (פעם – עד שכל ישראל על המסך, ובלי גרירה החוצה)
+    // v410: עולם אחד, בלי "לופ" – בלי עותקים לצדדים, והגרירה נעצרת בקצה העולם; הזום הכי רחוק = כל גובה העולם על המסך
+    renderWorldCopies: false,
     maxZoom: 19,
     dragRotate: true,
     pitchWithRotate: false,
@@ -5920,6 +5924,11 @@
     compassBtn();
   }
   syncRotate();
+  // v410: בזום הכי רחוק המפה מתיישרת – צפון למעלה (כמו פעם מפת ישראל)
+  const FAR_FLAT = 2.6;
+  map.on('moveend', () => {
+    if (map.getZoom() < FAR_FLAT && Math.abs(map.getBearing()) > 0.5 && !(compassMode && active?.nav)) map.rotateTo(0, { duration: 400 });
+  });
 
   // ---------- שכבות ----------
   const GROUPS = {
