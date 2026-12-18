@@ -2,6 +2,12 @@
 // שהאפליקציה הייתה מקבלת מ-Overpass – עם אותו קוד בדיוק (osm.js: convert + חיתוך לריבוע). כותב tiles/<i>_<j>.json
 // (וגם <i>_<j>.d.json – אותו תוכן בפורמט דחוס, osm.js encodeCompact) ו-tiles/index.json: לכל משבצת [מתי השתנתה, גודל, hash] – מתי = מהאינדקס הקודם אם התוכן לא השתנה.
 // שימוש: node tools/tiles_build.js all.jsonl <תיקיית יעד> [index.json קודם]
+// אזור נוסף מחוץ לישראל (tools/regions.json; v408 – לוס אנג'לס), בשני שלבים – כדי שהגובה והצל ייבנו רק למשבצות שיש בהן משהו:
+//   node tools/tiles_build.js <אזור>.jsonl <תיקיית יעד> <index קודם> --bbox x0,y0,x1,y1 --list <רשימה.json>
+//     כל משבצת במלבן שיש בה נתונים (ים ריק – לא) – רק הקובץ הדחוס <i>_<j>.d.json, והרשימה {cells, idx} (cells – כמו ב-land.json,
+//     ל-elev_build.py / shade_build.py)
+//   node tools/tiles_build.js --index <רשימה.json> <תיקיית יעד> <index קודם>
+//     מוסיף את המשבצות של הרשימה ל-index.json שכבר נכתב (של ישראל), עם סימון הגובה והצל
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
@@ -18,9 +24,37 @@ const bboxOf = (g) => {
 const hits = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
 const geom = (g) => g.map(([lon, lat]) => ({ lat, lon }));
 
+const flags = (outDir, k) => [fs.existsSync(path.join(outDir, k + '.e.bin')) ? 1 : 0, fs.existsSync(path.join(outDir, k + '.s.bin')) ? 1 : 0];
+const readPrev = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')).cells || {}; } catch { return {}; } };
+
+function addIndex(listPath, outDir, prevPath) {
+  const list = JSON.parse(fs.readFileSync(listPath, 'utf8'));
+  const file = path.join(outDir, 'index.json');
+  const idx = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const prev = readPrev(prevPath), now = Date.now();
+  let n = 0;
+  for (const [k, [size, h]] of Object.entries(list.idx)) {
+    const p = prev[k];
+    idx.cells[k] = [p && p[2] === h ? p[0] : now, size, h, ...flags(outDir, k)];
+    n++;
+  }
+  fs.writeFileSync(file, JSON.stringify(idx));
+  console.log('index +', n, 'total', Object.keys(idx.cells).length);
+}
+
 async function main() {
-  const [src, outDir, prevPath] = process.argv.slice(2);
-  const land = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'land.json'), 'utf8')).cells;
+  const args = process.argv.slice(2);
+  if (args[0] === '--index') return addIndex(args[1], args[2], args[3]);
+  const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
+  const bbox = opt('--bbox'), listPath = opt('--list');
+  const [src, outDir, prevPath] = args;
+  let land;
+  if (bbox) {
+    const [x0, y0, x1, y1] = bbox.split(',').map(Number);
+    land = [];
+    for (let i = Math.round(x0 / CELL); i < Math.round(x1 / CELL); i++)
+      for (let j = Math.round(y0 / CELL); j < Math.round(y1 / CELL); j++) land.push([i, j]);
+  } else land = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'land.json'), 'utf8')).cells;
   const want = new Set(land.map(([i, j]) => i + '_' + j));
   // אינדקס לפי משבצת: כל אלמנט נרשם בכל המשבצות שהמלבן שלו (עם השוליים) נוגע בהן
   const grid = new Map();
@@ -65,8 +99,8 @@ async function main() {
   }
   console.log('lines', n, 'relations', rels.length, 'cells', want.size);
 
-  let prev = {};
-  try { prev = JSON.parse(fs.readFileSync(prevPath, 'utf8')).cells || {}; } catch { /* אין קודם */ }
+  const prev = readPrev(prevPath);
+  const list = { cells: [], idx: {} };
   fs.mkdirSync(outDir, { recursive: true });
   const now = Date.now(), index = {};
   let total = 0;
@@ -85,6 +119,14 @@ async function main() {
     for (const it of items) if (it.kind === 'p' && hits(it.bb, pb)) els.push({ type: 'way', id: it.o.id, tags: it.o.tags, center: { lat: it.o.c[1], lon: it.o.c[0] } });
     const fc = OSM.fromJson({ elements: els }, box);
     const txt = JSON.stringify(fc);
+    if (bbox) { // אזור נוסף: רק משבצות עם נתונים, ורק הקובץ הדחוס
+      if (!fc.features.length) continue;
+      fs.writeFileSync(path.join(outDir, k + '.d.json'), JSON.stringify(OSM.encodeCompact(fc)));
+      list.cells.push([i, j]);
+      list.idx[k] = [txt.length, crypto.createHash('sha1').update(txt).digest('hex').slice(0, 12)];
+      total += txt.length;
+      continue;
+    }
     fs.writeFileSync(path.join(outDir, k + '.json'), txt);
     fs.writeFileSync(path.join(outDir, k + '.d.json'), JSON.stringify(OSM.encodeCompact(fc))); // דחוס – לגרסאות החדשות
     const h = crypto.createHash('sha1').update(txt).digest('hex').slice(0, 12);
@@ -92,6 +134,7 @@ async function main() {
     index[k] = [p && p[2] === h ? p[0] : now, txt.length, h, fs.existsSync(path.join(outDir, k + '.e.bin')) ? 1 : 0, fs.existsSync(path.join(outDir, k + '.s.bin')) ? 1 : 0]; // 1 – יש קובץ גובה (tools/elev_build.py) / צל (tools/shade_build.py)
     total += txt.length;
   }
+  if (bbox) { fs.writeFileSync(listPath, JSON.stringify(list)); console.log('region cells', list.cells.length, 'of', land.length, 'MB', (total / 1e6).toFixed(1)); return; }
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ v: 1, d: 1, built: now, cells: index }));
   console.log('tiles', land.length, 'MB', (total / 1e6).toFixed(1));
 }

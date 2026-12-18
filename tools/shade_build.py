@@ -7,7 +7,7 @@
 
 פורמט (gzip): כותרת – 5 מספרים int32 little-endian: [0x31444853 ('SHD1'), i, j, W, H]; אחריה – הביטים, שורה אחרי שורה
 מצפון לדרום, כל שורה ממערב למזרח, 8 תאים לבית (הביט הגבוה ראשון; numpy.packbits). האפליקציה מפענחת ב-elev.js (Shade).
-שימוש: python3 tools/shade_build.py <תיקיית tiles> [תיקייה לקבצי WorldCover]
+שימוש: python3 tools/shade_build.py <תיקיית tiles> [תיקייה לקבצי WorldCover] [רשימת משבצות]
 """
 import gzip, json, os, struct, subprocess, sys
 
@@ -20,7 +20,7 @@ URL = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_Wo
 
 
 def tile_name(lat0, lon0):
-    return f'N{lat0:02d}E{lon0:03d}'
+    return f"{'N' if lat0 >= 0 else 'S'}{abs(lat0):02d}{'E' if lon0 >= 0 else 'W'}{abs(lon0):03d}"
 
 
 def main():
@@ -28,7 +28,8 @@ def main():
     wc_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(out_dir, '..', 'wc')
     os.makedirs(wc_dir, exist_ok=True)
     here = os.path.dirname(os.path.abspath(__file__))
-    cells = json.load(open(os.path.join(here, '..', 'land.json')))['cells']
+    # ארגומנט שלישי – רשימת משבצות אחרת (אזור נוסף, tools/regions.json; אותו מבנה כמו land.json)
+    cells = json.load(open(sys.argv[3] if len(sys.argv) > 3 else os.path.join(here, '..', 'land.json')))['cells']
     todo = [(i, j) for i, j in cells if not os.path.exists(os.path.join(out_dir, f'{i}_{j}.s.bin'))]
     print('shade cells to build', len(todo), 'of', len(cells))
     # לפי אריח של WorldCover (3°×3°, השם – הפינה הדרומית-מערבית)

@@ -88,7 +88,8 @@ def main():
     out_dir = sys.argv[1]
     os.makedirs(out_dir, exist_ok=True)
     here = os.path.dirname(os.path.abspath(__file__))
-    cells = json.load(open(os.path.join(here, '..', 'land.json')))['cells']
+    # ארגומנט שני – רשימת משבצות אחרת (אזור נוסף, tools/regions.json; אותו מבנה כמו land.json)
+    cells = json.load(open(sys.argv[2] if len(sys.argv) > 2 else os.path.join(here, '..', 'land.json')))['cells']
     todo = [(i, j) for i, j in cells if not os.path.exists(os.path.join(out_dir, f'{i}_{j}.e.bin'))]
     print('elevation cells to build', len(todo), 'of', len(cells))
     # הורדת האריחים במקביל, ואז בנייה
