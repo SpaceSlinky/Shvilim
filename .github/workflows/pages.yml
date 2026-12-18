@@ -67,6 +67,8 @@ jobs:
               url=$(jq -r ".[] | select(.name==\"$n\") | .pbf" tools/regions.json)
               bb=$(jq -r ".[] | select(.name==\"$n\") | .bbox | join(\",\")" tools/regions.json)
               cut=$(jq -r ".[] | select(.name==\"$n\") | .bbox | [.[0]-0.01, .[1]-0.01, .[2]+0.01, .[3]+0.01] | join(\",\")" tools/regions.json)
+              off=$(jq -r ".[] | select(.name==\"$n\") | .official // empty" tools/regions.json)
+              offarg=""; [ -n "$off" ] && offarg="--official $off"
               curl -sSfL --retry 5 --retry-all-errors --retry-delay 30 -o "$RUNNER_TEMP/src.osm.pbf" "$url"
               ls -la "$RUNNER_TEMP/src.osm.pbf"
               osmium extract -b "$cut" -o "$RUNNER_TEMP/$n.osm.pbf" --overwrite "$RUNNER_TEMP/src.osm.pbf"
@@ -74,7 +76,7 @@ jobs:
               ls -la "$RUNNER_TEMP/$n.osm.pbf"
               python3 tools/tiles_extract.py "$RUNNER_TEMP/$n.osm.pbf" "$RUNNER_TEMP/$n.jsonl"
               ls -la "$RUNNER_TEMP/$n.jsonl"
-              node --max-old-space-size=6000 tools/tiles_build.js "$RUNNER_TEMP/$n.jsonl" tiles "$RUNNER_TEMP/prev.json" --bbox "$bb" --list "$RUNNER_TEMP/$n.json"
+              node --max-old-space-size=6000 tools/tiles_build.js "$RUNNER_TEMP/$n.jsonl" tiles "$RUNNER_TEMP/prev.json" --bbox "$bb" --list "$RUNNER_TEMP/$n.json" $offarg
               rm -f "$RUNNER_TEMP/$n.osm.pbf" "$RUNNER_TEMP/$n.jsonl"
               python3 tools/elev_build.py tiles "$RUNNER_TEMP/$n.json"
               python3 tools/shade_build.py tiles "$RUNNER_TEMP/wc" "$RUNNER_TEMP/$n.json"

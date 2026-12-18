@@ -24,6 +24,85 @@ const bboxOf = (g) => {
 const hits = (a, b) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
 const geom = (g) => g.map(([lon, lat]) => ({ lat, lon }));
 
+// ---------- שבילים רשמיים (tools/official_build.py → tools/data/official-<אזור>.json) ----------
+// באזורים בלי סימון צבע (ארה"ב) "שביל מסומן" = שביל שמנהל השטח מכיר בו. דרך של OSM (שביל / דרך עפר) שרוב הנקודות שלה
+// עד 15 מ' מקו רשמי מקבלת מעליה שביל מסומן בצבע אחד (חום), עם שם השביל, מנהל השטח (oa), הקושי (od: 1 קל, 2 בינוני,
+// 3 קשה) ומקור הדירוג (os: 1 – מנהל השטח, אחרת – חושב משיפוע ממוצע). גם מסלולי ההליכה של OSM שאין להם צבע (יוצאים
+// סגולים – "צבע לא מוכר") נצבעים באותו חום. of: 1 – הצבע אינו סימון בשטח (בחלון המידע – בלי ריבוע הצבע)
+const OFF_COLOR = '#8d5524', OFF_DIST = 15, OFF_SHARE = 0.7, OFF_STEP = 20, OG = 0.002;
+const OFF_H = new Set(['path', 'footway', 'track', 'bridleway', 'steps', 'cycleway']);
+function loadOfficial(file) {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const grid = new Map(); // תא של 0.002° → קטעי קו [ax, ay, bx, by, מספר השביל]
+  j.t.forEach((t, id) => {
+    let x = 0, y = 0, prev = null;
+    for (let i = 0; i < t[5].length; i += 2) {
+      x += t[5][i]; y += t[5][i + 1];
+      const p = [x / 1e5, y / 1e5];
+      if (prev) {
+        const seg = [prev[0], prev[1], p[0], p[1], id];
+        const i0 = Math.floor(Math.min(prev[0], p[0]) / OG) - 1, i1 = Math.floor(Math.max(prev[0], p[0]) / OG) + 1;
+        const j0 = Math.floor(Math.min(prev[1], p[1]) / OG) - 1, j1 = Math.floor(Math.max(prev[1], p[1]) / OG) + 1;
+        for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) {
+          const k = a + '_' + b;
+          if (!grid.has(k)) grid.set(k, []);
+          grid.get(k).push(seg);
+        }
+      }
+      prev = p;
+    }
+  });
+  return { j, grid };
+}
+function officialAt(off, p) { // השביל הרשמי הקרוב לנקודה (עד OFF_DIST מ'), או -1
+  const segs = off.grid.get(Math.floor(p[0] / OG) + '_' + Math.floor(p[1] / OG));
+  if (!segs) return -1;
+  const kx = 111320 * Math.cos(p[1] * Math.PI / 180), ky = 110540;
+  let best = OFF_DIST, id = -1;
+  for (const [ax, ay, bx, by, t] of segs) {
+    const px = (p[0] - ax) * kx, py = (p[1] - ay) * ky, dx = (bx - ax) * kx, dy = (by - ay) * ky;
+    const u = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(px - u * dx, py - u * dy);
+    if (d < best) { best = d; id = t; }
+  }
+  return id;
+}
+function markOfficial(fc, off) {
+  const key = (c) => c[0] + ',' + c[c.length - 1] + ',' + c.length;
+  const trails = new Map();
+  for (const f of fc.features) if (f.properties.k === 'trail') {
+    if (f.properties.c === '#7b5cb8') f.properties = { ...f.properties, c: OFF_COLOR, of: 1 }; // מסלול הליכה בלי צבע
+    trails.set(key(f.geometry.coordinates), f);
+  }
+  const add = [];
+  let n = 0;
+  for (const f of fc.features) {
+    const p = f.properties, cs = f.geometry.coordinates;
+    if (p.k !== 'road' || !OFF_H.has(p.h) || p.fn) continue;
+    // דגימה כל ~20 מ' לאורך הדרך
+    const votes = new Map();
+    let total = 0, hit = 0;
+    for (let i = 1; i < cs.length; i++) {
+      const a = cs[i - 1], b = cs[i];
+      const len = Math.hypot((b[0] - a[0]) * 92000, (b[1] - a[1]) * 110540), steps = Math.max(1, Math.round(len / OFF_STEP));
+      for (let s = i === 1 ? 0 : 1; s <= steps; s++) {
+        const id = officialAt(off, [a[0] + (b[0] - a[0]) * s / steps, a[1] + (b[1] - a[1]) * s / steps]);
+        total++;
+        if (id >= 0) { hit++; votes.set(id, (votes.get(id) || 0) + 1); }
+      }
+    }
+    if (!total || hit / total < OFF_SHARE) continue;
+    const id = [...votes].sort((x, y) => y[1] - x[1])[0][0], t = off.j.t[id];
+    const op = { of: 1, od: t[3], ...(t[4] ? { os: 1 } : {}), ...(off.j.agencies[t[2]] ? { oa: off.j.agencies[t[2]] } : {}) };
+    const have = trails.get(key(cs));
+    n++;
+    if (have) { have.properties = { ...have.properties, ...op, ...(have.properties.n ? {} : { n: t[0] }) }; continue; }
+    add.push({ type: 'Feature', geometry: f.geometry, properties: { k: 'trail', c: OFF_COLOR, w: 1, n: t[0], ...op } });
+  }
+  fc.features.push(...add); // שבילים מסומנים אחרונים – מעל הדרכים
+  return n;
+}
+
 const flags = (outDir, k) => [fs.existsSync(path.join(outDir, k + '.e.bin')) ? 1 : 0, fs.existsSync(path.join(outDir, k + '.s.bin')) ? 1 : 0];
 const readPrev = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')).cells || {}; } catch { return {}; } };
 
@@ -46,7 +125,9 @@ async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--index') return addIndex(args[1], args[2], args[3]);
   const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
-  const bbox = opt('--bbox'), listPath = opt('--list');
+  const bbox = opt('--bbox'), listPath = opt('--list'), offPath = opt('--official');
+  const off = offPath ? loadOfficial(path.resolve(offPath)) : null;
+  let offN = 0;
   const [src, outDir, prevPath] = args;
   let land;
   if (bbox) {
@@ -118,6 +199,7 @@ async function main() {
     for (const it of items) if (it.kind === 'n' && hits(it.bb, pb)) els.push({ type: 'node', id: it.o.id, lat: it.o.c[1], lon: it.o.c[0], tags: it.o.tags });
     for (const it of items) if (it.kind === 'p' && hits(it.bb, pb)) els.push({ type: 'way', id: it.o.id, tags: it.o.tags, center: { lat: it.o.c[1], lon: it.o.c[0] } });
     const fc = OSM.fromJson({ elements: els }, box);
+    if (off) offN += markOfficial(fc, off);
     const txt = JSON.stringify(fc);
     if (bbox) { // אזור נוסף: רק משבצות עם נתונים, ורק הקובץ הדחוס
       if (!fc.features.length) continue;
@@ -134,7 +216,7 @@ async function main() {
     index[k] = [p && p[2] === h ? p[0] : now, txt.length, h, fs.existsSync(path.join(outDir, k + '.e.bin')) ? 1 : 0, fs.existsSync(path.join(outDir, k + '.s.bin')) ? 1 : 0]; // 1 – יש קובץ גובה (tools/elev_build.py) / צל (tools/shade_build.py)
     total += txt.length;
   }
-  if (bbox) { fs.writeFileSync(listPath, JSON.stringify(list)); console.log('region cells', list.cells.length, 'of', land.length, 'MB', (total / 1e6).toFixed(1)); return; }
+  if (bbox) { fs.writeFileSync(listPath, JSON.stringify(list)); console.log('region cells', list.cells.length, 'of', land.length, 'MB', (total / 1e6).toFixed(1), 'official ways', offN); return; }
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ v: 1, d: 1, built: now, cells: index }));
   console.log('tiles', land.length, 'MB', (total / 1e6).toFixed(1));
 }

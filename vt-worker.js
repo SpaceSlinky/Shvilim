@@ -7,7 +7,7 @@ importScripts('geo.js', 'osm.js', 'display.js', 'lib/geojson-vt.js');
 
 const MINZ = 8, LOZ = 9, MAXZ = 14, EXTENT = 4096, BUFFER = 128;
 // רק מה שהשכבות והמידע בנגיעה קוראים
-const KEEP = ['k', 'c', 'n', 'h', 'r', 't', 'b', 'fn', 'ph', 'e', 'si', 'sn', 'tf'];
+const KEEP = ['k', 'c', 'n', 'h', 'r', 't', 'b', 'fn', 'ph', 'e', 'si', 'sn', 'tf', 'of', 'od', 'os', 'oa'];
 // מאיזה זום כל ישות נחוצה (לפי minzoom/FADES של השכבות ב-app.js) – פחות בזומים הרחוקים
 // (v393: הכול נכנס 0.8 זום מוקדם יותר – השבילים המסומנים מ-8.4, דרכי עפר 8.6, כבישים ונחלים 8.8, שבילים לא מסומנים 9, רחובות 9.2)
 function minZoom(p) {

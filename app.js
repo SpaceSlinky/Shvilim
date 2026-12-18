@@ -1824,6 +1824,8 @@
   const HW = { path: 'שביל', footway: 'שביל הליכה', track: 'דרך עפר', steps: 'מדרגות', bridleway: 'שביל רכיבה', cycleway: 'שביל אופניים',
     residential: 'רחוב', unclassified: 'דרך', tertiary: 'כביש', secondary: 'כביש', primary: 'כביש ראשי' };
   const INFO_MIN_Z = 14;
+  const OFF_D = { 1: 'קל', 2: 'בינוני', 3: 'קשה' };
+  const OFF_S = { 1: 'עולים עד 5 מ\' בכל 100 מ\'', 2: 'עולים 5–10 מ\' בכל 100 מ\'', 3: 'עולים מעל 10 מ\' בכל 100 מ\'' };
   let infoPop = null, infoClosedAt = 0;
   // חלון פתוח – כל נגיעה שלא בתוכו (גם בכלים, בחיפוש, בדוק) סוגרת אותו; אותה נגיעה לא פותחת חלון חדש
   addEventListener('pointerdown', (e) => {
@@ -1844,7 +1846,9 @@
     if (!feats.length) return;
     // שבילים מסומנים – ריבוע בצבע השביל, הכי שמאלי בשורה (אחרי שם הדרך וסוגה) (ולא שורה "שביל מסומן ירוק")
     const trails = feats.filter((f) => f.properties.k === 'trail');
-    const colors = [...new Set(trails.map((f) => f.properties.c))];
+    // of – שביל רשמי באזור בלי סימון צבע (v409): הצבע במפה אינו סימון בשטח – בלי ריבוע
+    const colors = [...new Set(trails.filter((f) => !f.properties.of).map((f) => f.properties.c))];
+    const marked = trails.length > 0;
     const trailName = trails.map((f) => f.properties.n).find(Boolean) || '';
     const squares = colors.map((c) => `<span class="sq" style="background:${esc(c)}"></span>`).join('');
     // נקודת עניין / נחל שב-OSM מקושרים לתמונה שלהם (image / wikimedia_commons / wikidata / wikipedia) – אייקון מצלמה בסוף
@@ -1862,12 +1866,12 @@
       if (seen.has(id)) continue;
       seen.add(id);
       let line = '';
-      if (p.k === 'road') line = p.b ? 'שביל לאופניים בלבד – לא להליכה' : p.fn && !colors.length ? 'אסור להולכי רגל' : HW[p.h] || 'דרך';
+      if (p.k === 'road') line = p.b ? 'שביל לאופניים בלבד – לא להליכה' : p.fn && !marked ? 'אסור להולכי רגל' : HW[p.h] || 'דרך';
       // (fn עם שביל מסומן עליו – מותר, כמו בניתוב: ב-OSM לפעמים access=no על דרך יער שעובר בה שביל)
       else if (p.k === 'water') line = 'נחל';
       else if (p.k === 'bike') line = 'מסלול אופניים';
       else if (p.k === 'poi') line = KIND[p.t === 'water' ? 'water_poi' : p.t] || p.t;
-      const withSq = p.k === 'road' && !gotSquares && colors.length;
+      const withSq = p.k === 'road' && !gotSquares && marked;
       if (withSq) gotSquares = true;
       const name = p.n || (withSq ? trailName : '');
       rows.push(`<div class="info-row">${name ? `<b>${esc(name)}</b> ` : ''}${line}${withSq ? squares : ''}${f === named ? cam : ''}</div>`);
@@ -1875,7 +1879,13 @@
       if (rows.length >= 4) break;
     }
     // שביל מסומן בלי דרך מתחתיו
-    if (colors.length && !gotSquares) rows.unshift(`<div class="info-row">${trailName ? `<b>${esc(trailName)}</b> ` : ''}שביל${squares}</div>`);
+    if (marked && !gotSquares) rows.unshift(`<div class="info-row">${trailName ? `<b>${esc(trailName)}</b> ` : ''}שביל${squares}</div>`);
+    // שביל רשמי (tools/official_build.py): מי מנהל אותו והקושי – דירוג של מנהל השטח, או משוער לפי השיפוע הממוצע
+    const offi = trails.map((f) => f.properties).find((p) => p.od) || trails.map((f) => f.properties).find((p) => p.of);
+    if (offi) {
+      rows.splice(1, 0, `<div class="info-row">${offi.oa ? 'בניהול <span dir="ltr">' + esc(offi.oa) + '</span>' : 'שביל מוכר רשמית'}</div>`);
+      if (offi.od) rows.splice(2, 0, `<div class="info-row">${offi.os ? 'קושי: ' + OFF_D[offi.od] + ' · דירוג רשמי' : 'קושי משוער: ' + OFF_D[offi.od] + ' · ' + OFF_S[offi.od]}</div>`);
+    }
     if (cam) rows.push(`<div class="info-row">${cam}</div>`);
     if (!rows.length) return;
     const pop = new maplibregl.Popup({ closeButton: false, maxWidth: '280px' }).setLngLat(e.lngLat).setHTML(rows.join('')).addTo(map);
