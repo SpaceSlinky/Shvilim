@@ -1366,6 +1366,13 @@
   let selTimer = 0;
   const armSelTimer = () => { clearTimeout(selTimer); if (areaSel.size) selTimer = setTimeout(() => { areaLast = null; clearMaps(); }, SEL_IDLE); };
   map.on('zoomend', () => { if (areaSel.size && map.getZoom() < 8) { areaLast = null; clearMaps(); } });
+  // בחירה להורדה (v411): רק מהזום שבו רואים את המשבצות (מרחוק הן כמעט פיקסלים – נגיעה אקראית בחרה), ומתבטלת לבד –
+  // אחרי 20 שניות בלי נגיעה בבחירה, או בזום רחוק. בתכנון – לא (שם הבחירה שומרת את הנקודה שממתינה)
+  const DL_PICK_Z = 8.6, DL_IDLE = 20000;
+  let dlTimer = 0;
+  const dropDlSel = () => { clearTimeout(dlTimer); if (!dlSel.size || dockMode() === 'plan') return; dlSel.clear(); dlLast = null; mapsChanged(); };
+  const armDlTimer = () => { clearTimeout(dlTimer); if (dlSel.size && dockMode() !== 'plan') dlTimer = setTimeout(dropDlSel, DL_IDLE); };
+  map.on('zoomend', () => { if (dlSel.size && map.getZoom() < 8) dropDlSel(); });
   // רמז למחווה: "לחיצה ארוכה…" – אחרי נגיעה במשבצת שמורה ובסוף הורדה, 3 פעמים בסך הכול (localStorage hintLong).
   // מחכים רגע: נגיעה כפולה / זום / הזזה – זה לא ניסיון לבחור, אין רמז
   const HINT_LONG = 'לחיצה ארוכה על משבצת שמורה – מחיקה או עדכון';
@@ -1417,15 +1424,16 @@
     }
     const c = missCell(lng, lat);
     if (!c || !canPick(c)) return;
-    e.shvSel = true;
     const k = c.join();
+    if (map.getZoom() < DL_PICK_Z && !dlSel.has(k)) return;
+    e.shvSel = true;
     areaSel.clear();
     if (dlSel.has(k)) dlSel.delete(k);
     else if (dlSel.size >= DL_MAX) return toast(`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
     else dlSel.add(k);
     dlLast = dlSel.has(k) ? c : [...dlSel].map(keyCell).pop() || null;
     mapsChanged();
-    if (map.getZoom() < 8.4 && dlSel.has(k)) map.easeTo({ center: [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2], zoom: 9, duration: 700 });
+    armDlTimer();
   });
   $('ab-close').addEventListener('click', () => (batchShown && batchQ ? ((batchShown = false), mapsChanged()) : clearMaps()));
   $('ab-stop').addEventListener('click', () => stopBatch());
@@ -1831,6 +1839,62 @@
   const OFF_D = { 1: 'קל', 2: 'בינוני', 3: 'קשה' };
   const OFF_S = { 1: 'עולים עד 5 מ\' בכל 100 מ\'', 2: 'עולים 5–10 מ\' בכל 100 מ\'', 3: 'עולים מעל 10 מ\' בכל 100 מ\'' };
   let infoPop = null, infoClosedAt = 0;
+  // קושי משוער לשביל בלי דירוג (v411): השיפוע הממוצע (עלייה + ירידה חלקי האורך) מנתוני הגובה שלנו, בסולם של מחוז
+  // לוס אנג'לס (עד 5% קל, 5–10% בינוני, מעל 10% קשה). הדרך – מהנתונים הגולמיים (באריחים היא חתוכה), ואם היא קצרה –
+  // עם ההמשך שלה (אותו סוג ואותו שם, כשיש המשך אחד בלבד) עד ~1.5 ק"מ; פחות מ-200 מ' – בלי שורה
+  const EST_H = new Set(['path', 'footway', 'bridleway', 'steps', 'track']);
+  const EST_MIN = 200, EST_MAX = 1500;
+  const estCache = new Map();
+  const estOk = (p) => p && (p.k === 'trail' || (p.k === 'road' && EST_H.has(p.h) && !p.b));
+  function estWay(ll) {
+    if (!mapFC) return null;
+    const kx = 111320 * Math.cos(ll.lat * Math.PI / 180), ky = 110540, R = 0.03;
+    const cand = [];
+    let best = null, bd = 15;
+    for (const f of mapFC.features) {
+      const g = f.geometry;
+      if (!g || g.type !== 'LineString' || !estOk(f.properties)) continue;
+      const cs = g.coordinates, a0 = cs[0];
+      if (Math.abs(a0[0] - ll.lng) > R || Math.abs(a0[1] - ll.lat) > R) continue;
+      cand.push(f);
+      for (let i = 1; i < cs.length; i++) {
+        const ax = (ll.lng - cs[i - 1][0]) * kx, ay = (ll.lat - cs[i - 1][1]) * ky, bx = (cs[i][0] - cs[i - 1][0]) * kx, by = (cs[i][1] - cs[i - 1][1]) * ky;
+        const t = Math.max(0, Math.min(1, (ax * bx + ay * by) / (bx * bx + by * by || 1)));
+        const d = Math.hypot(ax - t * bx, ay - t * by);
+        if (d < bd) { bd = d; best = f; }
+      }
+    }
+    if (!best) return null;
+    const len = (cs) => { let L = 0; for (let i = 1; i < cs.length; i++) L += Math.hypot((cs[i][0] - cs[i - 1][0]) * kx, (cs[i][1] - cs[i - 1][1]) * ky); return L; };
+    const key = (c) => c[0].toFixed(6) + ',' + c[1].toFixed(6);
+    const bp = best.properties, same = (f) => f.properties.k === bp.k && (f.properties.n || '') === (bp.n || '') && (bp.k !== 'road' || f.properties.h === bp.h);
+    let line = best.geometry.coordinates.slice(), L = len(line);
+    const used = new Set([best]);
+    for (const end of [1, 0]) {
+      while (L < EST_MAX) {
+        const k = key(end ? line[line.length - 1] : line[0]);
+        const nx = cand.filter((f) => !used.has(f) && same(f) && (key(f.geometry.coordinates[0]) === k || key(f.geometry.coordinates[f.geometry.coordinates.length - 1]) === k));
+        if (nx.length !== 1) break;
+        used.add(nx[0]);
+        let cs = nx[0].geometry.coordinates;
+        if ((key(cs[0]) === k) !== !!end) cs = cs.slice().reverse();
+        line = end ? line.concat(cs.slice(1)) : cs.slice(0, -1).concat(line);
+        L += len(cs);
+      }
+    }
+    return L >= EST_MIN ? line : null;
+  }
+  async function estDiff(ll) {
+    const line = estWay(ll);
+    if (!line) return 0;
+    const k = line[0].join() + '|' + line[line.length - 1].join() + '|' + line.length;
+    if (estCache.has(k)) return estCache.get(k);
+    const pr = await Elev.profile(line).catch(() => null);
+    if (!pr || !pr.total) return 0;
+    const g = (pr.gain + pr.loss) / pr.total, d = g <= 0.05 ? 1 : g <= 0.1 ? 2 : 3;
+    estCache.set(k, d);
+    return d;
+  }
   // חלון פתוח – כל נגיעה שלא בתוכו (גם בכלים, בחיפוש, בדוק) סוגרת אותו; אותה נגיעה לא פותחת חלון חדש
   addEventListener('pointerdown', (e) => {
     if (!infoPop || infoPop.getElement().contains(e.target)) return;
@@ -1896,6 +1960,12 @@
     const camClick = (ev) => { const b = ev.currentTarget; showPhoto(b.dataset.ph || '', b.dataset.n || '', b._extra || []); };
     pop.getElement().querySelector('.info-photos')?.addEventListener('click', camClick);
     infoPop = pop;
+    // שביל בלי דירוג – קושי משוער מהשיפוע (מתווסף כשהגובה נקרא), אחרי שורת השם / הגוף המנהל
+    if (!offi?.od && feats.some((f) => estOk(f.properties))) estDiff(e.lngLat).then((d) => {
+      if (!d || infoPop !== pop) return;
+      const all = pop.getElement().querySelectorAll('.info-row'), after = all[offi ? 1 : 0];
+      after?.insertAdjacentHTML('afterend', `<div class="info-row info-est">קושי משוער: ${OFF_D[d]} · ${OFF_S[d]}</div>`);
+    });
     // תמונות מהסביבה (ויקישיתוף לפי מיקום, עד 300 מ'): מצטרפות לתמונות של המקום, או מצלמה חדשה בסוף השורה הראשונה
     if (navigator.onLine) nearbyPhotos(e.lngLat).then((urls) => {
       if (!urls.length || infoPop !== pop) return;
