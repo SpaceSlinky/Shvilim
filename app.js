@@ -96,7 +96,7 @@
   // סמלים: שכבה לכל "דרגת כניסה" (ראו POI_LV) – poi-icon-<i>, parking-icon-<i>
   const POI_LAYERS = [...[0, 1, 2, 3, 4, 5].map((i) => ['poi-icon-' + i, i, false]), ...[5, 6, 7].map((i) => ['parking-icon-' + i, i, true])];
   const POI_IDS = POI_LAYERS.filter((l) => !l[2]).map((l) => l[0]), PARK_IDS = POI_LAYERS.filter((l) => l[2]).map((l) => l[0]);
-  const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-label', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'area-label'];
+  const LABELS_ALL = ['water-label', 'road-label', 'trail-label', 'poi-label', 'peak', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'world-city', 'area-label'];
   const HALO_LIGHT = 'rgba(255,255,255,.7)', HALO_DARK = 'rgba(20,24,28,.7)', HALO_W = 1.4;
   const SAT_DARK = 0.7; // מכאן (תצלום 70% מתחת למפה – satParts().under) הרקע נחשב כהה
   const halo = { 'text-halo-color': '#fff', 'text-halo-width': 1.6 };
@@ -113,6 +113,9 @@
   const reveal = (rz) => ['interpolate', ['linear'], ['zoom'],
     ...Array.from({ length: 35 }, (_, i) => 8.4 + i * 0.2).flatMap((z) => [+z.toFixed(1), ['max', 0, ['min', 1, ['/', ['+', ['-', +z.toFixed(1), rz], REVEAL_LEAD], REVEAL_W]]]])];
   // שמות לאורך קווים (שבילים, נחלים, רחובות) – בלי rz משלהם: פייד מה-minzoom של השכבה (פעם הופיעו/נעלמו בדיוק בו)
+  // כמו reveal, לערים של מפת העולם – הן נכנסות כבר מזום 2 (world.json, rz = MIN_ZOOM של Natural Earth)
+  const revealW = (rz) => ['interpolate', ['linear'], ['zoom'],
+    ...Array.from({ length: 21 }, (_, i) => 1.5 + i * 0.5).flatMap((z) => [z, ['max', 0, ['min', 1, ['/', ['+', ['-', z, rz], REVEAL_LEAD], REVEAL_W]]]])];
   const fadeIn = (z0) => ['interpolate', ['linear'], ['zoom'], z0, 0, z0 + REVEAL_W, 1];
   // פיזור דטרמיניסטי בין שמות שווים (לפי אורך השם – בלי פונקציית גיבוב בביטויים): 0..1
   const spread = ['/', ['%', ['length', ['get', 'n']], 6], 5];
@@ -169,6 +172,10 @@
       // "Map data not yet available" – מגדילים את החלק המתאים מהרמה הקודמת שיש בה צילום (מפוקסל, אבל אמיתי)
       sat: { type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri', tiles: ['esrifb://{z}/{y}/{x}'] },
       overview: { type: 'geojson', data: empty }, // israel.json – כל הארץ, רק בזום רחוק
+      // v407: מפת העולם (world/, Natural Earth – נשמרת בטלפון פעם אחת): ים, אגמים וגבולות – נטענים ישר ב-Worker של המפה
+      // (בלי לעבור בדף); והערים – בלי אלה שבתוך מפה שהורדה
+      world: { type: 'geojson', data: 'world/sea-1.json' },
+      'world-cities': { type: 'geojson', data: empty },
       'areas-env': { type: 'geojson', data: empty }, // מעטפת האזורים שהורדו (updateEnvelope)
       'dl-grid': { type: 'geojson', data: empty }, // ריבועי ההורדה שעוד חסרים (checkArea)
       'areas-del': { type: 'geojson', data: empty }, // מפות שמורות: האזורים שהורדו, כשרואים את כל הארץ (renderAreasMap)
@@ -184,7 +191,10 @@
       { id: 'base-sat', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מפה כללית של כל הארץ (israel.json, מגיעה עם האפליקציה). הים, מפרץ אילת, הכנרת וים המלח – בכל זום (במפות האזורים
       // אין ים); קו חוף, גבול ושמות יישובים (בלי כבישים). הכול בין שתי שכבות התצלום – הסליידר עובד עליהן כמו על השבילים
+      { id: 'world-sea', type: 'fill', source: 'world', filter: k('w'), paint: { 'fill-color': '#aad3df', 'fill-antialias': false } },
       { id: 'ov-sea', type: 'fill', source: 'overview', filter: k('w'), paint: { 'fill-color': '#aad3df' } },
+      { id: 'world-border', type: 'line', source: 'world', filter: k('b'), layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#7a6f80', 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.6, 9, 1.1], 'line-opacity': 0.45 } },
       { id: 'ov-coast', type: 'line', source: 'overview', maxzoom: 10, filter: k('c'), paint: { 'line-color': '#7fa7c9', 'line-width': 1.2 } },
       // קו הגבול – רציף וברור (קו המתאר של הארץ)
       { id: 'ov-border', type: 'line', source: 'overview', maxzoom: 10, filter: k('b'), layout: { 'line-join': 'round' },
@@ -290,6 +300,10 @@
         paint: { 'text-color': '#444', 'text-halo-color': '#fff', 'text-halo-width': 2, 'text-opacity': reveal(RZ_MINOR) } },
       // שמות: בזום רחוק – רק ערים מרכזיות (m, ~24 לכל הארץ, להתמצאות), ולא בתוך אזור שהורד (שם – רק שם האזור);
       // מקרוב (11+) מחוץ לאזורים – כל היישובים. כל יישוב אחר – בחיפוש. הגדולים קודמים בהתנגשות (symbol-sort-key)
+      { id: 'world-city', type: 'symbol', source: 'world-cities',
+        layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-padding': 5,
+          'text-size': ['step', ['get', 'pop'], 12.5, 300000, 13, 1500000, 13.5], 'symbol-sort-key': ['-', 0, ['get', 'pop']] },
+        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.6, 'text-opacity': revealW(['get', 'rz']) } },
       { id: 'ov-city', type: 'symbol', source: 'ov-cities', maxzoom: 11,
         layout: { 'text-field': ['get', 'n'], 'text-font': FONT, 'text-max-width': 8, 'text-padding': 5, 'text-size': 13.5,
           'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'pop'], 0]] },
@@ -396,12 +410,12 @@
     const env = style.layers.filter((l) => ENV.has(l.id)), rest = style.layers.filter((l) => !ENV.has(l.id));
     const i = rest.findIndex((l) => l.id === 'sat-top') + 1;
     // וגם שמות היישובים – נשארים גם ב"רק תצלום"; הסדר ביניהם נשמר
-    const PLACES = new Set(['place-minor', 'place-major', 'ov-city', 'ovh-place']);
+    const PLACES = new Set(['place-minor', 'place-major', 'world-city', 'ov-city', 'ovh-place']);
     // והגריד של המשבצות (dl-grid, dl-grid-*) – מתחת למשבצות שהורדו
     // וגם קו המתאר של ישראל – נראה גם על התצלום (שחור), ובמפה – שחור ביום / לבן בלילה (applyLayers)
-    const up = (l) => PLACES.has(l.id) || l.id.startsWith('dl-grid') || l.id === 'ov-border';
+    const up = (l) => PLACES.has(l.id) || l.id.startsWith('dl-grid') || l.id === 'ov-border' || l.id === 'world-border';
     const below = rest.slice(0, i);
-    style.layers = [...below.filter((l) => !up(l)), ...below.filter((l) => l.id.startsWith('dl-grid')), ...below.filter((l) => l.id === 'ov-border'), ...env,
+    style.layers = [...below.filter((l) => !up(l)), ...below.filter((l) => l.id.startsWith('dl-grid')), ...below.filter((l) => l.id === 'world-border'), ...below.filter((l) => l.id === 'ov-border'), ...env,
       ...below.filter((l) => PLACES.has(l.id)), ...rest.slice(i)]; }
   style.layers = style.layers.flatMap((l) => {
     if (l.id !== 'ov-coast' && l.id !== 'ov-border') return [l]; // רק קווי המתאר ממשיכים מקרוב
@@ -485,8 +499,9 @@
     ['peak', 'text-color', '#6d4c2f', '#d9b48c'],
     ['place-minor', 'text-color', '#444444', '#cccccc'],
     ['place-major', 'text-color', '#222222', '#f2f2f2'],
-    ...['ov-city', 'ovh-place'].map((id) => [id, 'text-color', '#222222', '#f2f2f2']),
+    ...['ov-city', 'ovh-place', 'world-city'].map((id) => [id, 'text-color', '#222222', '#f2f2f2']),
     ['ov-sea', 'fill-color', '#aad3df', '#1c2f3e'],
+    ['world-sea', 'fill-color', '#aad3df', '#1c2f3e'],
     ['ov-coast', 'line-color', '#7fa7c9', '#3d6a8f'],
     ['area-label', 'text-color', '#e06000', '#ffa040'],
     // העמעום – בצבע הרקע של המפה: המפה דוהה אל הרקע שלה (כמו שקיפות), ולא משטח לבן/שחור מעליה (ביום – "בהיר מרקע המפה")
@@ -645,10 +660,10 @@
   const map = new maplibregl.Map({
     container: 'map',
     style,
-    // כל פתיחה – כל הארץ, בזום הכי רחוק (מתוקן מיד ל-israelMinZoom); פעם – איפה שהיית
+    // כל פתיחה – האזור שבו היית, במבט רחוק (homeCam, מתוקן מיד); בישראל – כל הארץ
     center: [35.0, 31.4],
     zoom: 6,
-    minZoom: 6, // מעודכן מיד לפי גודל המסך (israelMinZoom)
+    minZoom: 1.6, // v407: כל העולם (פעם – עד שכל ישראל על המסך, ובלי גרירה החוצה)
     maxZoom: 19,
     dragRotate: true,
     pitchWithRotate: false,
@@ -799,81 +814,21 @@
     glWarm.n = Object.keys(map.painter.cache).length - n0; // כמה תוכנות נבנו (לבדיקה)
   }
   map.on('movestart', () => clearTimeout(vtPre.t));
-  // זום אאוט נגמר כשכל ישראל (מאילת עד החרמון) על המסך – לפי גודל המסך, מעל הדוק הסגור
+  // v407 ("תבטל את ההגבלה על ישראל"): המפה חופשית – כל העולם, בלי גבול לגרירה ולזום אאוט, ובלי נעילה בזום הרחוק
+  // (פעם: זום אאוט נגמר כשכל ישראל על המסך – israelMinZoom, setMaxBounds, syncFarLock, וסיבוב מוגבל – clampBearing).
+  // הפתיחה: האזור שבו היית בפעם הקודמת, במבט רחוק באותו קנה מידה שבו כל ישראל על המסך; בישראל – כל הארץ, כמו תמיד
   const ISRAEL = [[34.2, 29.45], [35.95, 33.35]];
-  // וגם תזוזה: אי אפשר לגרור אל מחוץ למעטפת של כל הארץ – המלבן שרואים בזום הכי רחוק (setMaxBounds)
-  let farCam = null; // המצלמה של "כל הארץ" (מעודכן ב-israelMinZoom)
-  function israelMinZoom() {
+  const inIsrael = (c) => c[0] > 33.7 && c[0] < 36.4 && c[1] > 29.1 && c[1] < 33.7;
+  function homeCam() {
     const cam = map.cameraForBounds(ISRAEL, { padding: { top: 70, bottom: 100, left: 10, right: 10 } });
-    if (!cam || !isFinite(cam.zoom)) return cam;
-    const z = Math.max(4, Math.min(9, cam.zoom));
-    const { width: W, height: H } = map.getCanvas().getBoundingClientRect();
+    if (!cam || !isFinite(cam.zoom)) return null;
+    cam.zoom = Math.max(4, Math.min(9, cam.zoom));
     const c0 = maplibregl.LngLat.convert(cam.center), COL = 0.6; // הגריד הרחוק סימטרי: מרכז המסך = מרכז עמודה (לא פס גריד)
-    const c = new maplibregl.LngLat((Math.floor(c0.lng / COL) + 0.5) * COL, c0.lat);
-    cam.center = c;
-    const scale = (512 * 2 ** z) / (2 * Math.PI) / 1.01; // פיקסלים לרדיאן (+1% מרווח)
-    const my = Math.log(Math.tan(Math.PI / 4 + (c.lat * Math.PI) / 360));
-    const lat = (y) => (360 / Math.PI) * Math.atan(Math.exp(y)) - 90;
-    const dLon = (W / 2 / scale) * (180 / Math.PI);
-    map.setMaxBounds(null);
-    map.setMinZoom(z);
-    map.setMaxBounds([[c.lng - dLon, lat(my - H / 2 / scale)], [c.lng + dLon, lat(my + H / 2 / scale)]]);
-    farCam = cam;
+    const c = Array.isArray(saved?.center) && saved.center.every(isFinite) && !inIsrael(saved.center) ? saved.center : [c0.lng, c0.lat];
+    cam.center = new maplibregl.LngLat((Math.floor(c[0] / COL) + 0.5) * COL, Math.max(-80, Math.min(80, c[1])));
     return cam;
   }
-  const israelCam = israelMinZoom();
-  if (israelCam) map.jumpTo(israelCam); // כל פתיחה – כל הארץ
-  map.on('resize', israelMinZoom);
-  // בזום הכי רחוק – מפת ישראל ישרה וקבועה: בלי סיבוב ובלי גרירה (הכול על המסך ממילא). ננעל כשהזום נגמר (zoomend),
-  // ומשתחרר ברגע שמתקרבים – לא באמצע מחווה
-  const FAR_EPS = 0.25;
-  let farLocked = false;
-  const isFar = () => map.getZoom() <= map.getMinZoom() + FAR_EPS;
-  // סיבוב בזמן זום אאוט: מותר רק כשהמלבן המסובב של המסך עדיין נכנס בתוך מה שרואים בזום הכי רחוק (קרופ נכון של ישראל).
-  // בזום הכי רחוק – 0 (ישרה), ומשם הזווית המותרת גדלה עד שאין הגבלה (ממש מעט אחרי שהמפה מגדילה פי ~2.3)
-  let clampingBearing = false;
-  function maxBearing(z) {
-    const k = 2 ** (z - map.getMinZoom()), { width: W, height: H } = map.getCanvas().getBoundingClientRect();
-    let ok = 0;
-    for (let a = 1; a <= 90; a++) {
-      const t = (a * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
-      if (W * c + H * sn <= W * k + 1e-6 && W * sn + H * c <= H * k + 1e-6) ok = a; else break;
-    }
-    return ok >= 90 ? 180 : ok;
-  }
-  function clampBearing() {
-    if (clampingBearing) return;
-    const lim = maxBearing(map.getZoom());
-    if (lim >= 180) return;
-    let b = map.getBearing();
-    b = ((b + 540) % 360) - 180; // (-180, 180]
-    if (Math.abs(b) <= lim + 0.01) return;
-    clampingBearing = true;
-    // לא map.setBearing – הוא עוצר את אנימציית הזום (הזום "נתקע" באמצע התרחקות בהטלה). משנים ישירות את המצלמה
-    if (map.transform?.setBearing) { map.transform.setBearing(Math.sign(b) * lim); map.triggerRepaint(); } else map.setBearing(Math.sign(b) * lim);
-    clampingBearing = false;
-  }
-  map.on('move', clampBearing);
-  function syncFarLock() {
-    const far = isFar();
-    if (far === farLocked) return;
-    farLocked = far;
-    if (far) {
-      map.dragPan.disable();
-      if (typeof compassMode !== 'undefined' && compassMode) { compassMode = false; updateCompassIcon(); }
-      if (farCam) { // מיישרים: איפה שכל הארץ בדיוק על המסך
-        const c = maplibregl.LngLat.convert(farCam.center), m = map.getCenter();
-        if (map.getZoom() > map.getMinZoom() + 0.01 || Math.abs(m.lng - c.lng) > 1e-4 || Math.abs(m.lat - c.lat) > 1e-4)
-          map.easeTo({ center: c, zoom: map.getMinZoom(), bearing: 0, duration: 350 });
-      }
-    } else {
-      map.dragPan.enable();
-    }
-  }
-  map.once('load', syncFarLock);
-  map.on('zoomend', syncFarLock);
-  map.on('moveend', syncFarLock);
-  map.on('resize', () => { farLocked = !isFar(); syncFarLock(); });
+  { const cam = homeCam(); if (cam) map.jumpTo(cam); }
   // מפה כללית של כל הארץ – קובץ שמגיע עם האפליקציה (במטמון; מתעדכן עם כל גרסה)
   let overviewFC = null;
   fetch('israel.json').then((r) => (r.ok ? r.json() : null)).then(async (fc) => {
@@ -882,6 +837,16 @@
     searchIndex = null;
     await mapReady;
     map.getSource('overview')?.setData(fc);
+    updateOverviewHi();
+  }).catch(() => {});
+  // v407: ערי העולם – world/cities-1.json (tools/world_build.py, Natural Earth; [שם, lon, lat, אוכלוסייה, זום כניסה]) – מקור
+  // נפרד מהים והגבולות: בלי הערים שבתוך מפה שהורדה (שם יש שמות מפורטים – updateOverviewHi); וגם לחיפוש בלי רשת
+  let worldCities = null;
+  fetch('world/cities-1.json').then((r) => (r.ok ? r.json() : null)).then(async (d) => {
+    if (!d?.p) return;
+    worldCities = d.p.map(([n, x, y, pop, rz]) => ({ type: 'Feature', properties: { n, pop, rz }, geometry: { type: 'Point', coordinates: [x, y] } }));
+    searchIndex = null;
+    await mapReady;
     updateOverviewHi();
   }).catch(() => {});
   // v396: מקומות לחיפוש בכל הארץ (places.json, נבנה פעם בחודש עם המפה הכללית – tools/places_build.py): גנים לאומיים,
@@ -959,9 +924,11 @@
     return { ...f, properties: { ...p, rz: +rz.toFixed(2), sk: Math.round(rz * 100) * 1e6 - Math.min(pop, 999999) } };
   }
   function updateOverviewHi() {
-    if (!overviewFC) return;
     const boxes = (() => { try { return JSON.parse(localStorage.getItem('dlAreas')) || []; } catch { return []; } })().map((a) => a.b);
     const inBoxP = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
+    if (worldCities) map.getSource('world-cities')?.setData({ type: 'FeatureCollection',
+      features: boxes.length ? worldCities.filter((f) => !boxes.some((b) => inBoxP(f.geometry.coordinates, b))) : worldCities });
+    if (!overviewFC) return;
     // חלקי קו מחוץ למלבן (Liang–Barsky לכל קטע)
     const outside = (line, b) => {
       const out = [];
@@ -1444,7 +1411,7 @@
       placeStop();
       if (busy) { e.shvSel = true; return; }
     }
-    const c = dlAll.find((x) => lng >= x[0] && lng < x[2] && lat >= x[1] && lat < x[3]);
+    const c = missCell(lng, lat);
     if (!c || !canPick(c)) return;
     e.shvSel = true;
     const k = c.join();
@@ -1660,11 +1627,11 @@
   }
 
   // המשבצות שנבחרו להורדה – לבנות; שבתור – מהבהבות עם "בהורדה" (בלי שורה בדוק; נגיעה במשבצת שבהורדה – "לעצור?")
-  let dlMsg = '', dlAll = []; // dlAll – כל הריבועים החסרים (קבוע, מחושב מראש; משתנה רק כשהאזורים השמורים משתנים)
+  let dlMsg = '', dlAll = []; // dlAll – הריבועים החסרים בחלון שסביב המסך, לציור הגריד בלבד (buildGrids); "חסרה?" – cellMissing
   const keyCell = (k) => k.split(',').map(Number);
   const box = (c) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]], [c[0], c[1]]]] } });
   function placeDlHere() {
-    for (const k of [...dlSel]) if (!dlAll.some((c) => c.join() === k)) dlSel.delete(k); // כבר הורדה
+    { const areas = dlAreas(); for (const k of [...dlSel]) if (!cellMissing(keyCell(k), areas)) dlSel.delete(k); } // כבר הורדה
     const queued = batchQ ? batchQ.cells.slice(batchQ.done) : [];
     const sig = [...dlSel].join('|') + '#' + queued.map((c) => c.join()).join('|');
     if (sig === placeDlHere.sig) return;
@@ -1675,33 +1642,51 @@
       ...queued.map((c, i) => ({ type: 'Feature', properties: { q: i ? 2 : 1 }, geometry: { type: 'Point', coordinates: [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2] } })),
     ] });
   }
-  // הגריד ידוע מראש ולא משתנה בזמן תנועה וזום: מחושב פעם אחת לכל השטח שאפשר להגיע אליו (המלבן של setMaxBounds),
-  // ורק כשהאזורים השמורים משתנים – הריבועים החסרים מחושבים מחדש
+  // v407: הגריד בכל העולם. הרחוק (0.6°) – קווים לכל העולם, פעם אחת. המשבצות החסרות (dl-grid, מזום ~8) – בחלון סביב מה
+  // שרואים (מסך מכל צד), ומחושבות מחדש כשהמסך יוצא ממנו או כשהמפות השמורות משתנות. (פעם: לכל המלבן של setMaxBounds.)
+  // "חסרה" – cellMissing: לא תלוי בחלון (נגיעה, מסלול שעובר במשבצות רחוקות, בחירה)
+  const GRID_Z = 7.8;
+  let gridWin = null, gridCoarse = false;
+  function cellMissing(c, areas = dlAreas()) {
+    if (areas.some((a) => covers(a.b, c))) return false;
+    let left = [c];
+    for (const a of areas) { if (a.b[0] >= c[2] || a.b[2] <= c[0] || a.b[1] >= c[3] || a.b[3] <= c[1]) continue; left = left.flatMap((r) => rectMinus(r, a.b)); }
+    return left.some((r) => r[2] - r[0] > 0.003 && r[3] - r[1] > 0.003); // פס דק (~300 מ') לא נחשב
+  }
+  const missCell = (lng, lat) => { const c = cellBox(Math.floor(lng / CELL), Math.floor(lat / CELL)); return cellMissing(c) ? c : null; };
   function buildGrids() {
-    const mb = map.getMaxBounds(), areas = dlAreas(), MIN = 0.003;
-    const [w, e, so, n] = mb ? [mb.getWest(), mb.getEast(), mb.getSouth(), mb.getNorth()] : [34, 36.2, 29, 34];
-    const coarse = [];
-    for (const { m } of GRID_LEVELS) {
-      const st = m * CELL;
-      const x0 = Math.floor(w / st) * st, x1 = Math.ceil(e / st) * st, y0 = Math.floor(so / st) * st, y1 = Math.ceil(n / st) * st;
-      for (let x = x0; x <= x1 + 1e-9; x += st) coarse.push({ type: 'Feature', properties: { m }, geometry: { type: 'LineString', coordinates: [[+x.toFixed(4), y0], [+x.toFixed(4), y1]] } });
-      for (let y = y0; y <= y1 + 1e-9; y += st) coarse.push({ type: 'Feature', properties: { m }, geometry: { type: 'LineString', coordinates: [[x0, +y.toFixed(4)], [x1, +y.toFixed(4)]] } });
-    }
-    map.getSource('dl-grid-c')?.setData({ type: 'FeatureCollection', features: coarse });
-    // ריבוע חסר = יש בו חלק שלא מכוסה במפות שהורדו (כולן יחד); פס דק (~300 מ') לא נחשב. הגריד – על כל המפה; לבחור
-    // אפשר רק משבצת עם יבשה בישראל וביו"ש (canPick, land.json)
-    dlAll = [];
-    for (let i = Math.floor(w / CELL); i < Math.ceil(e / CELL); i++)
-      for (let j = Math.floor(so / CELL); j < Math.ceil(n / CELL); j++) {
-        const c = cellBox(i, j);
-        if (areas.some((a) => covers(a.b, c))) continue;
-        let left = [c];
-        for (const a of areas) left = left.flatMap((r) => rectMinus(r, a.b));
-        if (left.some((r) => r[2] - r[0] > MIN && r[3] - r[1] > MIN)) dlAll.push(c);
+    if (!gridCoarse && map.getSource('dl-grid-c')) {
+      gridCoarse = true;
+      const coarse = [];
+      for (const { m } of GRID_LEVELS) {
+        const st = m * CELL, ny = Math.floor(84 / st);
+        for (let i = -Math.round(180 / st); i <= Math.round(180 / st); i++) { const x = +(i * st).toFixed(4); coarse.push({ type: 'Feature', properties: { m }, geometry: { type: 'LineString', coordinates: [[x, -ny * st], [x, ny * st]] } }); }
+        for (let j = -ny; j <= ny; j++) { const y = +(j * st).toFixed(4); coarse.push({ type: 'Feature', properties: { m }, geometry: { type: 'LineString', coordinates: [[-180, y], [180, y]] } }); }
       }
+      map.getSource('dl-grid-c').setData({ type: 'FeatureCollection', features: coarse });
+    }
+    dlAll = [];
+    gridWin = null;
+    if (map.getZoom() >= GRID_Z) {
+      const b = map.getBounds(), mx = Math.min(3, b.getEast() - b.getWest()), my = Math.min(3, b.getNorth() - b.getSouth());
+      const w = b.getWest() - mx, e = b.getEast() + mx, so = Math.max(-84, b.getSouth() - my), n = Math.min(84, b.getNorth() + my);
+      gridWin = [w, so, e, n];
+      const areas = dlAreas().filter((a) => a.b[0] < e && a.b[2] > w && a.b[1] < n && a.b[3] > so);
+      for (let i = Math.floor(w / CELL); i < Math.ceil(e / CELL); i++)
+        for (let j = Math.floor(so / CELL); j < Math.ceil(n / CELL); j++) {
+          const c = cellBox(i, j);
+          if (cellMissing(c, areas)) dlAll.push(c);
+        }
+    }
     map.getSource('dl-grid')?.setData({ type: 'FeatureCollection', features: dlAll.map((c) => ({ type: 'Feature', properties: {},
       geometry: { type: 'LineString', coordinates: [[c[0], c[1]], [c[2], c[1]], [c[2], c[3]], [c[0], c[3]], [c[0], c[1]]] } })) });
   }
+  // המסך יצא מהחלון שחושב (או התקרבנו מרחוק) – מחשבים את המשבצות החסרות סביבו
+  map.on('moveend', () => {
+    if (map.getZoom() < GRID_Z) return;
+    const b = map.getBounds();
+    if (!gridWin || b.getWest() < gridWin[0] || b.getSouth() < gridWin[1] || b.getEast() > gridWin[2] || b.getNorth() > gridWin[3]) buildGrids();
+  });
   function checkArea() { buildGrids(); placeDlHere(); placeStop(); }
   // כפתור "עצירה" קטן באמצע המשבצת שבהורדה שנגעו בה (באמצע החלק שלה שעל המסך; לא רחב מהמשבצת; כמעט מחוץ למסך – נעלם)
   // כפתורים קטנים על המשבצות עצמן (במקום בדוק): "הורדה" על המשבצת שנבחרה אחרונה, "עצירת ההורדה" על משבצת שבהורדה
@@ -1810,9 +1795,16 @@
   }
   // בסוף משבצת – נותנים למילוי להגיע לראש לפני שעוברים לבאה (עד 0.8 שנ')
   const progFull = () => new Promise((res) => { const t0 = Date.now(); (function w() { progVal >= 0.995 || Date.now() - t0 > 800 ? res() : setTimeout(w, 30); })(); });
-  let landCells = null; // Set של "i,j" – משבצות עם יבשה בישראל וביו"ש (tools/land_cells.py)
-  fetch('land.json').then((r) => r.json()).then((j) => { landCells = new Set(j.cells.map((c) => c.join(','))); }).catch(() => {});
-  const canPick = (c) => !landCells || landCells.has(Math.round(c[0] / CELL) + ',' + Math.round(c[1] / CELL)); // בלי ים ובלי מחוץ לגבולות
+  let landCells = null; // Set של "i,j" – משבצות עם יבשה בישראל וביו"ש (tools/land_cells.py), וסביבן (near – tools/world_build.py)
+  fetch('land.json').then((r) => r.json()).then((j) => { landCells = new Set([...j.cells, ...(j.near || [])].map((c) => c.join(','))); }).catch(() => {});
+  // v407: בישראל וביו"ש – לפי land.json (גם רצועת חוף דקה), וסביבן (ירדן, לבנון, סיני – אותו מלבן) – משבצות עם יבשה לפי
+  // מפת העולם (near); בשאר העולם – כל משבצת (קו החוף של מפת העולם גס, ואיים קטנים חסרים בה). פעם – רק ישראל ויו"ש
+  const LAND_BOX = [34.2, 29.4, 35.95, 33.4];
+  function canPick(c) {
+    if (!landCells || landCells.has(Math.round(c[0] / CELL) + ',' + Math.round(c[1] / CELL))) return true;
+    const x = (c[0] + c[2]) / 2, y = (c[1] + c[3]) / 2;
+    return x < LAND_BOX[0] || x > LAND_BOX[2] || y < LAND_BOX[1] || y > LAND_BOX[3];
+  }
   map.on('resize', checkArea);
   addEventListener('online', placeDlHere);
   addEventListener('offline', placeDlHere);
@@ -4210,8 +4202,8 @@
   function planMissing(p) {
     const inC = (c) => p[0] >= c[0] && p[0] < c[2] && p[1] >= c[1] && p[1] < c[3];
     if (batchQ?.cells.slice(batchQ.done).some(inC)) { planPend = p; return toast('המשבצת יורדת עכשיו · הנקודה תסומן בסוף ההורדה', 3000); }
-    const c = dlAll.find(inC);
-    if (!c || !canPick(c)) return toast('אפשר לסמן רק ביבשה בארץ', 3000);
+    const c = missCell(p[0], p[1]);
+    if (!c || !canPick(c)) return toast('אפשר לסמן רק ביבשה', 3000);
     const k = c.join();
     if (dlSel.has(k)) { dlSel.delete(k); if (planPend && planPend[0] >= c[0] && planPend[0] < c[2] && planPend[1] >= c[1] && planPend[1] < c[3]) planPend = null; }
     else if (dlSel.size >= DL_MAX) return toast(`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
@@ -4363,10 +4355,10 @@
   // מסלול קיים מהרשימה, צריכה לקפוץ הודעה ברורה"; פעם – "לא עכשיו" השתיק עד הפתיחה הבאה של האפליקציה).
   // בלי רשת – התור נשמר וממשיך כשהחיבור חוזר (runBatch)
   function routeMissingCells(segs) {
-    const miss = new Set(dlAll.map((c) => c.join())), out = new Map();
+    const areas = dlAreas(), out = new Map();
     const add = (p) => {
       const c = cellBox(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL)), k = c.join();
-      if (miss.has(k) && canPick(c)) out.set(k, c);
+      if (!out.has(k) && cellMissing(c, areas) && canPick(c)) out.set(k, c);
     };
     for (const sg of segs || []) {
       const cs = sg.coords || [];
@@ -5882,7 +5874,6 @@
   }
 
   $('btn-compass').addEventListener('click', async () => {
-    if (isFar()) return Math.abs(map.getBearing()) > 0.5 ? map.rotateTo(0, { duration: 300 }) : toast('במבט על כל הארץ – צפון תמיד למעלה', 1800);
     if (compassMode) {
       compassMode = false;
       map.rotateTo(0, { duration: 400 });
@@ -5905,17 +5896,15 @@
   }
   // סיבוב ידני בשתי אצבעות מבטל את מצב המצפן (אפשרי רק כשהמצפן כבוי – ראו syncRotate)
   map.on('rotatestart', (e) => { if (e.originalEvent && compassMode) { compassMode = false; updateCompassIcon(); } });
-  // סיבוב המפה – רק בניווט; בכל שאר הזמן (שיטוט, תצוגת מסלול, תכנון) צפון תמיד למעלה, וצביטה רק מגדילה/מקטינה
+  // v407 ("תבטל את הגבלת הסיבוב במפה, כרגע אי אפשר לסובב"): סיבוב בשתי אצבעות – בכל מצב (שיטוט, תצוגת מסלול, תכנון,
+  // ניווט); כשהמפה מסובבת – כפתור המצפן מופיע, ונגיעה בו מחזירה צפון למעלה. (פעם: רק בניווט, ובזום הרחוק – בכלל לא.)
+  // מצב המצפן (המפה מסתובבת לפי הטלפון) – רק בניווט; ביציאה ממנו נכבה והמפה חוזרת לצפון.
   // כשהמצפן דולק – צביטה רק מגדילה/מקטינה: סיבוב קטן בטעות בזמן הליכה כיבה פעם את המצפן בשקט (v372)
   function syncRotate() {
-    const on = !!active?.nav;
-    if (on) {
-      map.dragRotate.enable(); map.keyboard.enableRotation();
-      if (compassMode) map.touchZoomRotate.disableRotation(); else map.touchZoomRotate.enableRotation();
-    }
-    else {
-      map.dragRotate.disable(); map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
-      if (compassMode) { compassMode = false; updateCompassIcon(); }
+    map.dragRotate.enable(); map.keyboard.enableRotation();
+    if (compassMode && active?.nav) map.touchZoomRotate.disableRotation(); else map.touchZoomRotate.enableRotation();
+    if (compassMode && !active?.nav) {
+      compassMode = false; updateCompassIcon();
       if (Math.abs(map.getBearing()) > 0.01) map.rotateTo(0, { duration: 400 });
     }
     compassBtn();
@@ -5931,11 +5920,11 @@
     water: ['water', 'water-label'],
     poi: [...POI_IDS, 'poi-label', 'peak'],
     bike: ['bike', 'path-bike'],
-    places: ['place-minor', 'place-major', 'ov-city', 'ovh-place'],
+    places: ['place-minor', 'place-major', 'ov-city', 'ovh-place', 'world-city'],
     parking: PARK_IDS,
     route: ['route-casing', 'route-line', 'route-walked', 'route-ends', 'devs-line', 'wpts', 'wpts-label', 'story-park', 'story-pt', 'story-num'],
   };
-  const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place']);
+  const LABELS = new Set(['trail-label', 'road-label', 'water-label', 'poi-label', 'place-minor', 'place-major', 'ov-city', 'ovh-place', 'world-city']);
   const layerPrefs = Object.assign(
  { sat: 0, labels: true, smooth: true, dimDay: 0.55, dimNight: 0.5, ...Object.fromEntries(Object.keys(GROUPS).map((g) => [g, true])) },
     (() => { try { return JSON.parse(localStorage.getItem('layers')) || {}; } catch { return {}; } })());
@@ -6031,7 +6020,7 @@
     map.setLayoutProperty('sat-top', 'visibility', vis(over > 0));
     // קו המתאר של ישראל: על תצלום – שחור; על המפה – שחור ביום, לבן בלילה
     const borderCol = satSeen() >= 0.5 || !document.body.classList.contains('night') ? '#000000' : '#ffffff';
-    for (const id of ['ov-border', 'ovh-border']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', borderCol);
+    for (const id of ['ov-border', 'ovh-border', 'world-border']) if (map.getLayer(id)) map.setPaintProperty(id, 'line-color', borderCol);
     map.setPaintProperty('sat-top', 'raster-opacity', over);
     // "לוויין" בתוך מסלול – רק התצלום, גם בלי המסלול והנקודות שלו (v406, "עדיין רואים את המסלול כשנמצאים במסלול נבחר");
     // מהחצי השני של הדרך ל"לוויין". בתכנון – המסלול נשאר (עורכים אותו)
@@ -6069,13 +6058,13 @@
   const T_GRID = ['dl-grid', ...GRID_LEVELS.map(({ m }) => 'dl-grid-' + m), 'env-grid'];
   const T_ROUTE = ['route-casing', 'route-line', 'route-walked', 'scrub-glow-casing', 'scrub-glow'];
   const T_ROADS = ['major', 'medium', 'minor', 'major-casing', 'medium-casing', 'minor-casing'];
-  const T_BORDER = ['ov-border', 'ovh-border'], T_COAST = ['ov-coast', 'ovh-coast'];
+  const T_BORDER = ['ov-border', 'ovh-border', 'world-border'], T_COAST = ['ov-coast', 'ovh-coast'];
   const TUNE = [ // [מפתח, שכבות (null – כל שכבות הקווים), מאפיין, סוג]
     ['mw', null, 'line-width', 'x'], ['mw', null, 'line-offset', 'x'],
     ['mbg', ['bg'], 'background-color', 'L'], ['mbg', ['dim'], 'fill-color', 'L'],
     ['mlab', LABELS_ALL, 'text-size', 'x'],
     ['mbw', T_BORDER, 'line-width', 'x'], ['mbo', T_BORDER, 'line-opacity', 'x'], ['mbL', T_BORDER, 'line-color', 'L'],
-    ['mcw', T_COAST, 'line-width', 'x'], ['mcL', T_COAST, 'line-color', 'L'], ['msL', ['ov-sea'], 'fill-color', 'L'],
+    ['mcw', T_COAST, 'line-width', 'x'], ['mcL', T_COAST, 'line-color', 'L'], ['msL', ['ov-sea', 'world-sea'], 'fill-color', 'L'],
     ['mtw', ['trail', 'trail-casing'], 'line-width', 'x'], ['mtw', ['trail', 'trail-casing'], 'line-offset', 'x'],
     ['mtc', ['trail-casing'], 'line-width', 'x'], ['mto', ['trail-casing'], 'line-opacity', 'x'],
     ['mpw', ['path', 'path-bike', 'bike'], 'line-width', 'x'], ['mpo', ['path', 'path-bike', 'bike'], 'line-opacity', 'x'], ['mpL', ['path'], 'line-color', 'L'],
@@ -6299,6 +6288,11 @@
       const [x, y] = f.geometry.coordinates;
       idx.set('place|' + f.properties.n, { name: f.properties.n, kind: 'place', bbox: [x, y, x, y], key: norm(f.properties.n) });
     }
+    // v407: ערי העולם (world.json) – חיפוש בלי רשת; המלבן – האזור שסביב העיר (לא זום עד הרחוב)
+    for (const f of worldCities || []) {
+      const [x, y] = f.geometry.coordinates, n = f.properties.n;
+      if (!idx.has('place|' + n)) idx.set('place|' + n, { name: n, kind: 'place', bbox: [x - 0.3, y - 0.25, x + 0.3, y + 0.25], key: norm(n) });
+    }
     // places.json – כל הארץ; אותו שם ואותו סוג מהמפות שהורדו (למטה) מאחד את המלבן
     for (const [n, ki, x, y, w = 0, h = 0] of placesData?.p || []) {
       const kind = placesData.kinds[ki], cx = x / 1e4, cy = y / 1e4, hw = w / 2e4, hh = h / 2e4;
@@ -6423,7 +6417,7 @@
     if (!navigator.onLine) return showResults(localSearch(q), 'אין אינטרנט – מוצגות תוצאות מהמפה השמורה בלבד');
     showResults(localSearch(q), 'מחפש גם באינטרנט…');
     try {
-      const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=8&q=' + encodeURIComponent(q);
+      const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=he&limit=8&q=' + encodeURIComponent(q);
       const res = await (await fetch(u)).json();
       const web = res.map((r) => {
         const [s, n, w, e] = r.boundingbox.map(Number);

@@ -1,7 +1,7 @@
 /* Service Worker: שומר את האפליקציה, הספריות והגופנים לשימוש אופליין.
    נתוני המפה עצמם נשמרים ב-IndexedDB (ראו app.js).
    קבצי האפליקציה: מוגשים מהמטמון ומתעדכנים ברקע. ספריות וגופנים מ-CDN: מהמטמון בלבד אחרי הפעם הראשונה. */
-const CACHE = 'shvilim-v406';
+const CACHE = 'shvilim-v407';
 const SHELL = ['./', 'index.html', 'style.css', 'geo.js', 'osm.js', 'display.js', 'platform.js', 'dev.js', 'stories/carmel-shokefv.json', 'stories/sharon-hofhasharon.json', 'stories/carmel-yagur.json', 'stories/carmel-etzba.json', 'stories/carmel-ofer.json', 'router.js', 'router-worker.js', 'vt-worker.js', 'lib/geojson-vt.js', 'elev.js', 'cam.js', 'turns.js', 'app.js', 'land.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/noto-sans-hebrew-hebrew.woff2', 'fonts/noto-sans-hebrew-latin.woff2', 'fonts/noto-sans-hebrew-latin-ext.woff2'];
@@ -14,6 +14,8 @@ const CDN_HOSTS = ['unpkg.com', 'protomaps.github.io', 's3.amazonaws.com'];
 // נתוני גובה, גופני המפה והספריות – במטמון נפרד שלא נמחק בעדכון גרסה (רק קבצי האפליקציה מתחלפים).
 // פעם הכול היה ב-CACHE, ונמחק בכל עדכון – כולל הגובה של האזורים שהורדו.
 const DATA = 'shvilim-data';
+// מפת העולם הכללית (v407; tools/world_build.py) – קבועה, עם גרסה בשם: נשמרת ב-DATA פעם אחת ולא יורדת שוב בכל גרסה
+const WORLD = ['world/sea-1.json', 'world/cities-1.json'];
 // הורדת מפות ברקע (Background Fetch – ממשיכה גם כשהאפליקציה ברקע, המסך כבוי או שהיא נסגרה; התראה עם התקדמות):
 // תשובות Overpass נשמרות כאן עד שהאפליקציה נפתחת ומעבדת אותן; אריחי הגובה – ישר למטמון הנתונים
 const BG = 'shvilim-bg';
@@ -40,6 +42,7 @@ self.addEventListener('install', (e) => {
     await c.add(new Request('israel.json', { cache: 'reload' })).catch(() => {});
     await c.add(new Request('places.json', { cache: 'reload' })).catch(() => {}); // מקומות לחיפוש בכל הארץ (v396)
     const d = await caches.open(DATA);
+    await Promise.all(WORLD.map(async (u) => (await d.match(u)) || d.add(u).catch(() => {})));
     await Promise.all(CDN.map(async (u) => (await d.match(u)) || d.add(new Request(u, { mode: 'cors' })).catch(() => {})));
     await self.skipWaiting();
   })());
@@ -72,10 +75,11 @@ self.addEventListener('fetch', (e) => {
   if (sameOrigin && url.pathname.includes('/tiles/')) return; // מפות המשבצות – תמיד מהרשת (נשמרות ב-IndexedDB)
   if (sameOrigin && url.pathname.includes('/try/')) return; // גרסת ניסיון (מענף אחר) – תמיד מהרשת, לא במטמון של האפליקציה
 
+  const fixed = !sameOrigin || url.pathname.includes('/world/'); // קבוע, עם גרסה בשם – מהמטמון של הנתונים, בלי לעדכן
   e.respondWith((async () => {
-    const cache = await caches.open(sameOrigin ? CACHE : DATA);
-    const hit = await cache.match(req, { ignoreSearch: sameOrigin });
-    if (hit && !sameOrigin) return hit; // קבצי CDN עם גרסה קבועה – אין צורך לעדכן
+    const cache = await caches.open(fixed ? DATA : CACHE);
+    const hit = await cache.match(req, { ignoreSearch: !fixed });
+    if (hit && fixed) return hit; // קבצי CDN ומפת העולם, עם גרסה קבועה – אין צורך לעדכן
     const update = fetch(req).then((res) => {
       if (res.ok) cache.put(req, res.clone());
       return res;
