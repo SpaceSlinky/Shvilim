@@ -4915,7 +4915,7 @@
       map.getSource('acc')?.setData({ type: 'Feature', geometry: Geo.circle(p, accuracy), properties: {} });
     }
     if (active?.nav) trkAdd(p, accuracy);
-    if (follow && first) map.easeTo({ center: p, zoom: Math.max(map.getZoom(), 15.5), duration: 600 });
+    if (follow && first) softTo(p, 15.5);
     else if (follow) startCamera();
     updateStatus();
   }
@@ -4924,6 +4924,13 @@
     if (err.code === 1) { toast(Tx('אין הרשאת מיקום. אפשרו אותה בהגדרות הדפדפן.')); stopGps(); }
     else if (err.code === 3) toast(Tx('ממתין לאות GPS…'));
     else toast(Tx('שגיאת GPS'));
+  }
+
+  // התקרבות למיקום – רכה (v414, "הזום למיקום הנוכחי צריך להיות רך. כרגע זו קפיצה מיידית"): מתחילה ונגמרת לאט (`SOFT`),
+  // וארוכה יותר ככל שהזום רחוק יותר – 0.8 שנ' כשכבר קרובים, עד 2.6 שנ' מכל הארץ (פעם 0.6 שנ' תמיד – מזום 7 ל-15.5 נראה כקפיצה)
+  function softTo(p, z) {
+    const to = Math.max(map.getZoom(), z), dz = to - map.getZoom();
+    map.easeTo({ center: p, zoom: to, duration: Math.min(2600, 800 + dz * 220), easing: SOFT });
   }
 
   function startGps() {
@@ -4962,7 +4969,7 @@
     if (watchId != null && follow && !active?.nav) { stopGps(); return toast(Tx('GPS כבוי'), 1500); }
     startGps();
     setFollow(true);
-    if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 15) });
+    if (lastPos) softTo(lastPos.p, 15);
     else toast(Tx('מחפש מיקום…'), 2000);
   });
   map.on('dragstart', () => follow && setFollow(false));
