@@ -103,6 +103,7 @@ def main(src):
 
     # ערים: השם בעברית כשיש; הזום שבו השם נכנס – MIN_ZOOM של Natural Earth
     cities = []
+    names_en = []
     for f in load('ne_10m_populated_places'):
         p = f['properties']
         if p.get('ADM0_A3') in ('ISR', 'PSX', 'PSE') or p.get('ISO_A2') in ('IL', 'PS'):
@@ -110,6 +111,7 @@ def main(src):
         name = (p.get('NAME_HE') or p.get('NAME') or '').strip()
         if not name:
             continue
+        names_en.append((p.get('NAME_EN') or p.get('NAME') or name).strip())  # לממשק באנגלית (v413) – באותו סדר
         x, y = f['geometry']['coordinates'][:2]
         cities.append([name, round(x, ND), round(y, ND), int(p.get('POP_MAX') or 0), round(float(p.get('MIN_ZOOM') or 8), 1)])
     if len(cities) < 5000 or len(feats) < 300:
@@ -118,6 +120,7 @@ def main(src):
     dump = lambda path, obj: json.dump(obj, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     dump(f'world/sea-{SEA_V}.json', {'type': 'FeatureCollection', 'src': 'Natural Earth (public domain)', 'features': feats})
     dump(f'world/cities-{V}.json', {'src': 'Natural Earth (public domain)', 'p': cities})
+    dump(f'world/cities-en-{V}.json', {'src': 'Natural Earth (public domain)', 'n': names_en})
 
     # המשבצות שסביב ישראל שיש בהן יבשה (25 נקודות דגימה, אחת מחוץ לים) – near ב-land.json
     land = json.load(open('land.json', encoding='utf-8'))

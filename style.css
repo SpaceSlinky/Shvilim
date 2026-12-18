@@ -1178,3 +1178,9 @@ html.ui-dark body .turn-badge::after { border-top-color: #262c32; }
 .found em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
 .found b { font-weight: 400; font-size: 11px; opacity: .55; }
 html.ui-dark body .found span { background: #262c32; color: #f0f0f0; }
+
+/* ---------- אנגלית (v413; html.ltr – i18n.js): מה שממוקם פיזית לפי העברית ---------- */
+html.ltr .r-icons .pace-t { left: 87.5%; } /* מעל עמודת הזמן – באנגלית היא הימנית */
+html.ltr .maplibregl-ctrl-scale { direction: ltr; }
+html.ltr .pp-dn::first-letter, html.ltr .pp-route li::first-letter { text-transform: uppercase; }
+html.ltr #story-sheet :is(p, h3, li), html.ltr .c-name, html.ltr #r-title { unicode-bidi: plaintext; } /* סיפור / שם בעברית בתוך דף אנגלי – כל פסקה בכיוון של עצמה */

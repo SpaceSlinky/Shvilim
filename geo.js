@@ -1,4 +1,5 @@
 /* פונקציות גאוגרפיות טהורות: פענוח GPX, מרחקים, מיקום ביחס למסלול. */
+if (typeof Tx === 'undefined') (typeof self !== 'undefined' ? self : globalThis).Tx = (s, ...v) => (typeof s === 'string' ? s : s.reduce((a, q, i) => a + q + (i < v.length ? v[i] : ''), '')); // בלי i18n.js (Worker, כלים)
 (function (root) {
   const R = 6371008.8;
   const rad = (d) => (d * Math.PI) / 180;
@@ -12,7 +13,7 @@
 
   /** GPX (Document) -> { lines: [[ [lon,lat], ... ], ...], waypoints: [{coord,name}], name } */
   function parseGpx(doc) {
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('קובץ GPX לא תקין');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error(Tx('קובץ GPX לא תקין'));
     const pt = (el) => [parseFloat(el.getAttribute('lon')), parseFloat(el.getAttribute('lat'))];
     const valid = (c) => Number.isFinite(c[0]) && Number.isFinite(c[1]);
     const text = (el, tag) => {
@@ -34,7 +35,7 @@
     const trk = doc.getElementsByTagName('trk')[0] || doc.getElementsByTagName('rte')[0];
     const meta = doc.getElementsByTagName('metadata')[0];
     const name = (trk && text(trk, 'name')) || (meta && text(meta, 'name')) || '';
-    if (!lines.length && !waypoints.length) throw new Error('לא נמצא מסלול בקובץ');
+    if (!lines.length && !waypoints.length) throw new Error(Tx('לא נמצא מסלול בקובץ'));
     return { lines, waypoints, name };
   }
 
@@ -124,8 +125,8 @@
 
   function fmtDist(m) {
     if (m == null || !Number.isFinite(m)) return '–';
-    if (m < 1000) return `${Math.round(m)} מ'`;
-    return `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} ק"מ`;
+    if (m < 1000) return Tx`${Math.round(m)} מ'`;
+    return Tx`${(m / 1000).toFixed(m < 10000 ? 2 : 1)} ק"מ`;
   }
 
   function bounds(coords) {

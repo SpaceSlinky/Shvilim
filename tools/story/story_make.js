@@ -18,8 +18,14 @@ const feats = [];
 const xs = src.skeleton.map((s) => s.coord[0]), ys = src.skeleton.map((s) => s.coord[1]);
 const I0 = Math.floor(Math.min(...xs) * 10) - 1, I1 = Math.floor(Math.max(...xs) * 10) + 1, J0 = Math.floor(Math.min(...ys) * 10) - 1, J1 = Math.floor(Math.max(...ys) * 10) + 1;
 const TD = path.join(TILES, 'tiles');
-for (const f of fs.readdirSync(TD).filter((f) => { const m = /^(\d+)_(\d+)\.json$/.exec(f); return m && +m[1] >= I0 && +m[1] <= I1 && +m[2] >= J0 && +m[2] <= J1; })) {
-  const fc = JSON.parse(fs.readFileSync(path.join(TD, f)));
+// גם משבצות מחוץ לישראל: מספר שלילי, ורק הקובץ הדחוס <i>_<j>.d.json (v413)
+const seen = new Set();
+for (const f of fs.readdirSync(TD).sort()) {
+  const m = /^(-?\d+)_(-?\d+)(\.d)?\.json$/.exec(f);
+  if (!m || +m[1] < I0 || +m[1] > I1 || +m[2] < J0 || +m[2] > J1 || seen.has(m[1] + '_' + m[2])) continue;
+  seen.add(m[1] + '_' + m[2]);
+  let fc = JSON.parse(fs.readFileSync(path.join(TD, f)));
+  if (m[3]) fc = OSM.decodeCompact(fc);
   for (const x of fc.features) { if (x.properties.k === 'trail') x.properties.c = OSM.canonColor(x.properties.c); feats.push(x); }
 }
 const g = Router.buildGraph({ features: feats });
@@ -27,6 +33,8 @@ const P = src.skeleton.map((s) => s.coord);
 const snaps = P.map((p, i) => { const s = Router.snap(g, p, 200, false); if (!s) { console.error('no snap', i, src.skeleton[i].label); process.exit(1); } return s; });
 const segs = []; let total = 0;
 for (let i = 0; i < P.length - 1; i++) {
+  // "straight": true בנקודת שלד – קו ישר עד הנקודה הבאה (רווח קצר בנתוני OSM בין שני שבילים; v413)
+  if (src.skeleton[i].straight) { const L = Geo.haversine(P[i], P[i + 1]); total += L; console.error(`leg ${i} straight: ${Math.round(L)} m`); segs.push({ coords: [P[i], P[i + 1]], c: null, h: 'path' }); continue; }
   const r = Router.route(g, snaps[i], snaps[i + 1], false);
   if (!r) { console.error('no route', i, src.skeleton[i].label, '→', src.skeleton[i + 1].label); process.exit(1); }
   total += r.len;

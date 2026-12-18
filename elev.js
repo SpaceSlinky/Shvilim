@@ -1,4 +1,5 @@
 /* נתוני גובה (DEM) מאריחי Terrarium הפתוחים של AWS: הורדה מוקדמת לאזור, דגימה ופרופיל גובה למסלול. */
+if (typeof Tx === 'undefined') (typeof self !== 'undefined' ? self : globalThis).Tx = (s, ...v) => (typeof s === 'string' ? s : s.reduce((a, q, i) => a + q + (i < v.length ? v[i] : ''), '')); // בלי i18n.js (Worker, כלים)
 (function (root) {
   const Z = 13; // ~15 מ' לפיקסל בקו הרוחב של ישראל
   const URL_T = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -66,7 +67,7 @@
       grids.delete(k);
       tiles.clear(); // אריחים שהורכבו קודם בלי המשבצת הזו – יורכבו מחדש
       return true;
-    } catch (e) { Elev.lastError = navigator.onLine ? 'אין חיבור לשרת' : 'אין אינטרנט'; return false; }
+    } catch (e) { Elev.lastError = navigator.onLine ? Tx('אין חיבור לשרת') : Tx('אין אינטרנט'); return false; }
   }
   async function dropCell(k) {
     grids.delete(k); tiles.clear(); shades.delete(k);
@@ -160,7 +161,7 @@
         if (local?.full) return local.v;
         try {
           const res = await fetch(URL_T.replace('{z}', Z).replace('{x}', x).replace('{y}', y));
-          if (!res.ok) { if (local) return local.v; Elev.lastError = 'השרת החזיר ' + res.status; return null; }
+          if (!res.ok) { if (local) return local.v; Elev.lastError = Tx('השרת החזיר ') + res.status; return null; }
           const bmp = await createImageBitmap(await res.blob());
           const c = document.createElement('canvas');
           c.width = c.height = 256;
@@ -172,7 +173,7 @@
           return out;
         } catch (e) {
           if (local) return local.v; // בלי רשת – מה שיש מהמשבצות (בשולי האזור – חלקי)
-          Elev.lastError = navigator.onLine ? 'אין חיבור לשרת הגובה' : 'אין אינטרנט'; console.warn('elev tile', x, y, e); return null;
+          Elev.lastError = navigator.onLine ? Tx('אין חיבור לשרת הגובה') : Tx('אין אינטרנט'); console.warn('elev tile', x, y, e); return null;
         }
       })().then((t) => { if (!t) tiles.delete(k); return t; })); // כישלון (למשל בלי אינטרנט) – לא נזכר; ינסו שוב בפעם הבאה
     }

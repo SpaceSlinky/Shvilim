@@ -27,7 +27,7 @@
     navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(console.error);
   }
   if (typeof maplibregl === 'undefined') {
-    document.body.insertAdjacentHTML('beforeend', '<p style="padding:20px">יש לפתוח את האפליקציה פעם אחת עם חיבור לאינטרנט.</p>');
+    document.body.insertAdjacentHTML('beforeend', Tx('<p style="padding:20px">יש לפתוח את האפליקציה פעם אחת עם חיבור לאינטרנט.</p>'));
     return;
   }
 
@@ -224,7 +224,7 @@
         paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.12 } },
       { id: 'dl-tap-line', type: 'line', source: 'dl-tap', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#ffffff', 'line-width': 0.6 } },
       { id: 'dl-busy-label', type: 'symbol', source: 'dl-tap', filter: ['==', ['geometry-type'], 'Point'], minzoom: 8.4,
-        layout: { 'text-field': ['case', ['==', ['get', 'q'], 1], '', 'ממתין'], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true },
+        layout: { 'text-field': ['case', ['==', ['get', 'q'], 1], '', Tx('ממתין')], 'text-font': FONT, 'text-size': 13, 'text-allow-overlap': true },
         paint: { 'text-color': '#2b3035', 'text-halo-color': 'rgba(255,255,255,.7)', 'text-halo-width': 1 } },
       ...GRID_LEVELS.map(({ m, op }) => ({ id: 'dl-grid-' + m, type: 'line', source: 'dl-grid-c', filter: ['==', ['get', 'm'], m], maxzoom: 9.4,
         paint: { 'line-color': '#6b6470', 'line-width': 0.6, 'line-dasharray': [4, 4], 'line-opacity': ['interpolate', ['linear'], ['zoom'], ...op] } })),
@@ -848,6 +848,8 @@
   let worldCities = null;
   fetch('world/cities-1.json').then((r) => (r.ok ? r.json() : null)).then(async (d) => {
     if (!d?.p) return;
+    // באנגלית (v413) – השמות מ-world/cities-en-1.json, באותו סדר
+    if (Tx.en) { const e = await fetch('world/cities-en-1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null); if (e?.n?.length === d.p.length) d.p.forEach((c, i) => { c[0] = e.n[i]; }); }
     worldCities = d.p.map(([n, x, y, pop, rz]) => ({ type: 'Feature', properties: { n, pop, rz }, geometry: { type: 'Point', coordinates: [x, y] } }));
     searchIndex = null;
     await mapReady;
@@ -969,7 +971,7 @@
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 80 }), 'bottom-left');
   // קנה המידה – בעברית ("300 מ'", "2 ק\"מ"), ממורכז בסרגל הזכוכית (MapLibre כותב "300 m" בכל תזוזה – מחליפים)
   { const el = map.getContainer().querySelector('.maplibregl-ctrl-scale');
-    const heb = () => { const m = /^([\d.,]+)\s*(k?m)$/.exec(el.textContent.trim()); if (m) el.textContent = `${m[1]} ${m[2] === 'km' ? 'ק"מ' : "מ'"}`; };
+    const heb = () => { const m = /^([\d.,]+)\s*(k?m)$/.exec(el.textContent.trim()); if (!m) return; const t = `${m[1]} ${m[2] === 'km' ? Tx('ק"מ') : Tx("מ'")}`; if (t !== el.textContent) el.textContent = t; }; // באנגלית הטקסט זהה – בלי לכתוב שוב (לולאה אינסופית של ה-observer)
     if (el) { heb(); new MutationObserver(heb).observe(el, { childList: true, characterData: true, subtree: true }); } }
   map.on('moveend', () => {
     try {
@@ -1032,7 +1034,7 @@
       dlJob.ctl.abort(new DOMException('הופסק', 'AbortError'));
       await dlJob.done;
     }
-    if (!pre && !navigator.onLine) return quiet || area ? undefined : toast('אין חיבור לאינטרנט');
+    if (!pre && !navigator.onLine) return quiet || area ? undefined : toast(Tx('אין חיבור לאינטרנט'));
     const ctl = new AbortController();
     const job = { quiet, ctl };
     job.done = runDownload(bbox, { quiet, area, cells, batch, pre, signal: ctl.signal }).finally(() => { if (dlJob === job) dlJob = null; });
@@ -1041,27 +1043,27 @@
   }
   async function runDownload(bbox, { quiet, area, cells, batch, pre, signal }) {
     const say = (m, ms) => { if (area) { dlMsg = m; if (batch) progress(m); } else if (!quiet) toast(m, ms); };
-    if (area) { dlErr = ''; say('מוריד את מפות האזור…'); }
+    if (area) { dlErr = ''; say(Tx('מוריד את מפות האזור…')); }
     try {
       const fresh = pre || await OSM.download(bbox, (m) => say(m, 120000), signal); // pre – כבר ירד ברקע
       // אזור בלי שבילים ודרכים – לא שגיאה, פשוט אין מה להציג
-      if (!fresh.features.length && !area) throw new Error('לא נמצאו נתונים באזור');
+      if (!fresh.features.length && !area) throw new Error(Tx('לא נמצאו נתונים באזור'));
       // נשמר לפי משבצת – רק המשבצת שירדה נכתבת ומעובדת (לא כל המפות מחדש)
       const keys = await saveFresh(bbox, fresh);
       await mapReady;
       await cellsChanged(keys);
-      say('שומר גופנים…', 60000);
+      say(Tx('שומר גופנים…'), 60000);
       // טעינה מוקדמת של הגופנים שהשמות דורשים – ה-Service Worker שומר אותם לאופליין (אחרי הורדה ברקע – רק כשיש רשת)
       if (navigator.onLine) await withTimeout(Promise.all(OSM.glyphRanges(fresh).map((r) =>
         fetch(GLYPHS.replace('{fontstack}', encodeURIComponent(FONT[0])).replace('{range}', r)).catch(() => null))), 30000);
-      say('שומר נתוני גובה…', 60000);
+      say(Tx('שומר נתוני גובה…'), 60000);
       await withTimeout(Elev.prefetch(bbox, batch ? (f) => progress('elev', f) : null).catch(() => 0), 60000);
       Platform.persistStorage();
       const trails = fresh.features.filter((f) => f.properties.k === 'trail').length;
       for (const c of cells || [bbox]) markArea(c); // הורדה בריבועים – כל ריבוע נרשם לבד
       areasChanged();
-      if (area && !batch) toast(fresh.features.length ? 'מפות האזור נשמרו – אפשר להשתמש בהן בלי אינטרנט ✓' : 'אין שבילים או דרכים באזור הזה', 3000);
-      else say(`המפה נשמרה בטלפון ✓ (${trails} קטעי שבילים מסומנים)`, 5000);
+      if (area && !batch) toast(fresh.features.length ? Tx('מפות האזור נשמרו – אפשר להשתמש בהן בלי אינטרנט ✓') : Tx('אין שבילים או דרכים באזור הזה'), 3000);
+      else say(Tx`המפה נשמרה בטלפון ✓ (${trails} קטעי שבילים מסומנים)`, 5000);
     } catch (e) {
       // עדכון שקט שנכשל או שפינה את הדרך – ינסה שוב מחר, לא בכל פתיחה
       if (quiet) markArea(bbox, Date.now() - REFRESH_MS + 864e5);
@@ -1069,7 +1071,7 @@
       console.error(e);
       const msg = e.message || String(e);
       if (area) dlErr = msg;
-      else if (!quiet) toast('ההורדה נכשלה: ' + msg + '. נסו שוב.', 6000);
+      else if (!quiet) toast(Tx('ההורדה נכשלה: ') + msg + Tx('. נסו שוב.'), 6000);
     } finally {
       if (area) { dlMsg = ''; checkArea(); }
     }
@@ -1173,7 +1175,7 @@
     // משבצות בלי אריחים וקטוריים (שמורות מגרסה קודמת) – נבנים ברקע, הקרובות למרכז קודם
     const c0 = map.getCenter(), dist = (k) => { const b = keyBox(k); return Math.hypot((b[0] + b[2]) / 2 - c0.lng, (b[1] + b[3]) / 2 - c0.lat); };
     const missing = [...cellData.keys()].filter((k) => !vtKnown.has(k)).sort((a, b) => dist(a) - dist(b));
-    if (missing.length) { toast('מכין את המפות לתצוגה מהירה…', 3000); for (const k of missing) vtBuild(k); }
+    if (missing.length) { toast(Tx('מכין את המפות לתצוגה מהירה…'), 3000); for (const k of missing) vtBuild(k); }
     return true;
   }
   // מעבר חד-פעמי מהשמירה הישנה (כל המפות ב-`mapdata`) לשמירה לפי משבצת
@@ -1228,7 +1230,7 @@
     return [...groups.values()].map((areas) => {
       const bbox = areas.reduce((u, { b }) => [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.max(u[2], b[2]), Math.max(u[3], b[3])], areas[0].b);
       const big = areas.map((a) => a.b).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
-      const name = areas.some((a) => a.b.join() === CARMEL.join()) ? 'הכרמל' : areaName(bbox);
+      const name = areas.some((a) => a.b.join() === CARMEL.join()) ? Tx('הכרמל') : areaName(bbox);
       return { areas, bbox, big, name, t: Math.min(...areas.map((a) => a.t || Date.now())) };
     });
   }
@@ -1272,7 +1274,7 @@
   const touchesBox = (f, test) => (f.geometry.type === 'Point' ? test(f.geometry.coordinates) : f.geometry.coordinates.some(test));
   const PLACE_RANK = { city: 0, town: 1, village: 2, suburb: 3, hamlet: 4, neighbourhood: 5, locality: 6 };
   function areaName(b) {
-    if (b.join() === CARMEL.join()) return 'הכרמל';
+    if (b.join() === CARMEL.join()) return Tx('הכרמל');
     const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, inside = inBox(b);
     let best = null, bestScore = Infinity;
     for (const f of mapFC?.features || []) {
@@ -1281,7 +1283,7 @@
       const score = (PLACE_RANK[f.properties.t] ?? 7) * 10 + Math.hypot(x - cx, y - cy) / (b[2] - b[0]);
       if (score < bestScore) { bestScore = score; best = f.properties.n; }
     }
-    return best || 'אזור ללא שם';
+    return best || Tx('אזור ללא שם');
   }
   const fmtSize = (n) => '\u2066' + (n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB') + '\u2069'; // בידוד: "KB 1" → "1 KB"
   // ---------- ניהול מפות – בשיטוט עצמו, והדוק משתנה לפי מה שנבחר (פעם: מצב "מפות" נפרד מכפתור בכלים).
@@ -1317,21 +1319,21 @@
     map.getSource('areas-del')?.setData({ type: 'FeatureCollection', features: feats });
     const sel = list.filter((a) => areaSel.has(a.b.join()));
     const busy = !!(batchShown && batchQ), on = navigator.onLine;
-    $('ab-close').querySelector('span').textContent = busy ? 'סגירה' : 'ביטול';
+    $('ab-close').querySelector('span').textContent = busy ? Tx('סגירה') : Tx('ביטול');
     $('ab-stop').hidden = !busy;
     $('ab-upd').hidden = busy || !sel.some((a) => areasUpd.has(a.b.join())) || !on || !!batchQ;
     $('ab-del').hidden = busy || !sel.length;
     const info = $('ab-info');
-    if (busy) return (info.textContent = areasBusy || 'מוריד…');
+    if (busy) return (info.textContent = areasBusy || Tx('מוריד…'));
     if (!sel.length) return (info.textContent = '');
     const nUpd = sel.filter((a) => areasUpd.has(a.b.join())).length;
-    const upd = areasChecking ? ' · בודק עדכונים…' : nUpd ? (sel.length === 1 ? ' · יש עדכון' : ` · יש עדכון ל-${nUpd}`) : '';
+    const upd = areasChecking ? Tx(' · בודק עדכונים…') : nUpd ? (sel.length === 1 ? Tx(' · יש עדכון') : Tx` · יש עדכון ל-${nUpd}`) : '';
     if (sel.length === 1) {
       const a = sel[0];
-      return info.replaceChildren(bEl('משבצת שמורה'),
-        document.createTextNode(` · ${fmtSize(sizeOf([a.b]))}${a.t ? ' · עודכן ' + new Date(a.t).toLocaleDateString('he-IL') : ''}${upd}`));
+      return info.replaceChildren(bEl(Tx('משבצת שמורה')),
+        document.createTextNode(` · ${fmtSize(sizeOf([a.b]))}${a.t ? Tx(' · עודכן ') + new Date(a.t).toLocaleDateString(Tx.en ? 'en-GB' : 'he-IL') : ''}${upd}`));
     }
-    info.replaceChildren(bEl(`נבחרו ${sel.length} משבצות`), document.createTextNode(` · ${fmtSize(sizeOf(sel.map((a) => a.b)))}${upd}`));
+    info.replaceChildren(bEl(Tx`נבחרו ${sel.length} משבצות`), document.createTextNode(` · ${fmtSize(sizeOf(sel.map((a) => a.b)))}${upd}`));
   }
   // בדיקת עדכונים – רק למשבצות שנבחרו (ופעם אחת לכל משבצת): האם ב-OSM יש שבילים/דרכים חדשים מאז שהורדה
   async function checkAreaUpdates() {
@@ -1375,7 +1377,7 @@
   map.on('zoomend', () => { if (dlSel.size && map.getZoom() < 8) dropDlSel(); });
   // רמז למחווה: "לחיצה ארוכה…" – אחרי נגיעה במשבצת שמורה ובסוף הורדה, 3 פעמים בסך הכול (localStorage hintLong).
   // מחכים רגע: נגיעה כפולה / זום / הזזה – זה לא ניסיון לבחור, אין רמז
-  const HINT_LONG = 'לחיצה ארוכה על משבצת שמורה – מחיקה או עדכון';
+  const HINT_LONG = Tx('לחיצה ארוכה על משבצת שמורה – מחיקה או עדכון');
   const hintLeft = () => { try { return 3 - (+localStorage.getItem('hintLong') || 0); } catch { return 0; } };
   const hintUsed = () => { try { localStorage.setItem('hintLong', 4 - hintLeft()); } catch { /* ignore */ } };
   let hintT = 0;
@@ -1429,7 +1431,7 @@
     e.shvSel = true;
     areaSel.clear();
     if (dlSel.has(k)) dlSel.delete(k);
-    else if (dlSel.size >= DL_MAX) return toast(`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
+    else if (dlSel.size >= DL_MAX) return toast(Tx`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
     else dlSel.add(k);
     dlLast = dlSel.has(k) ? c : [...dlSel].map(keyCell).pop() || null;
     mapsChanged();
@@ -1442,7 +1444,7 @@
     const sel = dlAreas().filter((a) => areaSel.has(a.b.join()));
     if (!sel.length) return;
     clearMaps();
-    deleteAreas(sel.map((a) => a.b)).catch((e) => { console.error(e); toast('המחיקה נכשלה', 3000); });
+    deleteAreas(sel.map((a) => a.b)).catch((e) => { console.error(e); toast(Tx('המחיקה נכשלה'), 3000); });
   });
   // עדכון: מורידים מחדש את המשבצות שיש להן עדכון, אחת אחרי השנייה
   // הורדה/עדכון של כמה משבצות, אחת אחרי השנייה. התור נשמר (localStorage dlQueue): כשהאפליקציה ברקע או שהמסך כבה
@@ -1482,7 +1484,7 @@
       q.srv = OSM.goodSrv(); // אותו שרת גם כשמחפשים את התשובות (במטמון / ברשומות)
       q.urls = Object.fromEntries(cells.map((c) => [c.join(), OSM.bgUrl(c, q.srv)])); // הכתובת נשמרת – גם אחרי פתיחה מחדש
       await bf.fetch(id, [...Object.values(q.urls), ...tiles], {
-        title: cells.length > 1 ? `מוריד מפות של ${cells.length} משבצות` : 'מוריד את מפות האזור',
+        title: cells.length > 1 ? Tx`מוריד מפות של ${cells.length} משבצות` : Tx('מוריד את מפות האזור'),
         icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
       });
     } catch (e) { bgLog('register', e.message); return console.warn('background fetch', e); }
@@ -1513,7 +1515,7 @@
       iv = setInterval(() => {
         if (q.cancel) return fin(null);
         if (f.downloaded !== last || document.hidden) { last = f.downloaded; since = Date.now(); }
-        else if (Date.now() - since > 75000) { bgLog('stalled'); toast('ההורדה ברקע לא מתקדמת – ממשיכים כאן', 3000); endBg(q, true); fin(null); }
+        else if (Date.now() - since > 75000) { bgLog('stalled'); toast(Tx('ההורדה ברקע לא מתקדמת – ממשיכים כאן'), 3000); endBg(q, true); fin(null); }
         if (f.result) setTimeout(() => fin(null), 3000);
       }, 1000);
     });
@@ -1559,7 +1561,7 @@
       }
       if (q.cancel) break;
       if (!pre && !navigator.onLine) break;
-      areasBusy = (pre ? 'שומר' : q.kind === 'upd' ? 'מעדכן' : 'מוריד') + (n > 1 ? ` ${q.done + 1} מתוך ${n}…` : '…');
+      areasBusy = (pre ? Tx('שומר') : q.kind === 'upd' ? Tx('מעדכן') : Tx('מוריד')) + (n > 1 ? Tx` ${q.done + 1} מתוך ${n}…` : '…');
       showBusy();
       holdScreen(true);
       const t0 = Date.now();
@@ -1580,12 +1582,12 @@
     const n = q.cells.length;
     showBusy();
     if (q.cancel) return void saveQueue(null);
-    if (q.done < n) return toast('אין אינטרנט – ההורדה תמשיך כשהחיבור יחזור', 4000); // התור נשאר שמור
+    if (q.done < n) return toast(Tx('אין אינטרנט – ההורדה תמשיך כשהחיבור יחזור'), 4000); // התור נשאר שמור
     saveQueue(null);
     const upd = q.kind === 'upd';
-    if (q.fails) toast(`${upd ? 'העדכון' : 'ההורדה'} נכשל${upd ? '' : 'ה'}${n > 1 ? ` ב-${q.fails} מתוך ${n} משבצות` : ''}: ${q.err}`, 6000);
-    else if (!upd && !plan && hintLeft() > 0) { hintUsed(); toast('המפות נשמרו ✓ · ' + HINT_LONG, 5000); }
-    else toast(upd ? 'המפות עודכנו ✓' : 'המפות נשמרו – אפשר להשתמש בהן בלי אינטרנט ✓', 3000);
+    if (q.fails) toast(Tx.en ? `${upd ? 'Update' : 'Download'} failed${n > 1 ? ` for ${q.fails} of ${n} cells` : ''}: ${q.err}` : `${upd ? 'העדכון' : 'ההורדה'} נכשל${upd ? '' : 'ה'}${n > 1 ? ` ב-${q.fails} מתוך ${n} משבצות` : ''}: ${q.err}`, 6000);
+    else if (!upd && !plan && hintLeft() > 0) { hintUsed(); toast(Tx('המפות נשמרו ✓ · ') + HINT_LONG, 5000); }
+    else toast(upd ? Tx('המפות עודכנו ✓') : Tx('המפות נשמרו – אפשר להשתמש בהן בלי אינטרנט ✓'), 3000);
   }
   function resumeBatch() {
     let q = null;
@@ -1707,7 +1709,7 @@
   let stopCell = null, dlLast = null, progCell = null, progVal = 0, progShown = '';
   const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   const mk = (cls, html) => { const b = Object.assign(document.createElement('button'), { className: cls }); b.innerHTML = html; document.body.appendChild(b); return b; };
-  const stopBtn = mk('dl-here', 'עצירת ההורדה'), goBtn = mk('dl-here dl-go', '');
+  const stopBtn = mk('dl-here', Tx('עצירת ההורדה')), goBtn = mk('dl-here dl-go', '');
   stopBtn.addEventListener('click', () => { stopCell = null; placeStop(); stopBatch(); });
   // המשבצת שיורדת עכשיו – כפתור "מפה בהורדה…" באותו מקום ובאותה צורה; נגיעה בו מחליפה אותו ל"עצירת ההורדה"
   const busyBtn = mk('dl-here dl-busy', '');
@@ -1730,7 +1732,7 @@
     if (!cells.length || !navigator.onLine) return;
     dlSel.clear(); dlLast = null;
     if (batchQ && !batchQ.cancel && batchQ.kind === 'dl') { batchQ.cells.push(...cells); saveQueue(batchQ); return showBusy(); } // מצטרפות להורדה שרצה
-    if (batchQ) return toast('הורדה אחרת עוד רצה', 2000);
+    if (batchQ) return toast(Tx('הורדה אחרת עוד רצה'), 2000);
     runBatch({ kind: 'dl', cells, done: 0, fails: 0, err: '' });
   });
   function cellRect(c) {
@@ -1751,29 +1753,29 @@
   function placeStop() {
     const live = (c) => c && batchQ?.cells.slice(batchQ.done).some((x) => x.join() === c.join());
     if (!live(stopCell)) stopCell = null;
-    if (stopCell) stopBtn.textContent = batchQ.kind === 'upd' ? 'עצירת העדכון' : 'עצירת ההורדה';
+    if (stopCell) stopBtn.textContent = batchQ.kind === 'upd' ? Tx('עצירת העדכון') : Tx('עצירת ההורדה');
     putOn(stopBtn, stopCell && cellRect(stopCell));
     // "הורדה" – על המשבצת שנבחרה אחרונה (בשיטוט בלבד)
     if (dlLast && !dlSel.has(dlLast.join())) dlLast = [...dlSel].map(keyCell).pop() || null;
     const showGo = dlLast && (dockMode() === 'lib' || dockMode() === 'plan');
     if (showGo) {
       const n = dlSel.size, off = !navigator.onLine;
-      goBtn.innerHTML = off ? 'צריך אינטרנט' : DL_ICON + (n > 1 ? `הורדה (${n})` : 'הורדה');
+      goBtn.innerHTML = off ? Tx('צריך אינטרנט') : DL_ICON + (n > 1 ? Tx`הורדה (${n})` : Tx('הורדה'));
       goBtn.disabled = off;
     }
     putOn(goBtn, showGo && cellRect(dlLast));
     if (areaLast && !areaSel.has(areaLast.join())) areaLast = [...areaSel].map(keyCell).pop() || null;
     const sel = areaSel.size, nUpd = [...areaSel].filter((k) => areasUpd.has(k)).length;
-    delBtn.innerHTML = TRASH_ICON + (delArm ? 'למחוק? נגיעה נוספת' : sel > 1 ? `מחיקה (${sel})` : 'מחיקה');
+    delBtn.innerHTML = TRASH_ICON + (delArm ? Tx('למחוק? נגיעה נוספת') : sel > 1 ? Tx`מחיקה (${sel})` : Tx('מחיקה'));
     delBtn.classList.toggle('arm', !!delArm);
-    updBtn.innerHTML = DL_ICON + (nUpd > 1 ? `עדכון (${nUpd})` : 'עדכון');
+    updBtn.innerHTML = DL_ICON + (nUpd > 1 ? Tx`עדכון (${nUpd})` : Tx('עדכון'));
     const ar = sel && areaLast && dockMode() === 'lib' && cellRect(areaLast);
     const showUpd = !!(ar && nUpd && navigator.onLine && !batchQ);
     putOn(delBtn, ar, showUpd ? -22 : 0); // שניים – זוג ממורכז במשבצת
     putOn(updBtn, showUpd && ar, 22);
     // ההתקדמות – המשבצת שיורדת עכשיו מתמלאת בירוק מלמטה (רק כשמשהו השתנה, לא בכל תזוזה)
     progCell = batchQ ? batchQ.cells[batchQ.done] : null;
-    if (progCell) busyBtn.textContent = batchQ.kind === 'upd' ? 'מפה בעדכון…' : 'מפה בהורדה…';
+    if (progCell) busyBtn.textContent = batchQ.kind === 'upd' ? Tx('מפה בעדכון…') : Tx('מפה בהורדה…');
     putOn(busyBtn, progCell && !(stopCell && stopCell.join() === progCell.join()) && cellRect(progCell));
     const key = progCell ? progCell.join() + ':' + progVal.toFixed(3) : '';
     if (key !== progShown && map.getSource('dl-prog')) {
@@ -1833,11 +1835,11 @@
   });
 
   // ---------- הקשה על המפה: מה רשום ב-OpenStreetMap ----------
-  const HW = { path: 'שביל', footway: 'שביל הליכה', track: 'דרך עפר', steps: 'מדרגות', bridleway: 'שביל רכיבה', cycleway: 'שביל אופניים',
-    residential: 'רחוב', unclassified: 'דרך', tertiary: 'כביש', secondary: 'כביש', primary: 'כביש ראשי' };
+  const HW = { path: Tx('שביל'), footway: Tx('שביל הליכה'), track: Tx('דרך עפר'), steps: Tx('מדרגות'), bridleway: Tx('שביל רכיבה'), cycleway: Tx('שביל אופניים'),
+    residential: Tx('רחוב'), unclassified: Tx('דרך'), tertiary: Tx('כביש'), secondary: Tx('כביש'), primary: Tx('כביש ראשי') };
   const INFO_MIN_Z = 14;
-  const OFF_D = { 1: 'קל', 2: 'בינוני', 3: 'קשה' };
-  const OFF_S = { 1: 'עולים עד 5 מ\' בכל 100 מ\'', 2: 'עולים 5–10 מ\' בכל 100 מ\'', 3: 'עולים מעל 10 מ\' בכל 100 מ\'' };
+  const OFF_D = { 1: Tx('קל'), 2: Tx('בינוני'), 3: Tx('קשה') };
+  const OFF_S = { 1: Tx('עולים עד 5 מ\' בכל 100 מ\''), 2: Tx('עולים 5–10 מ\' בכל 100 מ\''), 3: Tx('עולים מעל 10 מ\' בכל 100 מ\'') };
   let infoPop = null, infoClosedAt = 0;
   // קושי משוער לשביל בלי דירוג (v411): השיפוע הממוצע (עלייה + ירידה חלקי האורך) מנתוני הגובה שלנו, בסולם של מחוז
   // לוס אנג'לס (עד 5% קל, 5–10% בינוני, מעל 10% קשה). הדרך – מהנתונים הגולמיים (באריחים היא חתוכה), ואם היא קצרה –
@@ -1923,7 +1925,7 @@
     // השורה; נגיעה מציגה את התמונה בתוך האפליקציה. (פעם: חיפוש בגוגל מפות לפי השם – הרבה פעמים מצא מקום אחר, בוטל)
     const named = navigator.onLine && feats.find((f) => (f.properties.k === 'poi' || f.properties.k === 'water') && f.properties.ph);
     let cam = '';
-    if (named) cam = `<button class="info-photos" data-ph="${esc(named.properties.ph)}" data-n="${esc(named.properties.n || '')}" aria-label="תמונה">${CAM_SVG}</button>`;
+    if (named) cam = Tx`<button class="info-photos" data-ph="${esc(named.properties.ph)}" data-n="${esc(named.properties.n || '')}" aria-label="תמונה">${CAM_SVG}</button>`;
     const seen = new Set();
     const rows = [];
     let gotSquares = false;
@@ -1934,10 +1936,10 @@
       if (seen.has(id)) continue;
       seen.add(id);
       let line = '';
-      if (p.k === 'road') line = p.b ? 'שביל לאופניים בלבד – לא להליכה' : p.fn && !marked ? 'אסור להולכי רגל' : HW[p.h] || 'דרך';
+      if (p.k === 'road') line = p.b ? Tx('שביל לאופניים בלבד – לא להליכה') : p.fn && !marked ? Tx('אסור להולכי רגל') : HW[p.h] || Tx('דרך');
       // (fn עם שביל מסומן עליו – מותר, כמו בניתוב: ב-OSM לפעמים access=no על דרך יער שעובר בה שביל)
-      else if (p.k === 'water') line = 'נחל';
-      else if (p.k === 'bike') line = 'מסלול אופניים';
+      else if (p.k === 'water') line = Tx('נחל');
+      else if (p.k === 'bike') line = Tx('מסלול אופניים');
       else if (p.k === 'poi') line = KIND[p.t === 'water' ? 'water_poi' : p.t] || p.t;
       const withSq = p.k === 'road' && !gotSquares && marked;
       if (withSq) gotSquares = true;
@@ -1947,12 +1949,12 @@
       if (rows.length >= 4) break;
     }
     // שביל מסומן בלי דרך מתחתיו
-    if (marked && !gotSquares) rows.unshift(`<div class="info-row">${trailName ? `<b>${esc(trailName)}</b> ` : ''}שביל${squares}</div>`);
+    if (marked && !gotSquares) rows.unshift(Tx`<div class="info-row">${trailName ? `<b>${esc(trailName)}</b> ` : ''}שביל${squares}</div>`);
     // שביל רשמי (tools/official_build.py): מי מנהל אותו והקושי – דירוג של מנהל השטח, או משוער לפי השיפוע הממוצע
     const offi = trails.map((f) => f.properties).find((p) => p.od) || trails.map((f) => f.properties).find((p) => p.of);
     if (offi) {
-      rows.splice(1, 0, `<div class="info-row">${offi.oa ? 'בניהול <span dir="ltr">' + esc(offi.oa) + '</span>' : 'שביל מוכר רשמית'}</div>`);
-      if (offi.od) rows.splice(2, 0, `<div class="info-row">${offi.os ? 'קושי: ' + OFF_D[offi.od] + ' · דירוג רשמי' : 'קושי משוער: ' + OFF_D[offi.od] + ' · ' + OFF_S[offi.od]}</div>`);
+      rows.splice(1, 0, `<div class="info-row">${offi.oa ? Tx('בניהול <span dir="ltr">') + esc(offi.oa) + '</span>' : Tx('שביל מוכר רשמית')}</div>`);
+      if (offi.od) rows.splice(2, 0, `<div class="info-row">${offi.os ? Tx('קושי: ') + OFF_D[offi.od] + Tx(' · דירוג רשמי') : Tx('קושי משוער: ') + OFF_D[offi.od] + ' · ' + OFF_S[offi.od]}</div>`);
     }
     if (cam) rows.push(`<div class="info-row">${cam}</div>`);
     if (!rows.length) return;
@@ -1964,7 +1966,7 @@
     if (!offi?.od && feats.some((f) => estOk(f.properties))) estDiff(e.lngLat).then((d) => {
       if (!d || infoPop !== pop) return;
       const all = pop.getElement().querySelectorAll('.info-row'), after = all[offi ? 1 : 0];
-      after?.insertAdjacentHTML('afterend', `<div class="info-row info-est">קושי משוער: ${OFF_D[d]} · ${OFF_S[d]}</div>`);
+      after?.insertAdjacentHTML('afterend', Tx`<div class="info-row info-est">קושי משוער: ${OFF_D[d]} · ${OFF_S[d]}</div>`);
     });
     // תמונות מהסביבה (ויקישיתוף לפי מיקום, עד 300 מ'): מצטרפות לתמונות של המקום, או מצלמה חדשה בסוף השורה הראשונה
     if (navigator.onLine) nearbyPhotos(e.lngLat).then((urls) => {
@@ -1973,7 +1975,7 @@
       let btn = el.querySelector('.info-photos');
       if (!btn) {
         btn = Object.assign(document.createElement('button'), { className: 'info-photos', innerHTML: CAM_SVG });
-        btn.setAttribute('aria-label', 'תמונות מהסביבה');
+        btn.setAttribute('aria-label', Tx('תמונות מהסביבה'));
         btn.dataset.n = el.querySelector('.info-row b')?.textContent || '';
         btn.addEventListener('click', camClick);
         el.querySelector('.info-row')?.appendChild(btn);
@@ -2064,7 +2066,7 @@
       let v;
       try { v = await videoSrc(photos[i].slice(6)); } catch {
         photos.splice(i, 1);
-        if (!photos.length) { $('photo-dlg').close(); return toast('לא הצלחתי לטעון את הסרטון', 2500); }
+        if (!photos.length) { $('photo-dlg').close(); return toast(Tx('לא הצלחתי לטעון את הסרטון'), 2500); }
         return showPhotoAt(Math.min(i, photos.length - 1));
       }
       if (req !== photoReq) return;
@@ -2080,7 +2082,7 @@
     vid.pause(); vid.hidden = true; vid.removeAttribute('src'); img.hidden = false;
     try { await loadImg(photos[i]); } catch {
       photos.splice(i, 1);
-      if (!photos.length) { $('photo-dlg').close(); return toast('לא הצלחתי לטעון את התמונה', 2500); }
+      if (!photos.length) { $('photo-dlg').close(); return toast(Tx('לא הצלחתי לטעון את התמונה'), 2500); }
       return showPhotoAt(Math.min(i, photos.length - 1));
     }
     if (req !== photoReq) return;
@@ -2093,13 +2095,13 @@
     if (photos[i + 1] && !photos[i + 1].startsWith('video:')) loadImg(photos[i + 1]).catch(() => {}); // הבאה – מראש
   }
   async function showPhoto(ph, name, extra = []) {
-    toast('טוען תמונה…', 1500);
+    toast(Tx('טוען תמונה…'), 1500);
     let list = [];
     if (ph) try { list = await photoUrls(ph); } catch { /* ignore */ }
     list = [...list, ...extra];
     const seen = new Set();
     photos = list.filter((u) => u && !seen.has(photoKey(u)) && seen.add(photoKey(u))).slice(0, 20);
-    if (!photos.length) return toast('אין תמונה זמינה למקום הזה', 2500);
+    if (!photos.length) return toast(Tx('אין תמונה זמינה למקום הזה'), 2500);
     photoName = name || '';
     $('photo-img').removeAttribute('src');
     showPhotoAt(0);
@@ -2434,12 +2436,12 @@
   }
 
   // ---------- נתוני מסלול: אורך, עלייה/ירידה, זמן וגרף גובה ----------
-  const fmtTime = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}:${String(m).padStart(2, '0')} ש'` : `${m} דק'`; };
+  const fmtTime = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? Tx`${h}:${String(m).padStart(2, '0')} ש'` : Tx`${m} דק'`; };
   const estTime = (lenM, gain, bike) => (bike ? (lenM / 1000) * 5 + (gain / 100) * 6 : (lenM / 1000) * 15 + (gain / 100) * 10); // גיבוי, כשאין גובה
 
   // ---------- הערכת זמן: לכל קטע של 15 מ' – מהירות לפי השיפוע (טובלר), × תוואי × קצב × כיול אישי ----------
   // טובלר: 6·e^(−3.5·|שיפוע+0.05|) קמ"ש – ירידה קלה הכי מהירה (~5), עלייה וגם ירידה תלולה מאטות.
-  const PACES = [['normal', 'רגיל', 1], ['fast', 'מהיר', 1.15], ['kids', 'איטי', 0.7]];
+  const PACES = [['normal', Tx('רגיל'), 1], ['fast', Tx('מהיר'), 1.15], ['kids', Tx('איטי'), 0.7]];
   let pace = localStorage.getItem('pace') || 'normal';
   const paceRow = () => PACES.find((x) => x[0] === pace) || PACES[0];
   const paceCal = (() => { try { return JSON.parse(localStorage.getItem('paceCal')) || {}; } catch { return {}; } })(); // {walk:{f,n}, bike:{f,n}}
@@ -2506,12 +2508,12 @@
     return raw ? t : t / (paceRow()[2] * calOf(bike).f);
   }
   // הכפתור מתחת לזמן: הקצב הנוכחי; נגיעה מחליפה רגיל → מהיר → איטי
-  function paceLabel(bike) { return paceRow()[1] + (calOf(bike).n ? ' · מותאם לך' : ''); }
+  function paceLabel(bike) { return paceRow()[1] + (calOf(bike).n ? Tx(' · מותאם לך') : ''); }
   // הקצב בשורת האייקונים – אייקון שמתחלף (מעל הזמן): הולך / רץ / מבוגר עם ילד
   // בדוק: "קצב • רגיל" – טקסט שמתחלף בנגיעה (v289, "במקום אייקונים של אנשים"; כמו "יציאה" – טקסט), בלי הודעה קופצת
   function paceTextTo(btn, bike) {
-    btn.textContent = 'קצב • ' + paceRow()[1];
-    btn.setAttribute('aria-label', 'קצב: ' + paceLabel(bike));
+    btn.textContent = Tx('קצב • ') + paceRow()[1];
+    btn.setAttribute('aria-label', Tx('קצב: ') + paceLabel(bike));
   }
   function cyclePace() {
     pace = PACES[(PACES.indexOf(paceRow()) + 1) % PACES.length][0];
@@ -2597,7 +2599,7 @@
     const night = document.documentElement.classList.contains('ui-dark'); // הממשק כהה (לילה או תצלום)
     if (!p) {
       g.fillStyle = night ? '#999' : '#888'; g.font = '13px "Noto Sans Hebrew", sans-serif'; g.textAlign = 'center';
-      g.fillText(canvas.id === 'ri-profile' && prof === null && active ? 'מחשב גובה…' : 'אין נתוני גובה' + (Elev.lastError ? ` (${Elev.lastError})` : ' (נדרש אינטרנט פעם אחת)'), W / 2, H / 2);
+      g.fillText(canvas.id === 'ri-profile' && prof === null && active ? Tx('מחשב גובה…') : Tx('אין נתוני גובה') + (Elev.lastError ? ` (${Elev.lastError})` : Tx(' (נדרש אינטרנט פעם אחת)')), W / 2, H / 2);
       return;
     }
     const pad = canvas.id === 'ri-profile' ? PPAD_DOCK : PPAD; // בדוק – צמוד לצדדים ולתחתית
@@ -2670,10 +2672,10 @@
         g.font = 'bold 12px "Noto Sans Hebrew", sans-serif';
         if (marks.from != null) {
           const cx = (X(marks.from) + X(marks.touch)) / 2;
-          const w = g.measureText(Math.abs(Math.round(eleAt(p, clampD(marks.touch)) - eleAt(p, clampD(marks.from)))) + " מ'").width;
+          const w = g.measureText(Math.abs(Math.round(eleAt(p, clampD(marks.touch)) - eleAt(p, clampD(marks.from)))) + Tx(" מ'")).width;
           busy = [cx - w / 2, cx + w / 2 + 13];
         } else {
-          const x = X(marks.touch), w = g.measureText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'").width;
+          const x = X(marks.touch), w = g.measureText(Math.round(eleAt(p, clampD(marks.touch))) + Tx(" מ'")).width;
           busy = x < 30 ? [x, x + w] : x > W - 30 ? [x - w, x] : [x - w / 2, x + w / 2];
         }
       }
@@ -2715,7 +2717,7 @@
         // שתי אצבעות: הפרש הגובה, באמצע
         const dh = Math.round(eleAt(p, clampD(marks.touch)) - eleAt(p, clampD(marks.from)));
         // המספר, ומימינו חץ מצויר בגובה הטקסט (התו ↗↘ בגופן קטן ודק)
-        const cx = (X(marks.from) + X(marks.touch)) / 2, txt = Math.abs(dh) + " מ'";
+        const cx = (X(marks.from) + X(marks.touch)) / 2, txt = Math.abs(dh) + Tx(" מ'");
         g.textAlign = 'center';
         g.fillText(txt, cx, 12);
         if (dh) {
@@ -2730,7 +2732,7 @@
         // הגובה בנקודה, מעל האצבע
         const x = X(marks.touch);
         g.textAlign = x < 30 ? 'left' : x > W - 30 ? 'right' : 'center';
-        g.fillText(Math.round(eleAt(p, clampD(marks.touch))) + " מ'", x, 12);
+        g.fillText(Math.round(eleAt(p, clampD(marks.touch))) + Tx(" מ'"), x, 12);
       }
     }
   }
@@ -2965,7 +2967,7 @@
     if (!map.hasImage('scrub-chev')) map.addImage('scrub-chev', img((g) => both(g, () => { g.beginPath(); g.moveTo(13, 37); g.lineTo(28, 21); g.lineTo(43, 37); }, 6), 56, 56), { pixelRatio: 2 });
   });
   // הפרש גובה: חץ במקום סימן (+/− מתהפך בטקסט עברי)
-  const signed = (v) => (Math.round(v) > 0 ? '↗ ' : Math.round(v) < 0 ? '↘ ' : '') + Math.abs(Math.round(v)) + " מ'";
+  const signed = (v) => (Math.round(v) > 0 ? '↗ ' : Math.round(v) < 0 ? '↘ ' : '') + Math.abs(Math.round(v)) + Tx(" מ'");
 
   // מרחק בגרף -> מרחק על המסלול (כמעט זהים; מתקן הבדלים קטנים בשיטת החישוב)
   const profToRoute = (p, r, d) => (p.total ? (d * r.total) / p.total : 0);
@@ -2974,7 +2976,7 @@
   // שני מצבים: תצוגה מקדימה (לפני היציאה) וניווט (active.nav). שורת מספרים אחת:
   // בתצוגה – של כל המסלול; בניווט – מה שנשאר; בגרירה על הגרף – עד האצבע (בכתום), וחוזרת בעזיבה.
   const fmtClock = (min) => { const t = new Date(Date.now() + min * 60000); return `\u2066~${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}\u2069`; }; // בידוד LTR בתוך טקסט עברי
-  const mtr = (v) => Math.round(v) + " מ'";
+  const mtr = (v) => Math.round(v) + Tx(" מ'");
   // חץ עלייה/ירידה (↗ ↘) בתחילת תווית או ערך – אייקון בגובה הטקסט שלידו (התו עצמו קטן ודק בגופן)
   const ARROW = { '↗': 'M2.5 9.5L9.5 2.5M4 2.5h5.5V8', '↘': 'M2.5 2.5l7 7M9.5 4v5.5H4' };
   const arrowSvg = (ch) => `<svg class="arr" viewBox="0 0 12 12" aria-hidden="true"><path d="${ARROW[ch]}"/></svg>`;
@@ -2993,7 +2995,7 @@
     const l4 = cells[3]?.[0] || '';
     // גלולת הקצב – כשאין זמן (טווח בגרף) רק מוסתרת ושומרת את המקום, כדי שהדוק לא יקפוץ
     $('ri-pace').hidden = false;
-    $('ri-pace').style.visibility = /זמן|סיום|מגיעים/.test(l4) ? '' : 'hidden';
+    $('ri-pace').style.visibility = /זמן|סיום|מגיעים|Time|Finish|Arrival/.test(l4) ? '' : 'hidden';
     paceTextTo($('ri-pace'), !!active?.opts?.bike);
   }
   function renderRouteInfo() {
@@ -3005,37 +3007,37 @@
     const atP = nav && prevAlong != null && prof ? (prevAlong * prof.total) / (total || 1) : null;
     // לפני היציאה: יוצאים מכל נקודה על המסלול, רק כשקרובים אליו
     // הכותרת – השם בלבד; ▶ / ■ בשורת האייקונים (צבע הוא שפה: אפור – ממתין, ירוק – בניווט)
-    $('ri-name').textContent = active.name || 'מסלול';
+    $('ri-name').textContent = active.name || Tx('מסלול');
     $('r-note').classList.toggle('nav', nav); // בניווט – בלי שורת ההודעה (היא רק למסלול שעוד לא התחיל)
-    $('r-back').setAttribute('aria-label', nav ? 'יציאה מהניווט' : 'חזרה לרשימת המסלולים');
+    $('r-back').setAttribute('aria-label', nav ? Tx('יציאה מהניווט') : Tx('חזרה לרשימת המסלולים'));
     $('r-edit').hidden = nav; // עריכה – בתצוגה (בניווט – אחר כך)
     // ניווט ברכב (v351, "האייקון צריך להיות מראש מזוהה עם ניווט ברכב") – בתצוגה בלבד
     $('r-drive').hidden = nav || !driveTarget();
-    $('r-drive').setAttribute('aria-label', story?.park ? 'ניווט ברכב לחניה' : 'ניווט ברכב לתחילת המסלול');
+    $('r-drive').setAttribute('aria-label', story?.park ? Tx('ניווט ברכב לחניה') : Tx('ניווט ברכב לתחילת המסלול'));
     $('r-cam').hidden = !window.Cam?.on(); // מצלמה לסיפור הדרך (v362) – רק בטלפון שבו הודלקה בלוח הפיתוח
     const wait = prof === false ? '–' : '…'; // נכשל – קו; עוד מחשב – שלוש נקודות
     const rg = scrub?.a != null ? scrub : !scrub && sel ? sel : null;
     if (rg && prof) {
       // שתי אצבעות: הטווח שביניהן (גם אחרי העזיבה – `sel`)
       const L = legInfo(prof, rg.a, rg.b, bike, active.segs);
-      setStats([['טווח', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)],
-        ['הפרש גובה', signed(eleAt(prof, rg.b) - eleAt(prof, rg.a))]], true);
+      setStats([[Tx('טווח'), Geo.fmtDist(L.len)], [Tx('↗ עלייה'), mtr(L.gain)], [Tx('↘ ירידה'), mtr(L.loss)],
+        [Tx('הפרש גובה'), signed(eleAt(prof, rg.b) - eleAt(prof, rg.a))]], true);
       setScrubMap(active.segs, route, prof, rg.a, rg.b, true);
     } else if (scrub && prof) {
       // האצבע על הגרף: מהמיקום שלך (בניווט, אם הנקודה לפניך) או מתחילת המסלול
       const from = atP != null && atP <= scrub.b ? atP : 0;
       const L = legInfo(prof, from, scrub.b, bike, active.segs);
-      setStats([[from > 0 ? 'ממך עד כאן' : 'עד כאן', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)],
-        ['מגיעים', fmtClock(L.time)]], true);
+      setStats([[from > 0 ? Tx('ממך עד כאן') : Tx('עד כאן'), Geo.fmtDist(L.len)], [Tx('↗ עלייה'), mtr(L.gain)], [Tx('↘ ירידה'), mtr(L.loss)],
+        [Tx('מגיעים'), fmtClock(L.time)]], true);
       setScrubMap(active.segs, route, prof, from, scrub.b);
     } else if (nav && atP != null) {
       const rem = profileStats(prof, atP), left = total - prevAlong;
       const t = timeOf(prof, atP, prof.total, active.segs, bike);
-      setStats([['נותרו', Geo.fmtDist(left)], ['↗ לעלות', mtr(rem.gain)], ['↘ לרדת', mtr(rem.loss)], ['🏁 סיום', fmtClock(t)]]);
+      setStats([[Tx('נותרו'), Geo.fmtDist(left)], [Tx('↗ לעלות'), mtr(rem.gain)], [Tx('↘ לרדת'), mtr(rem.loss)], [Tx('🏁 סיום'), fmtClock(t)]]);
     } else {
       const t = prof ? timeOf(prof, 0, prof.total, active.segs, bike) : null;
-      setStats([['אורך', Geo.fmtDist(total)], ['↗ עלייה', prof ? mtr(prof.gain) : wait], ['↘ ירידה', prof ? mtr(prof.loss) : wait],
-        ['⏱ זמן', t != null ? fmtTime(t) : wait]]);
+      setStats([[Tx('אורך'), Geo.fmtDist(total)], [Tx('↗ עלייה'), prof ? mtr(prof.gain) : wait], [Tx('↘ ירידה'), prof ? mtr(prof.loss) : wait],
+        [Tx('⏱ זמן'), t != null ? fmtTime(t) : wait]]);
     }
     profMarks = { at: atP, touch: scrub ? scrub.b : sel?.b, from: scrub ? scrub.a : sel?.a, story: storyMarks() };
     drawRouteProfile();
@@ -3181,7 +3183,7 @@
   $('r-back').addEventListener('click', () => {
     if (!active) return;
     // "יציאה": חזרה לרשימה; בניווט – עצירה ויציאה ("עצור זה יציאה"), עם שאלה – שומרים מעצירה בטעות
-    if (active.nav) return ask('לעצור את הניווט?', 'עצור', async () => { stopNav(); await reviewDevs(); exitRoute(); });
+    if (active.nav) return ask(Tx('לעצור את הניווט?'), Tx('עצור'), async () => { stopNav(); await reviewDevs(); exitRoute(); });
     exitRoute();
   });
 
@@ -3221,18 +3223,18 @@
         const rough = await getPos(false).catch(() => null);
         if (run !== autoRun) return;
         const rr = rough && Geo.locate(route, rough.p, null);
-        if (rr && rr.off - rough.accuracy > 2000) { if (note) routeNote(`${Geo.fmtDist(rr.off)} ממך · הניווט יתחיל לבד ליד המסלול`); return again(120000); }
+        if (rr && rr.off - rough.accuracy > 2000) { if (note) routeNote(Tx`${Geo.fmtDist(rr.off)} ממך · הניווט יתחיל לבד ליד המסלול`); return again(120000); }
         pos = await getPos(true);
       }
       if (run !== autoRun || !showingRoute() || active.nav) return;
       const { r, ok } = near(pos);
       if (ok) return beginNav(pos);
-      if (note && r) routeNote(`${Geo.fmtDist(r.off)} ממך · הניווט יתחיל לבד ליד המסלול`);
+      if (note && r) routeNote(Tx`${Geo.fmtDist(r.off)} ממך · הניווט יתחיל לבד ליד המסלול`);
       again(r && r.off < 2000 ? 60000 : 120000);
     } catch (e) {
       if (run !== autoRun) return;
-      if (e?.code === 1) { if (note) routeNote('אין הרשאת מיקום · הניווט לא יתחיל לבד'); return; } // בלי הרשאה – לא שואלים שוב ושוב
-      if (note) routeNote('המיקום לא נמצא · ננסה שוב');
+      if (e?.code === 1) { if (note) routeNote(Tx('אין הרשאת מיקום · הניווט לא יתחיל לבד')); return; } // בלי הרשאה – לא שואלים שוב ושוב
+      if (note) routeNote(Tx('המיקום לא נמצא · ננסה שוב'));
       again(60000);
     }
   }
@@ -3254,7 +3256,7 @@
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${c[1].toFixed(3)}&longitude=${c[0].toFixed(3)}`
         + '&hourly=precipitation,precipitation_probability&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code'
-        + '&past_days=7&forecast_days=3&timezone=Asia%2FJerusalem';
+        + '&past_days=7&forecast_days=3&timezone=auto'; // שעון המקום של המסלול (v413; פעם תמיד שעון ישראל – בלוס אנג'לס הימים נחתכו לא נכון)
       const r = await fetch(u);
       if (!r.ok) throw new Error(r.status);
       const d = await r.json();
@@ -3381,45 +3383,45 @@
     };
   }
   const hm = (ms) => { const t = new Date(ms); return `⁦${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}⁩`; };
-  const mm = (v) => (v < 1 ? 'פחות מ-1' : Math.round(v)) + ' מ"מ';
-  const kmBed = (m) => (m >= 1000 ? +(m / 1000).toFixed(1) + ' ק"מ' : Math.round(m / 10) * 10 + " מ'");
+  const mm = (v) => (v < 1 ? Tx('פחות מ-1') : Math.round(v)) + Tx(' מ"מ');
+  const kmBed = (m) => (m >= 1000 ? +(m / 1000).toFixed(1) + Tx(' ק"מ') : Math.round(m / 10) * 10 + Tx(" מ'"));
   // כמות גשם במילים (המספר – רק בשורת הנתונים, בסוגריים)
-  const rainWord = (v) => (v < 2 ? 'טפטוף' : v < 5 ? 'גשם קל' : v < 15 ? 'גשם' : 'גשם חזק');
+  const rainWord = (v) => (v < 2 ? Tx('טפטוף') : v < 5 ? Tx('גשם קל') : v < 15 ? Tx('גשם') : Tx('גשם חזק'));
   // הכללים (v319, "רצף מילים בלי פעולות או המלצות ברורות… וכפילות מידע"; נבדק מול קורא בלי ידע מוקדם):
   // לכל אחד – רמה (2 לא לצאת, 1 הכנה, 0 טיפ), מה לעשות (מודגש), למה (קצר), ותגית לשורה בדוק.
   // בלי מילים של מטיילים ("אפיק" → "בתוך ערוץ הנחל"); "לא לצאת" – בלי עצות הכנה לידו (אחרת יוצאים "עם נעליים מתאימות")
   function condItems(w, bed, dur, sh) {
-    const out = [], B = bed?.bed || 0, wet = w.past3 + w.night, when = w.tom ? 'מחר' : 'עד הערב';
+    const out = [], B = bed?.bed || 0, wet = w.past3 + w.night, when = w.tom ? Tx('מחר') : Tx('עד הערב');
     // כמה ירד – פעם אחת, בתוך הסיבה (v320: בלי שורה נפרדת שחוזרת על זה)
     // (v361: הכמות עצמה – בכרטיס "גשם בימים האחרונים" שבראש העמוד; כאן רק הפעולה והסיבה)
-    const rw = (w.prob < 50 ? 'ייתכן ' : 'צפוי ') + rainWord(w.rain);
+    const rw = (w.prob < 50 ? Tx('ייתכן ') : Tx('צפוי ')) + rainWord(w.rain);
     const it = (lvl, act, why, tag, ic) => out.push({ lvl, act, why, tag, ic });
     if (B >= 300 && w.prob >= 50 && (w.rain >= 20 || (w.rain >= 10 && wet >= 20))) { // גשם חזק, או על קרקע רוויה
-      it(2, 'לא במסלול הזה', `${rw} ${when}, וחלק מהמסלול עובר בתוך ערוץ הנחל. שיטפון יכול להגיע פתאום, גם בלי גשם במקום.`, 'גשם וסכנת שיטפון', 'rain');
-      it(0, 'אפשר במקום זה:', 'מסלול שלא יורד לנחל, או יום אחר', '');
-    } else if (w.rain >= 2) it(1, 'מעיל גשם', `${rw} ${when}`, rainWord(w.rain), 'rain');
+      it(2, Tx('לא במסלול הזה'), Tx`${rw} ${when}, וחלק מהמסלול עובר בתוך ערוץ הנחל. שיטפון יכול להגיע פתאום, גם בלי גשם במקום.`, Tx('גשם וסכנת שיטפון'), 'rain');
+      it(0, Tx('אפשר במקום זה:'), Tx('מסלול שלא יורד לנחל, או יום אחר'), '');
+    } else if (w.rain >= 2) it(1, Tx('מעיל גשם'), `${rw} ${when}`, rainWord(w.rain), 'rain');
     if (B >= 200 && (wet >= 15 || w.past7 >= 40))
-      it(1, 'נעליים לבוץ ומים', 'חלק מהמסלול בתוך ערוץ הנחל, ואחרי הגשם יהיו בו מים ושלוליות עמוקות', 'בוץ ומים בנחל', 'water');
+      it(1, Tx('נעליים לבוץ ומים'), Tx('חלק מהמסלול בתוך ערוץ הנחל, ואחרי הגשם יהיו בו מים ושלוליות עמוקות'), Tx('בוץ ומים בנחל'), 'water');
     // v380 ("אם ירדו 90 מ"מ בשבוע האחרון יש הרבה בוץ ושלוליות. גם אם רק 4 מ"מ ב-3 הימים האחרונים"): גם לפי השבוע – כמו בערוץ הנחל
-    else if (wet >= 20 || w.past7 >= 40) it(1, 'נעליים לבוץ', 'אחרי הגשם של הימים האחרונים יהיו בוץ ושלוליות בשבילים', 'בוץ', 'water');
+    else if (wet >= 20 || w.past7 >= 40) it(1, Tx('נעליים לבוץ'), Tx('אחרי הגשם של הימים האחרונים יהיו בוץ ושלוליות בשבילים'), Tx('בוץ'), 'water');
     const L = Math.max(2, Math.ceil(dur / 60)), T = Math.round(w.tmax), hr = new Date().getHours();
     // צל (v320): במסלול חשוף (פחות מ-30% בצל עצים) – החום מורגש יותר, ושמים לב כבר מ-28°
-    const exp = sh && sh.pct < 30, open = exp ? ' רוב הדרך בשמש.' : '';
-    if (w.tmax >= 36) it(2, 'לא ללכת בשעות החום', `צפויים עד ${T}°.${open} אם בכל זאת – להתחיל ללכת עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, ולקחת לפחות ${L + 1} ליטר מים לאדם.`, `חם מאוד, עד ${T}°`, 'sun');
+    const exp = sh && sh.pct < 30, open = exp ? Tx(' רוב הדרך בשמש.') : '';
+    if (w.tmax >= 36) it(2, Tx('לא ללכת בשעות החום'), Tx`צפויים עד ${T}°.${open} אם בכל זאת – להתחיל ללכת עם הזריחה (${hm(w.sunrise)}), לסיים עד 10:00, ולקחת לפחות ${L + 1} ליטר מים לאדם.`, Tx`חם מאוד, עד ${T}°`, 'sun');
     else if (w.tmax >= 30 || (exp && w.tmax >= 28)) {
       // שתי פעולות – שני פריטים (המוקדם – רק כשעוד אפשר: מחר, או לפני 10:00); אחר כך – לאט ובצל
-      it(1, 'מים וכובע', `לפחות ${L} ליטר לאדם. צפויים עד ${T}°${open ? ', ורוב הדרך בשמש' : ''}.` + (w.tom || hr < 10 ? '' : ' ללכת לאט ולנוח בצל – עכשיו החלק החם של היום.'), `חם, עד ${T}°`, 'sun');
-      if (w.tom || hr < 10) it(0, 'להתחיל מוקדם בבוקר', 'כדי לסיים לפני החום של הצהריים', '', 'clock');
+      it(1, Tx('מים וכובע'), Tx`לפחות ${L} ליטר לאדם. צפויים עד ${T}°${open ? Tx(', ורוב הדרך בשמש') : ''}.` + (w.tom || hr < 10 ? '' : Tx(' ללכת לאט ולנוח בצל – עכשיו החלק החם של היום.')), Tx`חם, עד ${T}°`, 'sun');
+      if (w.tom || hr < 10) it(0, Tx('להתחיל מוקדם בבוקר'), Tx('כדי לסיים לפני החום של הצהריים'), '', 'clock');
     }
     // חושך: מסיימים אחרי השקיעה. הזמן – מתחילת ההליכה, לא מהיציאה מהבית
     if (dur) {
       const latest = w.sunset - dur * 60e3;
       if (!w.tom && Date.now() > latest)
-        it(1, 'פנס לכל אחד', `אם מתחילים ללכת עכשיו, תסיימו בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). או לבחור מסלול קצר יותר.`, 'תסיימו אחרי השקיעה', 'moon');
+        it(1, Tx('פנס לכל אחד'), Tx`אם מתחילים ללכת עכשיו, תסיימו בערך ב-${hm(Date.now() + dur * 60e3)}, אחרי השקיעה (${hm(w.sunset)}). או לבחור מסלול קצר יותר.`, Tx('תסיימו אחרי השקיעה'), 'moon');
       else if (latest - Date.now() < 2 * 3600e3 && !w.tom) // מגבלת שעה – הכנה, לא "טוב בלי תנאים"
-        it(1, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לצאת מהבית לפי זמן הנסיעה.`, `להתחיל ללכת עד ${hm(latest)}`, 'clock');
+        it(1, Tx`להתחיל ללכת עד ${hm(latest)}`, Tx`כדי לסיים לפני השקיעה (${hm(w.sunset)}). לצאת מהבית לפי זמן הנסיעה.`, Tx`להתחיל ללכת עד ${hm(latest)}`, 'clock');
       else if (w.tom)
-        it(0, `להתחיל ללכת עד ${hm(latest)}`, `כדי לסיים לפני השקיעה (${hm(w.sunset)}). לצאת מהבית לפי זמן הנסיעה.`, '', 'clock');
+        it(0, Tx`להתחיל ללכת עד ${hm(latest)}`, Tx`כדי לסיים לפני השקיעה (${hm(w.sunset)}). לצאת מהבית לפי זמן הנסיעה.`, '', 'clock');
     }
     out.sort((x, y) => y.lvl - x.lvl);
     return out[0]?.lvl === 2 ? out.filter((x) => x.lvl !== 1) : out;
@@ -3449,7 +3451,7 @@
   // השמיים ביום: גשם / מעונן / שמש (weather_code של Open-Meteo: 3 ומעלה – מעונן)
   const skyOf = (d) => (d.rain >= 0.5 ? 'rain' : d.code >= 3 ? 'cloud' : 'sun');
   // טמפרטורה כמנעד – "14–20°", תמיד משמאל לימין (המספר הנמוך משמאל)
-  const tRange = (d) => (d.tmin != null ? `⁦${Math.round(d.tmin)}–${Math.round(d.tmax)}°⁩` : `עד ${Math.round(d.tmax)}°`);
+  const tRange = (d) => (d.tmin != null ? `⁦${Math.round(d.tmin)}–${Math.round(d.tmax)}°⁩` : Tx`עד ${Math.round(d.tmax)}°`);
   const WINDY = 30; // קמ"ש – "רוח חזקה" בשורה
   function condRender() {
     cond.line = null;
@@ -3458,21 +3460,21 @@
     // מה שכבר ירד – מהתחנה, כשיש (המודל של Open-Meteo מפספס גשם מקומי)
     if (w && cond.ims) { w.past3 = cond.ims.p3; w.past7 = cond.ims.p7; w.ims = cond.ims; }
     if (w) {
-      const items = condItems(w, cond.bed, condDur(), prof?.shadeSt), lvl = items.reduce((m, x) => Math.max(m, x.lvl), 0), day = w.tom ? 'מחר' : 'היום';
+      const items = condItems(w, cond.bed, condDur(), prof?.shadeSt), lvl = items.reduce((m, x) => Math.max(m, x.lvl), 0), day = w.tom ? Tx('מחר') : Tx('היום');
       cond.items = items; cond.lvl = lvl;
-      cond.title = [`טוב לצאת ${day}`, 'אפשר לצאת, עם הכנה', `לא מומלץ לצאת ${day}`][lvl];
+      cond.title = [Tx`טוב לצאת ${day}`, Tx('אפשר לצאת, עם הכנה'), Tx`לא מומלץ לצאת ${day}`][lvl];
       // השורה בדוק: ההכרעה, ואחריה הסיבות – כל אחת עם האייקון שלה
       const seg = (ic, t) => `<span class="cs">${wxIc(ic)}${esc(t)}</span>`;
       const tags = items.filter((x) => x.lvl === lvl && x.tag);
       let head, segs;
-      if (lvl === 2) { head = `לא לצאת${w.tom ? '' : ' היום'}`; segs = [seg(tags[0].ic, tags[0].tag)]; }
-      else if (lvl === 1) { head = 'אפשר לצאת'; segs = tags.slice(0, 2).map((x) => seg(x.ic, x.tag)); if (tags.length > 2) segs.push('<span class="cs">ועוד</span>'); }
+      if (lvl === 2) { head = Tx`לא לצאת${w.tom ? '' : Tx(' היום')}`; segs = [seg(tags[0].ic, tags[0].tag)]; }
+      else if (lvl === 1) { head = Tx('אפשר לצאת'); segs = tags.slice(0, 2).map((x) => seg(x.ic, x.tag)); if (tags.length > 2) segs.push(Tx('<span class="cs">ועוד</span>')); }
       else {
-        head = `טוב לצאת${w.tom ? '' : ' היום'}`;
+        head = Tx`טוב לצאת${w.tom ? '' : Tx(' היום')}`;
         segs = [`<span class="cs">${wxIc(skyOf(w))}${tRange(w)}${w.rain >= 0.5 ? ' ' + esc(rainWord(w.rain)) : ''}</span>`];
       }
       // אחרי השקיעה – הבדיקה למחר, ו"מחר" בתחילת השורה (שלא יקראו אותה כהיום)
-      cond.line = { lvl, html: (w.tom && lvl ? 'מחר: ' : '') + [esc('✓ '), WARN_SVG, STOP_SVG][lvl] + esc(head) + ' · ' + segs.join(', ') };
+      cond.line = { lvl, html: (w.tom && lvl ? Tx('מחר: ') : '') + [esc('✓ '), WARN_SVG, STOP_SVG][lvl] + esc(head) + ' · ' + segs.join(', ') };
     }
     noteDraw();
     if (sheetOpen() && pageI === PREP) refreshPrep();
@@ -3496,15 +3498,15 @@
   function prepHtml() {
     const w = cond.w, P = [];
     const sym = w ? [`<svg class="wi ic-ok" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16 9.5"/></svg>`, WARN_SVG, STOP_SVG][cond.lvl] : '';
-    P.push(`<header><div class="pp-kick">לפני היציאה</div><h3 class="pp-v w${w ? cond.lvl : 0}">${w ? sym + esc(cond.title) : esc(active.name || '')}</h3></header>`);
+    P.push(Tx`<header><div class="pp-kick">לפני היציאה</div><h3 class="pp-v w${w ? cond.lvl : 0}">${w ? sym + esc(cond.title) : esc(active.name || '')}</h3></header>`);
     if (w) {
-      const rain = (v) => (v < 0.5 ? 'יום יבש' : rainWord(v));
+      const rain = (v) => (v < 0.5 ? Tx('יום יבש') : rainWord(v));
       const card = (name, d, sun) => `<div class="pp-day"><div class="pp-dn">${name}</div><div class="pp-t">${wxIc(skyOf(d))}${tRange(d)}</div>`
-        + `<div>${esc(rain(d.rain))}</div>${d.wind >= WINDY ? `<div>${wxIc('wind')}רוח חזקה</div>` : ''}${sun ? `<div>${esc(sun)}</div>` : ''}</div>`;
-      P.push('<div class="pp-days">' + card(w.tom ? 'מחר' : 'היום', w, `${w.tom ? `זריחה ${hm(w.sunrise)} · ` : ''}שקיעה ${hm(w.sunset)}`)
-        + (w.tom2 ? card(w.tom ? 'מחרתיים' : 'מחר', w.tom2) : '') + pastCard(w) + '</div>');
-      const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: 'מזג אוויר נוח להליכה', why: 'מספיק מים ונעליים נוחות' }, ...cond.items];
-      P.push(`<section class="pp-sec"><h4>${cond.lvl === 2 ? 'מה לעשות' : 'מה להכין'}</h4><ul class="pp-items">`
+        + `<div>${esc(rain(d.rain))}</div>${d.wind >= WINDY ? Tx`<div>${wxIc('wind')}רוח חזקה</div>` : ''}${sun ? `<div>${esc(sun)}</div>` : ''}</div>`;
+      P.push('<div class="pp-days">' + card(w.tom ? Tx('מחר') : Tx('היום'), w, Tx`${w.tom ? Tx`זריחה ${hm(w.sunrise)} · ` : ''}שקיעה ${hm(w.sunset)}`)
+        + (w.tom2 ? card(w.tom ? Tx('מחרתיים') : Tx('מחר'), w.tom2) : '') + pastCard(w) + '</div>');
+      const items = cond.items.some((x) => x.lvl) ? cond.items : [{ lvl: 0, act: Tx('מזג אוויר נוח להליכה'), why: Tx('מספיק מים ונעליים נוחות') }, ...cond.items];
+      P.push(`<section class="pp-sec"><h4>${cond.lvl === 2 ? Tx('מה לעשות') : Tx('מה להכין')}</h4><ul class="pp-items">`
         + items.map((x) => `<li class="w${x.lvl}"><b>${esc(x.act)}</b> ${x.act.endsWith(':') ? '' : '– '}${esc(x.why)}</li>`).join('') + '</ul></section>');
     }
     // המסלול: סוג הדרך, צל, ערוץ הנחל, זמן ההליכה
@@ -3513,22 +3515,22 @@
     if (mix) R.push(`${wxIc('path')}<span>${mix}</span>`);
     if (st) {
       // במילים, בלי אחוז ("בערך 87%" – מספר מדויק עם "בערך" סותר)
-      const pw = st.pct >= 70 ? 'רוב הדרך בצל עצים' : st.pct >= 40 ? 'כחצי מהדרך בצל עצים' : st.pct >= 10 ? 'רוב הדרך בשמש, עם קטעי צל' : 'כל הדרך בשמש';
+      const pw = st.pct >= 70 ? Tx('רוב הדרך בצל עצים') : st.pct >= 40 ? Tx('כחצי מהדרך בצל עצים') : st.pct >= 10 ? Tx('רוב הדרך בשמש, עם קטעי צל') : Tx('כל הדרך בשמש');
       R.push(`${wxIc('tree')}<span>${pw}</span>`);
       const ex = st.exposed;
-      if (st.pct >= 10 && ex.len >= 300) R.push(`${wxIc('sun')}הקטע הארוך ביותר בשמש: ${Geo.fmtDist(ex.len)}${ex.gain >= 30 ? `, בעלייה של ${Math.round(ex.gain)} מ'` : ''}`);
+      if (st.pct >= 10 && ex.len >= 300) R.push(Tx`${wxIc('sun')}הקטע הארוך ביותר בשמש: ${Geo.fmtDist(ex.len)}${ex.gain >= 30 ? Tx`, בעלייה של ${Math.round(ex.gain)} מ'` : ''}`);
     }
-    if (bed?.bed >= 50) R.push(`${wxIc('water')}${kmBed(bed.bed)} בתוך ערוץ הנחל`);
+    if (bed?.bed >= 50) R.push(Tx`${wxIc('water')}${kmBed(bed.bed)} בתוך ערוץ הנחל`);
     const dur = condDur();
-    if (dur) R.push(`${wxIc('walk')}${durWords(dur)} הליכה`);
-    if (R.length) P.push(`<section class="pp-sec"><h4>המסלול</h4><ul class="pp-route">${R.map((x) => `<li>${x}</li>`).join('')}</ul></section>`);
+    if (dur) R.push(Tx`${wxIc('walk')}${durWords(dur)} הליכה`);
+    if (R.length) P.push(Tx`<section class="pp-sec"><h4>המסלול</h4><ul class="pp-route">${R.map((x) => `<li>${x}</li>`).join('')}</ul></section>`);
     P.push(arriveHtml());
     const src = [];
-    if (w) { const age = Math.round((Date.now() - cond.wx.t) / 60000); src.push(`התחזית: Open-Meteo, עודכנה ${age < 2 ? 'עכשיו' : age < 60 ? `לפני ${age} דק'` : 'ב-' + hm(cond.wx.t)}`); }
-    if (st) src.push('הצל לאורך המסלול: מפת עצים של סוכנות החלל האירופית (ESA)');
+    if (w) { const age = Math.round((Date.now() - cond.wx.t) / 60000); src.push(Tx`התחזית: Open-Meteo, עודכנה ${age < 2 ? Tx('עכשיו') : age < 60 ? Tx`לפני ${age} דק'` : Tx('ב-') + hm(cond.wx.t)}`); }
+    if (st) src.push(Tx('הצל לאורך המסלול: מפת עצים של סוכנות החלל האירופית (ESA)'));
     // הגשם שנמדד – עם ההסתייגות שהשירות המטאורולוגי דורש, באותה פסקה (שלא תיקרא כהסתייגות על כל העמוד), ובאותו ביטוי
     // של התקופה כמו ב"מה להכין" (נבדק מול קורא בלי ידע מוקדם)
-    if (w?.ims) src.push(`הגשם בימים האחרונים: נמדד בתחנה של השירות המטאורולוגי, כ-${Math.max(1, Math.round(w.ims.d / 1000))} ק"מ מהמסלול. השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו.`);
+    if (w?.ims) src.push(Tx`הגשם בימים האחרונים: נמדד בתחנה של השירות המטאורולוגי, כ-${Math.max(1, Math.round(w.ims.d / 1000))} ק"מ מהמסלול. השירות המטאורולוגי אינו אחראי למידע ואינו צד לפרסומו.`);
     if (src.length) P.push(`<p class="pp-src">${src.map(esc).join('<br>')}</p>`); // מקור לכל שורה (v345; פעם שורה אחת עם · – עמוס)
     return `<article class="ss-ch ss-prep" data-i="${PREP}">${P.join('')}</article>`;
   }
@@ -3546,7 +3548,7 @@
     raw.map((x, i) => [x - pct[i], i]).sort((a, b) => b[0] - a[0]).slice(0, 100 - pct.reduce((a, b) => a + b, 0)).forEach(([, i]) => pct[i]++);
     return pct;
   }
-  const MIX_NAMES = ['בטבע', 'דרך עפר רחבה', 'כביש']; // הניסוח של המשתמש
+  const MIX_NAMES = [Tx('בטבע'), Tx('דרך עפר רחבה'), Tx('כביש')]; // הניסוח של המשתמש
   function mixWords(segs) {
     const p = roadMix(segs);
     return p && p.map((v, i) => (v ? `${MIX_NAMES[i]} ⁦${v}%⁩` : '')).filter(Boolean).join(' · ');
@@ -3555,16 +3557,21 @@
   // ב'מה להכין'. אני רוצה שהמידע יהיה באזור התחזית למעלה"); המספרים – רק כאן (ב"מה להכין" – במילים)
   function pastCard(w) {
     // שורה אחת – השבוע כולל את שלושת הימים ("מתוכם"), אחרת נקרא כשתי תקופות נפרדות
-    const n = (x) => (x < 1 ? 'פחות מ-1' : Math.round(x));
+    const n = (x) => (x < 1 ? Tx('פחות מ-1') : Math.round(x));
     let body;
-    if (w.past7 < 0.5) body = 'שבוע יבש';
-    else if (w.past3 < 0.5) body = `<b>${mm(w.past7)}</b> בשבוע האחרון, בשלושת הימים האחרונים – יבש`;
-    else if (w.past7 - w.past3 < 0.5) body = `<b>${mm(w.past3)}</b> בשלושת הימים האחרונים, ולפניהם שבוע יבש`;
-    else body = `<b>${mm(w.past7)}</b> בשבוע האחרון, מתוכם ${n(w.past3)} בשלושת הימים האחרונים`;
-    return `<div class="pp-day pp-past"><div class="pp-dn">${wxIc('rain')}גשם בימים האחרונים</div><div>${body}</div></div>`;
+    if (w.past7 < 0.5) body = Tx('שבוע יבש');
+    else if (w.past3 < 0.5) body = Tx`<b>${mm(w.past7)}</b> בשבוע האחרון, בשלושת הימים האחרונים – יבש`;
+    else if (w.past7 - w.past3 < 0.5) body = Tx`<b>${mm(w.past3)}</b> בשלושת הימים האחרונים, ולפניהם שבוע יבש`;
+    else body = Tx`<b>${mm(w.past7)}</b> בשבוע האחרון, מתוכם ${n(w.past3)} בשלושת הימים האחרונים`;
+    return Tx`<div class="pp-day pp-past"><div class="pp-dn">${wxIc('rain')}גשם בימים האחרונים</div><div>${body}</div></div>`;
   }
   // משך במילים: "כשעה וחצי", "כ-3 שעות ורבע", "כ-40 דקות"
   function durWords(min) {
+    if (Tx.en) {
+      if (min < 50) return `about ${Math.max(5, Math.round(min / 5) * 5)} min`;
+      const q = Math.round(min / 15), h = Math.floor(q / 4), r = q % 4;
+      return `about ${h}${['', '¼', '½', '¾'][r]} ${h === 1 && !r ? 'hour' : 'hours'}`;
+    }
     if (min < 50) return `כ-${Math.max(5, Math.round(min / 5) * 5)} דקות`;
     const q = Math.round(min / 15), h = Math.floor(q / 4), r = q % 4;
     const hw = h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : `${h} שעות`;
@@ -3633,7 +3640,7 @@
     const c = calOf(bike);
     paceCal[bike ? 'bike' : 'walk'] = { f: c.n ? c.f * 0.6 + f * 0.4 : f, n: c.n + 1 };
     try { localStorage.setItem('paceCal', JSON.stringify(paceCal)); } catch { /* ignore */ }
-    toast('ההערכה הותאמה לקצב שלך', 2500);
+    toast(Tx('ההערכה הותאמה לקצב שלך'), 2500);
   }
   // ---------- הדרך שהלכת בפועל, והסטיות מהמסלול (v375) ----------
   // "יציאה מהמסלול צריכה להיות משמעותית… בסיום המסלול לסמן רק את הסטיות מהמסלול ולשאול מה היו הנקודות האלו כדי לתת
@@ -3716,8 +3723,8 @@
       // רק הסטייה הנוכחית בולטת (האחרות – דהויות), כך שברור על מה שואלים
       map.getSource('devs')?.setData({ type: 'FeatureCollection', features: [...(a.devs || []).map((c) => ({ c, cur: 0 })), ...devs.map((d2, k) => ({ c: d2.coords, cur: k === i ? 1 : 0 }))]
         .map((f) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: f.c }, properties: { cur: f.cur } })) });
-      $('dv-count').textContent = devs.length > 1 ? `מקום ${i + 1} מתוך ${devs.length}` : '';
-      $('dv-text').textContent = `הלכתם ${Geo.fmtDist(x.len)} מחוץ למסלול` + (x.stopMin ? ` ועצרתם כאן ${x.stopMin} דקות` : '');
+      $('dv-count').textContent = devs.length > 1 ? Tx`מקום ${i + 1} מתוך ${devs.length}` : '';
+      $('dv-text').textContent = Tx`הלכתם ${Geo.fmtDist(x.len)} מחוץ למסלול` + (x.stopMin ? Tx` ועצרתם כאן ${x.stopMin} דקות` : '');
       $('dv-name').value = ''; $('dv-ok').disabled = true;
       dlg.returnValue = '';
       dlg.showModal();
@@ -3734,7 +3741,7 @@
     await libEdit((lib) => { const r = lib.find((q) => q.id === a.libId); if (r) { r.devs = a.devs; r.waypoints = a.waypoints; } });
     db.set('active', a).catch(() => {});
     if (!named.length) return;
-    toast(named.length > 1 ? `${named.length} מקומות נשמרו במסלול "${a.name}"` : `המקום נשמר במסלול "${a.name}"`);
+    toast(named.length > 1 ? Tx`${named.length} מקומות נשמרו במסלול "${a.name}"` : Tx`המקום נשמר במסלול "${a.name}"`);
   }
   function stopNav() {
     if (!active) return;
@@ -3963,9 +3970,9 @@
     });
     const len = segs.reduce((s2, sg) => s2 + sg.coords.reduce((acc, p, j) => (j ? acc + Geo.haversine(sg.coords[j - 1], p) : 0), 0), 0);
     $('pl-len').textContent = plan.wps.length > 1 ? Geo.fmtDist(len) : '–';
-    $('pl-hint').textContent = plan.wps.length === 0 ? 'הקישו על המפה כדי לסמן נקודת התחלה'
-      : plan.wps.length === 1 ? 'הקישו על נקודה נוספת – המסלול יימשך לאורך השבילים'
-      : free && plan.opts.snap ? 'חלק מהקטעים לא נמצאו על שבילים – מוצגים כקו מקווקו'
+    $('pl-hint').textContent = plan.wps.length === 0 ? Tx('הקישו על המפה כדי לסמן נקודת התחלה')
+      : plan.wps.length === 1 ? Tx('הקישו על נקודה נוספת – המסלול יימשך לאורך השבילים')
+      : free && plan.opts.snap ? Tx('חלק מהקטעים לא נמצאו על שבילים – מוצגים כקו מקווקו')
       : ''; // בלי משפט הסבר מעל הנתונים (פעם: "נגיעה בנקודה – סוג, מעגל או מחיקה · גרירה – הזזה")
     $('pl-hint').hidden = !$('pl-hint').textContent;
     $('pl-done').disabled = plan.wps.length < 2;
@@ -3979,8 +3986,8 @@
         const p = await Elev.profile(r.pts, 15, r.breaks);
         if (plan !== mine) return;
         plan.prof = p; plan.route = r; plan.rawSegs = segs;
-        $('pl-up').textContent = p ? Math.round(p.gain) + " מ'" : '?';
-        $('pl-down').textContent = p ? Math.round(p.loss) + " מ'" : '?';
+        $('pl-up').textContent = p ? Math.round(p.gain) + Tx(" מ'") : '?';
+        $('pl-down').textContent = p ? Math.round(p.loss) + Tx(" מ'") : '?';
         planTime();
         drawProfile($('pl-profile'), p);
       }, 350);
@@ -3999,7 +4006,7 @@
     }
     box.classList.toggle('hot', !!cells);
     // גלולת הקצב – רק מוסתרת כשאין זמן (שומרת את המקום – הדוק לא קופץ)
-    $('pl-pace').style.visibility = cells && !/זמן/.test(cells[3][0]) ? 'hidden' : '';
+    $('pl-pace').style.visibility = cells && !/זמן|Time/.test(cells[3][0]) ? 'hidden' : '';
   }
   function planTime() {
     $('pl-pace').textContent = paceLabel(plan.opts.bike);
@@ -4015,8 +4022,8 @@
     const L = legInfo(plan.prof, from, to, plan.opts.bike, plan.rawSegs);
     // כמו בתצוגת מסלול: ארבעת הנתונים עצמם מתחלפים (בצבע "חם") עד שעוזבים
     planStats(range
-      ? [['טווח', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)], ['הפרש גובה', signed(eleAt(plan.prof, to) - eleAt(plan.prof, from))]]
-      : [['עד כאן', Geo.fmtDist(L.len)], ['↗ עלייה', mtr(L.gain)], ['↘ ירידה', mtr(L.loss)], ['⏱ זמן', fmtTime(L.time)]]);
+      ? [[Tx('טווח'), Geo.fmtDist(L.len)], [Tx('↗ עלייה'), mtr(L.gain)], [Tx('↘ ירידה'), mtr(L.loss)], [Tx('הפרש גובה'), signed(eleAt(plan.prof, to) - eleAt(plan.prof, from))]]
+      : [[Tx('עד כאן'), Geo.fmtDist(L.len)], [Tx('↗ עלייה'), mtr(L.gain)], [Tx('↘ ירידה'), mtr(L.loss)], [Tx('⏱ זמן'), fmtTime(L.time)]]);
     drawProfile($('pl-profile'), plan.prof, { touch: to, from: range ? from : null });
   }, () => {
     // בעזיבה – חוזרים להנחיה ולגרף הרגיל
@@ -4040,7 +4047,7 @@
     clearScrub();
     document.body.classList.add('planning');
     // עד אז – התוכן כבר בגודל הסופי (הנחיה ונתונים ריקים), כדי שהגובה לא ישתנה אחר כך
-    $('pl-hint').textContent = plan.wps.length > 1 ? '' : 'הקישו על המפה כדי לסמן נקודת התחלה';
+    $('pl-hint').textContent = plan.wps.length > 1 ? '' : Tx('הקישו על המפה כדי לסמן נקודת התחלה');
     $('pl-hint').hidden = !$('pl-hint').textContent;
     for (const id of ['pl-len', 'pl-up', 'pl-down', 'pl-time']) $(id).textContent = '–';
     drawProfile($('pl-profile'), null);
@@ -4052,7 +4059,7 @@
     if (ready || !plan.opts.snap || !plan.wps.length) { renderPlan(); if (ready && from?.fit) fitRoute(); }
     if (plan.opts.snap && !ready) {
       const mine = plan;
-      if (!getGraph()) toast('מכין את רשת השבילים…', 1500);
+      if (!getGraph()) toast(Tx('מכין את רשת השבילים…'), 1500);
       ensureGraph().then(() => { if (plan === mine) { renderPlan(); if (from?.fit) fitRoute(); } });
     }
     applyLayers();
@@ -4097,7 +4104,7 @@
     if (!window.Cam || !active) return;
     const pts = story ? story.pts.map((p) => ({ n: p.n, name: p.name, coord: p.coord })) : [];
     const rid = active.libId ?? active.id;
-    Cam.open({ id: rid, name: active.name || 'מסלול', slug: storyFileOf.get(rid) || 'route-' + rid,
+    Cam.open({ id: rid, name: active.name || Tx('מסלול'), slug: storyFileOf.get(rid) || 'route-' + rid,
       pt: i != null && i >= 0 ? pts[i] : null, pts,
       locate: (ll) => { const r = route && Geo.locate(route, ll, prevAlong); return r ? Math.round(r.along) : null; } });
   }
@@ -4205,7 +4212,7 @@
   }, true);
   // "+1.2 ק"מ" – הסימן צמוד למספר (בתוך בידוד LTR), היחידה אחריו כרגיל
   const fmtDelta = (d) => {
-    if (Math.abs(d) < 10) return 'ללא שינוי';
+    if (Math.abs(d) < 10) return Tx('ללא שינוי');
     const [, num, unit] = Geo.fmtDist(Math.abs(d)).match(/^(\S+)\s(.*)$/);
     return '\u2066' + (d > 0 ? '+' : '−') + num + '\u2069 ' + unit;
   };
@@ -4217,19 +4224,19 @@
     if (same) return; // נגיעה שוב באותה נקודה – סוגרת
     const S = snap(), nVis = S.auto.filter((x) => !x).length, items = [];
     if (i === 0) {
-      if (nVis > 1) items.push({ label: 'מעגל', on: closedS(S), make: () => loopS(S) });
-      if (S.wps.length > 1) items.push({ html: ICON_REV, label: 'היפוך', make: () => reversedS(S), plain: true });
+      if (nVis > 1) items.push({ label: Tx('מעגל'), on: closedS(S), make: () => loopS(S) });
+      if (S.wps.length > 1) items.push({ html: ICON_REV, label: Tx('היפוך'), make: () => reversedS(S), plain: true });
     } else {
       const base = withoutWp(S, i), T = S.wps[i], cur = typeOf(S, i);
       if (base.wps.length > 1) {
         const near = nearestLeg(base, T);
         const avail = { end: !closedS(base), via: true, spur: cur === 'spur' || near.d > 20 };
-        for (const [m, label] of [['end', 'המשך'], ['via', 'בדרך'], ['spur', 'הלוך וחזור']]) {
+        for (const [m, label] of [['end', Tx('המשך')], ['via', Tx('בדרך')], ['spur', Tx('הלוך וחזור')]]) {
           if (avail[m]) items.push({ label, on: m === cur, make: m === cur ? null : () => withPoint(base, T, m, near) });
         }
       }
     }
-    items.push({ html: ICON_DEL, label: 'מחיקה', danger: true, plain: true, make: () => withoutWp(S, i) });
+    items.push({ html: ICON_DEL, label: Tx('מחיקה'), danger: true, plain: true, make: () => withoutWp(S, i) });
     const box = el('div', 'wp-menu'), grp = el('div', 'wp-grp');
     box.appendChild(grp);
     for (const ev of ['click', 'dblclick', 'mousedown', 'touchstart', 'pointerdown', 'wheel']) box.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
@@ -4277,7 +4284,7 @@
     // מרחוק – קודם מתקרבים לזום שבו רואים את כל סוגי השבילים, ורק אז מסמנים (v391, "בנגיעה הראשונה, קודם יתבצע זום אין")
     if (map.getZoom() < PLAN_MIN_Z) { map.easeTo({ around: e.lngLat, zoom: PLAN_TAP_Z, duration: 1600, easing: SOFT }); return; }
     // רשת השבילים עוד נבנית – הנגיעה מחכה לה (ואז נצמדת לשביל כרגיל)
-    if (plan.opts.snap && !getGraph()) { pendTaps.push(p); toast('מכין את רשת השבילים…', 1500); return; }
+    if (plan.opts.snap && !getGraph()) { pendTaps.push(p); toast(Tx('מכין את רשת השבילים…'), 1500); return; }
     addPoint(snapWp(p));
   });
   // נגיעה בתכנון במשבצת שעוד לא הורדה (v400, "תייצר מצב שאפשר להוריד את המפה בהודעה"; פעם: "להורדה: ביטול ונגיעה
@@ -4285,13 +4292,13 @@
   // מסומנת לבד (planPend; אחרי שרשת השבילים נבנית מחדש – pendTaps)
   function planMissing(p) {
     const inC = (c) => p[0] >= c[0] && p[0] < c[2] && p[1] >= c[1] && p[1] < c[3];
-    if (batchQ?.cells.slice(batchQ.done).some(inC)) { planPend = p; return toast('המשבצת יורדת עכשיו · הנקודה תסומן בסוף ההורדה', 3000); }
+    if (batchQ?.cells.slice(batchQ.done).some(inC)) { planPend = p; return toast(Tx('המשבצת יורדת עכשיו · הנקודה תסומן בסוף ההורדה'), 3000); }
     const c = missCell(p[0], p[1]);
-    if (!c || !canPick(c)) return toast('אפשר לסמן רק ביבשה', 3000);
+    if (!c || !canPick(c)) return toast(Tx('אפשר לסמן רק ביבשה'), 3000);
     const k = c.join();
     if (dlSel.has(k)) { dlSel.delete(k); if (planPend && planPend[0] >= c[0] && planPend[0] < c[2] && planPend[1] >= c[1] && planPend[1] < c[3]) planPend = null; }
-    else if (dlSel.size >= DL_MAX) return toast(`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
-    else { dlSel.add(k); planPend = p; toast('הנקודה תסומן אחרי הורדת המשבצת', 3000); }
+    else if (dlSel.size >= DL_MAX) return toast(Tx`עד ${DL_MAX} משבצות בכל הורדה`, 2500);
+    else { dlSel.add(k); planPend = p; toast(Tx('הנקודה תסומן אחרי הורדת המשבצת'), 3000); }
     if (planPend && !dlSel.size) planPend = null;
     dlLast = dlSel.has(k) ? c : [...dlSel].map(keyCell).pop() || null;
     mapsChanged();
@@ -4305,7 +4312,7 @@
   }
   // ביטול: אם השתנה משהו – שואלים; חוזרים למסלול (אם נכנסו ממנו) או לרשימה
   async function cancelPlan() {
-    if (plan?.hist.length && !(await confirmDlg('לצאת בלי לשמור?', 'השינויים במסלול לא יישמרו.', { ok: 'יציאה' }))) return;
+    if (plan?.hist.length && !(await confirmDlg(Tx('לצאת בלי לשמור?'), Tx('השינויים במסלול לא יישמרו.'), { ok: Tx('יציאה') }))) return;
     endPlan();
   }
   $('pl-cancel').addEventListener('click', cancelPlan);
@@ -4317,7 +4324,7 @@
   function planToggles() {
     const m = plan.opts.bike ? 'bike' : 'walk';
     $('pl-mode').querySelector('svg').innerHTML = MODE_ICON[m];
-    $('pl-mode').querySelector('span').textContent = m === 'bike' ? 'אופניים' : 'הליכה';
+    $('pl-mode').querySelector('span').textContent = m === 'bike' ? Tx('אופניים') : Tx('הליכה');
     $('pl-snap').classList.toggle('off', !plan.opts.snap);
     $('pl-snap').setAttribute('aria-pressed', plan.opts.snap);
   }
@@ -4327,7 +4334,7 @@
     planToggles();
     $('pl-pace').textContent = paceLabel(plan.opts.bike);
     // נקודות שנצמדו לשביל אופניים בלבד – לא מתאימות להליכה: מצמידים מחדש לרשת של המצב החדש
-    toast('מעדכן…', 800);
+    toast(Tx('מעדכן…'), 800);
     setTimeout(() => { plan.wps = plan.wps.map(snapWp); renderPlan(); }, 30);
   });
   // נקודה שמסמנים (גם מרחוק, בזום רחוק) נצמדת לשביל/דרך הקרובים: רדיוס ~30 פיקסלים על המסך (25–400 מ'), עם העדפה לשביל מסומן
@@ -4348,7 +4355,7 @@
       .filter(Boolean).map((f) => Object.assign(document.createElement('option'), { value: f })));
     $('plan-name').value = name;
     $('plan-folder').value = folder || '';
-    $('plan-dlg-title').textContent = mode === 'plan' ? 'שמירת המסלול' : 'שמירה בספרייה';
+    $('plan-dlg-title').textContent = mode === 'plan' ? Tx('שמירת המסלול') : Tx('שמירה בספרייה');
     $('plan-dlg').showModal();
   }
   // שם המסלול – בדוק, נוגעים ועורכים (בלי כפתור "עריכת שם")
@@ -4359,8 +4366,8 @@
     if (!plan.libId || !plan.name.trim()) return openSaveDlg('plan', { name: plan.name, folder: plan.folder, coords: plan.wps });
     if (!plan.hist.length) return endPlan(); // בלי שינויים – חוזרים כמו שהיה
     const name = plan.name.trim();
-    const v = await choiceDlg('לשמור את השינויים?', `"${name}"`, [
-      { v: 'cancel', label: 'המשך עריכה' }, { v: 'new', label: 'כמסלול חדש' }, { v: 'ok', label: 'שמירה', cls: 'primary' }]);
+    const v = await choiceDlg(Tx('לשמור את השינויים?'), `"${name}"`, [
+      { v: 'cancel', label: Tx('המשך עריכה') }, { v: 'new', label: Tx('כמסלול חדש') }, { v: 'ok', label: Tx('שמירה'), cls: 'primary' }]);
     if (v === 'ok') return savePlan(name, plan.folder || '');
     if (v === 'new') { plan.asNew = true; openSaveDlg('plan', { name: `${name} (2)`, folder: plan.folder }); }
   });
@@ -4371,11 +4378,11 @@
     await libPut(a);
     freshRouteSlider();
     await setActive(a, { fit: true });
-    toast(`"${name}" נשמר${folder ? ` ב"${folder}"` : ''} · ${Geo.fmtDist(route.total)}`, 4000);
+    toast(Tx`"${name}" נשמר${folder ? Tx` ב"${folder}"` : ''} · ${Geo.fmtDist(route.total)}`, 4000);
   }
   $('plan-dlg').addEventListener('close', async () => {
     if ($('plan-dlg').returnValue !== 'ok') { if (plan) plan.asNew = false; return; }
-    const name = $('plan-name').value.trim() || 'מסלול מתוכנן';
+    const name = $('plan-name').value.trim() || Tx('מסלול מתוכנן');
     const folder = $('plan-folder').value.trim();
     if (saveMode === 'plan' && plan) await savePlan(name, folder);
   });
@@ -4460,15 +4467,15 @@
     const cells = routeMissingCells(r.segs);
     if (!cells.length) return;
     const n = cells.length;
-    const v = await choiceDlg('להוריד מפות למסלול?',
-      (n > 1 ? `המסלול עובר ב-${n} משבצות מפה שעוד לא הורדו. איתן` : 'המסלול עובר במשבצת מפה אחת שעוד לא הורדה. איתה')
-      + ' רואים את השבילים סביב המסלול ומקבלים הוראות בצמתים – גם בלי קליטה.',
-      [{ v: 'cancel', label: 'לא עכשיו' }, { v: 'ok', label: 'הורדה', cls: 'primary' }]);
+    const v = await choiceDlg(Tx('להוריד מפות למסלול?'),
+      (n > 1 ? Tx`המסלול עובר ב-${n} משבצות מפה שעוד לא הורדו. איתן` : Tx('המסלול עובר במשבצת מפה אחת שעוד לא הורדה. איתה'))
+      + Tx(' רואים את השבילים סביב המסלול ומקבלים הוראות בצמתים – גם בלי קליטה.'),
+      [{ v: 'cancel', label: Tx('לא עכשיו') }, { v: 'ok', label: Tx('הורדה'), cls: 'primary' }]);
     if (v !== 'ok') return;
     const left = routeMissingCells(r.segs);
     if (!left.length) return;
     if (batchQ && !batchQ.cancel && batchQ.kind === 'dl') { batchQ.cells.push(...left); saveQueue(batchQ); return showBusy(); } // מצטרפות להורדה שרצה
-    if (batchQ) return toast('הורדה אחרת עוד רצה – אפשר להוריד אחריה', 3000);
+    if (batchQ) return toast(Tx('הורדה אחרת עוד רצה – אפשר להוריד אחריה'), 3000);
     runBatch({ kind: 'dl', cells: left, done: 0, fails: 0, err: '' });
   }
   // עריכה: הטקסט עצמו נהיה שדה, עם קו דק מתחתיו
@@ -4494,8 +4501,8 @@
     const g = gripEl();
     // שורה אחת: מימין שם המסלול, משמאל האורך בק"מ
     const name = sel && lsel.editing ? editField(r.name, (v) => renameRoute(r.id, v)) : el('div', 'c-name', r.name);
-    row.append(g, name, el('span', 'c-len', (r.len / 1000).toFixed(1) + ' ק"מ'));
-    if (r.story?.points?.length && !(sel && lsel.editing)) { const b = el('span', 'c-story'); b.innerHTML = STORY_SVG; b.title = 'מסלול סיפור'; name.append(b); }
+    row.append(g, name, el('span', 'c-len', (r.len / 1000).toFixed(1) + Tx(' ק"מ')));
+    if (r.story?.points?.length && !(sel && lsel.editing)) { const b = el('span', 'c-story'); b.innerHTML = STORY_SVG; b.title = Tx('מסלול סיפור'); name.append(b); }
     row.addEventListener('click', () => { if (dragJustEnded) return; if (!(sel && lsel.editing)) libSelect(r.id); });
     row.addEventListener('dblclick', () => { if (!lsel.editing) openFromLib(r.id); }); // נגיעה כפולה – פותחת
     g.addEventListener('pointerdown', (e) => startDrag(e, row, 'route', r.id, true));
@@ -4512,7 +4519,7 @@
     const scroll = box.scrollTop;
     box.replaceChildren();
     if (!lib.length && !cats.length) {
-      box.innerHTML = '<p class="muted center">עדיין אין מסלולים שמורים. מסלול שתתכננו יישמר כאן.</p>';
+      box.innerHTML = Tx('<p class="muted center">עדיין אין מסלולים שמורים. מסלול שתתכננו יישמר כאן.</p>');
     } else {
       // בלי קטגוריה – בחוץ, בלי כותרת (בזמן גרירה יש כאן מקום להוציא מקטגוריה)
       const loose = el('div', 'lib-loose');
@@ -4525,7 +4532,7 @@
         sec.dataset.cat = c;
         const head = el('div', 'cat-head');
         const g = gripEl();
-        head.append(g, fsel && lsel.editing ? editField(c, (v) => renameCat(c, v)) : el('span', 'cat-name', c), el('span', 'cat-count'));
+        head.append(g, fsel && lsel.editing ? editField(c, (v) => renameCat(c, v)) : el('span', 'cat-name', Tx(c)), el('span', 'cat-count'));
         // נגיעה בכותרת: בוחרת את הקטגוריה (כמו מסלול) ופותחת/סוגרת אותה ברכות
         head.addEventListener('click', () => {
           if (dragJustEnded || (fsel && lsel.editing)) return;
@@ -4551,7 +4558,7 @@
         const body = el('div', 'cat-body');
         const inner = el('div');
         for (const r of items) inner.appendChild(rowEl(r));
-        if (!items.length) inner.appendChild(el('p', 'cat-empty', 'ריקה – גררו לכאן מסלולים'));
+        if (!items.length) inner.appendChild(el('p', 'cat-empty', Tx('ריקה – גררו לכאן מסלולים')));
         body.appendChild(inner);
         sec.append(head, body);
         box.appendChild(sec);
@@ -4752,7 +4759,7 @@
     await db.set('library', lib);
     if (active?.libId === id) { active.folder = drop.folder; db.set('active', active); }
     if (drop.folder) { libOpen.clear(); libOpen.add(drop.folder); }
-    if (moved) toast(drop.folder ? `הועבר ל"${drop.folder}"` : 'הוצא מהקטגוריה', 1800);
+    if (moved) toast(drop.folder ? Tx`הועבר ל"${drop.folder}"` : Tx('הוצא מהקטגוריה'), 1800);
   }
 
   // ---------- הכלים: פועלים על מה שנבחר ----------
@@ -4786,35 +4793,35 @@
       g.appendChild(b);
       return b;
     };
-    const delBtn = (g) => btn(g, 'del', 'מחיקה', async () => {
+    const delBtn = (g) => btn(g, 'del', Tx('מחיקה'), async () => {
       if (r) {
-        if (!(await confirmDlg(`למחוק את "${r.name}"?`, 'המסלול יימחק מהטלפון, ואי אפשר יהיה לשחזר אותו.'))) return;
+        if (!(await confirmDlg(Tx`למחוק את "${r.name}"?`, Tx('המסלול יימחק מהטלפון, ואי אפשר יהיה לשחזר אותו.')))) return;
         await db.set('library', (await libLoad()).filter((x) => x.id !== r.id));
         storyGc().catch(() => {});
-        toast(`"${r.name}" נמחק`);
+        toast(Tx`"${r.name}" נמחק`);
       }
       if (c) {
         const n = lib.filter((x) => x.folder === c).length;
-        if (!(await confirmDlg(`למחוק את הקטגוריה "${c}"?`, n ? `רק הקטגוריה נמחקת. ${n === 1 ? 'המסלול שבה לא יימחק – הוא יעבור' : `${n} המסלולים שבה לא יימחקו – הם יעברו`} לרשימה, מחוץ לקטגוריות.` : 'הקטגוריה ריקה.'))) return;
+        if (!(await confirmDlg(Tx`למחוק את הקטגוריה "${c}"?`, n ? Tx`רק הקטגוריה נמחקת. ${n === 1 ? Tx('המסלול שבה לא יימחק – הוא יעבור') : Tx`${n} המסלולים שבה לא יימחקו – הם יעברו`} לרשימה, מחוץ לקטגוריות.` : Tx('הקטגוריה ריקה.')))) return;
         await deleteCat(c);
       }
       clearSel(); renderLibrary();
     }, 'danger');
     const cf = ctxFolder(lib);
-    const addRoute = (g) => { btn(g, null, 'מסלול חדש', () => { clearSel(); startPlan(cf ? { folder: cf } : undefined); }).title = cf ? `מסלול חדש ב"${cf}"` : 'מסלול חדש'; };
-    const addCatBtn = (g) => btn(g, null, 'הוספת קטגוריה', () => addCat(cats));
+    const addRoute = (g) => { btn(g, null, Tx('מסלול חדש'), () => { clearSel(); startPlan(cf ? { folder: cf } : undefined); }).title = cf ? Tx`מסלול חדש ב"${cf}"` : Tx('מסלול חדש'); };
+    const addCatBtn = (g) => btn(g, null, Tx('הוספת קטגוריה'), () => addCat(cats));
     if (r) {
       const g1 = grp();
       // בלי "פתח" (נגיעה שנייה / כפולה פותחת) ובלי "מסלול": "עריכה" פותחת את המסלול לעריכה – הדרך והשם (בדוק);
       // מסלול שלא תוכנן כאן (בלי נקודות) – רק השם, במקום
-      btn(g1, 'edit', 'עריכה', () => {
+      btn(g1, 'edit', Tx('עריכה'), () => {
         if (r.segs?.length) { clearSel(); startPlan(editFrom({ ...r, libId: r.id })); } else { lsel.editing = true; renderLibrary(); }
       });
       delBtn(g1);
       addRoute(grp());
     } else if (c) {
       const g1 = grp();
-      btn(g1, 'edit', 'עריכה', () => { lsel.editing = true; libOpen.clear(); libOpen.add(c); renderLibrary(); });
+      btn(g1, 'edit', Tx('עריכה'), () => { lsel.editing = true; libOpen.clear(); libOpen.add(c); renderLibrary(); });
       delBtn(g1);
       const g2 = grp(); addRoute(g2); addCatBtn(g2);
     } else {
@@ -4834,7 +4841,7 @@
     d.showModal();
     return new Promise((res) => d.addEventListener('close', () => res(d.returnValue === 'cancel' ? '' : d.returnValue), { once: true }));
   }
-  const confirmDlg = (title, text, { ok = 'מחיקה', cancel = 'ביטול', danger = true } = {}) =>
+  const confirmDlg = (title, text, { ok = Tx('מחיקה'), cancel = Tx('ביטול'), danger = true } = {}) =>
     choiceDlg(title, text, [{ v: 'cancel', label: cancel }, { v: 'ok', label: ok, cls: danger ? 'danger-btn' : 'primary' }]).then((v) => v === 'ok');
   async function libEdit(fn) {
     const lib = await libLoad();
@@ -4861,11 +4868,11 @@
     for (const r of lib) if (r.folder === c) r.folder = '';
     await db.set('library', lib);
     if (active?.folder === c) { active.folder = ''; db.set('active', active); }
-    toast(`הקטגוריה "${c}" נמחקה`, 2000);
+    toast(Tx`הקטגוריה "${c}" נמחקה`, 2000);
   }
   async function addCat(cats) {
-    let name = 'קטגוריה חדשה', n = 2;
-    while (cats.includes(name)) name = `קטגוריה חדשה ${n++}`;
+    let name = Tx('קטגוריה חדשה'), n = 2;
+    while (cats.includes(name)) name = Tx`קטגוריה חדשה ${n++}`;
     await db.set('folders', [...cats, name]);
     Object.assign(lsel, { kind: 'folder', id: null, folder: name, editing: true });
     libOpen.clear(); libOpen.add(name);
@@ -4914,13 +4921,13 @@
   }
 
   function onGeoError(err) {
-    if (err.code === 1) { toast('אין הרשאת מיקום. אפשרו אותה בהגדרות הדפדפן.'); stopGps(); }
-    else if (err.code === 3) toast('ממתין לאות GPS…');
-    else toast('שגיאת GPS');
+    if (err.code === 1) { toast(Tx('אין הרשאת מיקום. אפשרו אותה בהגדרות הדפדפן.')); stopGps(); }
+    else if (err.code === 3) toast(Tx('ממתין לאות GPS…'));
+    else toast(Tx('שגיאת GPS'));
   }
 
   function startGps() {
-    if (!Platform.hasGeo()) return toast('המכשיר אינו תומך ב-GPS');
+    if (!Platform.hasGeo()) return toast(Tx('המכשיר אינו תומך ב-GPS'));
     if (watchId != null) return;
     watchId = Platform.watchPosition(onPosition, onGeoError,
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }); // maximumAge 0 – רק מיקום טרי (פעם 2000: נקודה בת עד 2 שנ', v372)
@@ -4952,11 +4959,11 @@
 
   // נגיעה: כבוי → מדליקים וממרכזים; דלוק והמפה זזה ממך → ממרכזים; דלוק ועליך → מכבים (בלי לחיצה ארוכה חבויה)
   $('btn-locate').addEventListener('click', () => {
-    if (watchId != null && follow && !active?.nav) { stopGps(); return toast('GPS כבוי', 1500); }
+    if (watchId != null && follow && !active?.nav) { stopGps(); return toast(Tx('GPS כבוי'), 1500); }
     startGps();
     setFollow(true);
     if (lastPos) map.easeTo({ center: lastPos.p, zoom: Math.max(map.getZoom(), 15) });
-    else toast('מחפש מיקום…', 2000);
+    else toast(Tx('מחפש מיקום…'), 2000);
   });
   map.on('dragstart', () => follow && setFollow(false));
 
@@ -5030,7 +5037,7 @@
     b.classList.toggle('on', !!story && sheetOpen() && pageI !== PREP);
     nb.hidden = !nx;
     nb.classList.toggle('here', here);
-    if (nx) $('st-name').textContent = `✦ ${story.pts[nx.i].name} · ${here ? 'כאן' : Geo.fmtDist(nx.d)}`;
+    if (nx) $('st-name').textContent = `✦ ${story.pts[nx.i].name} · ${here ? Tx('כאן') : Geo.fmtDist(nx.d)}`;
     if (nx) $('ri-pace').hidden = true;
   }
   // בניווט: הגעת לנקודה (עד 40 מ') – רטט קצר, והכפתור מודגש (לא נפתח שום דבר מעל הניווט)
@@ -5212,14 +5219,14 @@
     if (ps.length <= 1 && !more) return sec(title, P(ps[0]));
     const on = ssOpen.has(k);
     return `<section class="ss-x${on ? ' open' : ''}" data-k="${k}"><h4>${title}</h4>${ps.length ? P(ps[0]) : ''}<div class="ss-more"><div>${ps.slice(1).map(P).join('')}${more}`
-      + `<button class="ss-tg ss-less">צמצם ${CHEV(true)}</button></div></div><button class="ss-tg ss-exp">הרחב ${CHEV(false)}</button></section>`;
+      + Tx`<button class="ss-tg ss-less">צמצם ${CHEV(true)}</button></div></div><button class="ss-tg ss-exp">הרחב ${CHEV(false)}</button></section>`;
   }
   // טבע (v317): מינים שאפשר לפגוש במסלול – תמונה קטנה, שם, משפט (כולל העונה), וקישור; התמונות נשמרות בטלפון (spImg)
   function speciesHtml(list) {
     if (!list?.length) return '';
     return '<ul class="ss-sp">' + list.map((x) => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener"><img data-sp="${esc(x.img)}" alt="">`
       + `<span><b>${esc(x.n)}</b>${x.t ? `<span class="ss-sp-t">${esc(x.t)}</span>` : ''}${x.by ? `<small>${esc(x.by)}</small>` : ''}</span></a></li>`).join('') + '</ul>'
-      + (list.some((x) => /inaturalist/.test(x.img || '')) ? '<p class="ss-sp-src">העונות והתמונות – לפי תצפיות מאומתות ב-iNaturalist</p>' : '');
+      + (list.some((x) => /inaturalist/.test(x.img || '')) ? Tx('<p class="ss-sp-src">העונות והתמונות – לפי תצפיות מאומתות ב-iNaturalist</p>') : '');
   }
   // איפה מחנים (v312, "בסיפור הדרך צריך להבין איפה מחנים את הרכב בכדי להתחיל") – בעמוד הראשון: שם החניה, איך מגיעים,
   // כמה הולכים ממנה להתחלה (כשרחוק), וכפתור ניווט אליה (גוגל מפות – פותח את אפליקציית הניווט)
@@ -5234,31 +5241,31 @@
   function driveTarget() { return story?.park || (route?.pts?.length ? { coord: route.pts[0], name: '' } : null); }
   function parkHtml(pk) {
     const d = route?.pts?.length ? Geo.haversine(pk.coord, route.pts[0]) : 0;
-    const walk = d > 120 ? `<p class="ss-pk-walk">${Geo.fmtDist(d)} הליכה מהחניה לתחילת המסלול</p>` : '';
+    const walk = d > 120 ? Tx`<p class="ss-pk-walk">${Geo.fmtDist(d)} הליכה מהחניה לתחילת המסלול</p>` : '';
     const url = driveUrl(pk), android = isAndroid();
-    return `<section class="ss-park"><h4>הגעה</h4>${pk.name ? `<p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>` : ''}${walk}
-      <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}${pk.name ? 'ניווט לחניה' : 'ניווט לתחילת המסלול'}</a></section>`;
+    return Tx`<section class="ss-park"><h4>הגעה</h4>${pk.name ? `<p><b>${esc(pk.name)}</b>${pk.note ? ' · ' + esc(pk.note) : ''}</p>` : ''}${walk}
+      <a class="ss-go" href="${url}"${android ? '' : ' target="_blank" rel="noopener"'}>${PARK_NAV_SVG}${pk.name ? Tx('ניווט לחניה') : Tx('ניווט לתחילת המסלול')}</a></section>`;
   }
   // "הגעה" בעמוד "לפני היציאה": החניה של הסיפור, ובמסלול אחר – ניווט לתחילת המסלול
   function arriveHtml() {
-    const go = story ? `<button class="pp-story">${STORY_SVG}סיפור המסלול</button>` : '';
+    const go = story ? Tx`<button class="pp-story">${STORY_SVG}סיפור המסלול</button>` : '';
     if (story?.park) return parkHtml(story.park) + go;
     return (route?.pts?.length ? parkHtml({ coord: route.pts[0], name: '' }) : '') + go;
   }
   function chapterHtml(p, i) {
     const ele = storyEle(p);
-    const meta = [`${p.n} מתוך ${story.pts.length}`, p.at < 50 ? 'נקודת ההתחלה' : Geo.fmtDist(p.at) + ' מההתחלה', ele != null ? `גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
+    const meta = [Tx`${p.n} מתוך ${story.pts.length}`, p.at < 50 ? Tx('נקודת ההתחלה') : Geo.fmtDist(p.at) + Tx(' מההתחלה'), ele != null ? Tx`גובה ${ele} מ'` : ''].filter(Boolean).join(' · ');
     return `<article class="ss-ch" data-i="${i}"><div class="ss-hero" hidden><div class="ss-gal"></div><div class="ss-dots"></div></div>
       <header><div class="ss-tt"><span class="ss-n">${p.n}</span><h3>${esc(p.name)}</h3></div>${
-        window.Cam?.on() ? `<button type="button" class="ss-cam" aria-label="צילום לנקודה הזו">${Cam.CAM_SVG}</button>` : ''}</header>
+        window.Cam?.on() ? Tx`<button type="button" class="ss-cam" aria-label="צילום לנקודה הזו">${Cam.CAM_SVG}</button>` : ''}</header>
       <div class="ss-meta">${meta}</div>
       ${i === 0 && story.park && !hasPrep() ? parkHtml(story.park) : ''}<div class="ss-body">${p.teaser ? `<p class="ss-teaser">${esc(p.teaser)}</p>` : ''}${p.story ? `<p>${esc(p.story)}</p>` : ''}${
-        p.facts?.length ? sec('מעניין לדעת', '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
-        xsec('geology', 'גיאולוגיה', [i === 0 && story.land, p.geology].filter(Boolean).join('\n\n'))}${
-        xsec('nature', 'טבע', [i === 0 && story.nature, p.nature].filter(Boolean).join('\n\n'), speciesHtml([...(i === 0 ? story.species : []), ...(p.species || [])]))}${
-        p.history ? xsec('history', 'היסטוריה', p.history) : ''}${p.legend ? xsec('legend', 'אגדות ומסורות', p.legend) : ''}${
-        p.practical ? sec('מעשי', `<p>${esc(p.practical)}</p>`) : ''}${
-        p.src?.length ? `<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
+        p.facts?.length ? sec(Tx('מעניין לדעת'), '<ul>' + p.facts.map((f) => `<li>${esc(f)}</li>`).join('') + '</ul>') : ''}${
+        xsec('geology', Tx('גיאולוגיה'), [i === 0 && story.land, p.geology].filter(Boolean).join('\n\n'))}${
+        xsec('nature', Tx('טבע'), [i === 0 && story.nature, p.nature].filter(Boolean).join('\n\n'), speciesHtml([...(i === 0 ? story.species : []), ...(p.species || [])]))}${
+        p.history ? xsec('history', Tx('היסטוריה'), p.history) : ''}${p.legend ? xsec('legend', Tx('אגדות ומסורות'), p.legend) : ''}${
+        p.practical ? sec(Tx('מעשי'), `<p>${esc(p.practical)}</p>`) : ''}${
+        p.src?.length ? Tx`<section class="ss-src"><h4>מקורות</h4>${p.src.map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('')}</section>` : ''}</div>
       </article>`;
   }
   // הגלריה בראש העמוד: החלקה לצדדים, נקודות קטנות למטה; נגיעה – חלון התמונות
@@ -5604,7 +5611,7 @@
     });
   }
   const storyFileOf = new Map(); // id של מסלול סיפור → שם הקובץ (carmel-kelah)
-  const STORY_FILES = ['carmel-shokefv', 'sharon-hofhasharon', 'carmel-yagur', 'carmel-etzba', 'carmel-ofer'];
+  const STORY_FILES = ['carmel-shokefv', 'sharon-hofhasharon', 'carmel-yagur', 'carmel-etzba', 'carmel-ofer', 'la-sandstone', 'la-solstice', 'la-escondido', 'la-switzer'];
   // מסלול בלי סיפור (v343, "תבנה את המסלולים שאוכל לראות אותם באפליקציה" – לפני שבונים סיפור): קובץ בלי `story`, עם `v`;
   // כשהסיפור נכתב – אותו id עם `story.v` גבוה יותר מחליף אותו
   // סיפורים שירדו (v338: "רכס הכורכר לשער פולג" – חצי מהדרך לצד כביש החוף): יוצאים מהרשימה, אם לא שינו אותם (גרסה 1, בלי נקודות עריכה)
@@ -5694,6 +5701,7 @@
       const [a, m, z] = NAMED_TRAILS[t.n];
       return `<svg class="tk tm" viewBox="0 0 15 17" aria-hidden="true"><rect x=".6" y=".6" width="13.8" height="15.8" rx="1.6" class="tm-w"/><rect x=".6" y=".6" width="4.6" height="15.8" fill="${a}"/><rect x="5.2" y=".6" width="4.6" height="15.8" fill="${m}"/><rect x="9.8" y=".6" width="4.6" height="15.8" fill="${z}"/></svg>`;
     }
+    if (t.k === 'mark' && t.c === OFF_C) t = { k: 'path' }; // שביל רשמי בלי סימון צבע בשטח – אייקון של שביל
     if (t.k === 'mark') return `<svg class="tk tm" viewBox="0 0 15 17" aria-hidden="true"><rect x=".6" y=".6" width="13.8" height="15.8" rx="1.6" class="tm-w"/><rect x="5" y=".6" width="5" height="15.8" fill="${t.c}"/></svg>`;
     const d = { track: '<path d="M5 21L14 3" stroke-dasharray="3.4 2.4"/><path d="M11 21L20 3" stroke-dasharray="0.1 2.4"/>',
       path: '<path d="M7 21L17 3" stroke-dasharray="3 2.6"/>',
@@ -5708,7 +5716,10 @@
     const dir = Turns.dirOf(x), r = dir === 'u' || dir === 'straight' ? ROT[dir] : Math.sign(x.turn) * ROT[dir];
     return `<svg class="ta" viewBox="0 0 24 24" style="transform:rotate(${r}deg)" aria-hidden="true"><path d="M12 21V3.5M5.5 10L12 3.5 18.5 10"/></svg>`;
   };
-  const markName = (c) => 'שביל ' + (MARK_NAME[c] || 'המסומן');
+  const MARK_EN = { '#e0262b': 'red', '#1f5bd8': 'blue', '#16a03a': 'green', '#222222': 'black', '#f57c00': 'orange',
+    '#8e24aa': 'purple', '#e8b800': 'yellow', '#8d5524': 'brown', '#ffffff': 'white', '#808080': 'gray' };
+  const OFF_C = '#8d5524'; // שביל רשמי (v409) – החום אינו סימון בשטח: בלי צבע בהוראות
+  const markName = (c) => (c === OFF_C ? (Tx.en ? 'the trail' : 'שביל') : Tx.en ? `the ${MARK_EN[c] || 'marked'} trail` : 'שביל ' + (MARK_NAME[c] || 'המסומן'));
   // שבילים ארציים עם סימון משלהם (v373, "המקטע הקצר הכתום, הוא בעצם שביל ישראל"): במפה – צבע אחד (שביל ישראל כתום,
   // שביל גולני צהוב), ובשטח – שלושה פסים; בהוראות – השם והפסים כמו על הסלע
   const NAMED_TRAILS = { 'שביל ישראל': ['#ffffff', '#1f5bd8', '#f57c00'], 'שביל גולני': ['#16a03a', '#e8b800', '#16a03a'] };
@@ -5727,7 +5738,7 @@
     const hit = {}; // השביל מפוצל בהרבה דרכים ב-OSM – סופרים נקודות בכל הדרכים שלו יחד
     for (const f of mapFC.features) {
       const pr = f.properties;
-      if (pr.k !== 'trail' || !NAMED_TRAILS[pr.n] || OSM.canonColor(pr.c) !== c) continue;
+      if (pr.k !== 'trail' || !(NAMED_TRAILS[pr.n] || (pr.of && pr.n)) || OSM.canonColor(pr.c) !== c) continue; // גם שביל רשמי עם שם (חום – לא סימון בשטח; v413)
       const ls = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
       const h = hit[pr.n] ||= new Set();
       pts.forEach((p, i) => { if (!h.has(i) && ls.some((cs) => near(cs, p))) h.add(i); });
@@ -5737,11 +5748,25 @@
   }
   // "לשביל השחור" / "בשביל השחור"
   function kindWord(t, pre) {
-    if (t.k === 'mark') return pre + (t.n || markName(t.c));
+    if (Tx.en) { // pre: 'ב' – on, 'ל' – onto
+      const on = pre === 'ל' ? 'onto ' : 'on ';
+      if (t.k === 'mark') return on + (t.n ? Tx(t.n) : markName(t.c));
+      return on + { track: 'the dirt road', path: pre === 'ל' ? 'an unmarked trail' : 'the trail', road: 'the road', street: 'the street' }[t.k];
+    }
+    if (t.k === 'mark') return pre + (t.n ? (/^[A-Za-z]/.test(t.n) ? '-' : '') + t.n : markName(t.c));
     return pre + { track: 'דרך העפר', path: pre === 'ל' ? 'שביל לא מסומן' : 'שביל', road: 'כביש', street: 'רחוב' }[t.k];
   }
   const sameKind = (a, b) => a.k === b.k && (a.k !== 'mark' || (a.c === b.c && a.n === b.n));
   function turnText(x) {
+    if (Tx.en) {
+      if (x.u) return 'Go back the way you came';
+      const dir = Turns.dirOf(x), side = x.turn > 0 ? 'right' : 'left';
+      const w = dir === 'straight' ? 'straight' : dir === 'slight' ? 'slight ' + side : dir === 'sharp' ? 'sharp ' + side : side;
+      const W = w[0].toUpperCase() + w.slice(1);
+      if (x.to.k === 'free') return W + ', then off-trail';
+      if (sameKind(x.from, x.to)) return 'At the junction – ' + w + ' ' + kindWord(x.to, 'ב');
+      return dir === 'straight' ? 'Straight, switching ' + kindWord(x.to, 'ל').replace(/^onto/, 'to') : W + ' ' + kindWord(x.to, 'ל');
+    }
     if (x.u) return 'חוזרים באותה דרך';
     const dir = Turns.dirOf(x), side = x.turn > 0 ? 'ימינה' : 'שמאלה';
     const w = dir === 'straight' ? 'ישר' : dir === 'slight' ? 'קצת ' + side : dir === 'sharp' ? 'חד ' + side : side;
@@ -5758,15 +5783,15 @@
     const i = T.list.findIndex((x) => x.at > prevAlong - TURN_HERE);
     const x = i >= 0 ? T.list[i] : null, d = x ? Math.max(0, x.at - prevAlong) : 0;
     if (x && d <= TURN_NEAR[bike ? 'bike' : 'walk'])
-      return { i, x, d, html: turnArrow(x) + kindIcon(x.u ? x.from : x.to) + `<span class="tt">${turnText(x)} · ${d <= TURN_HERE ? 'כאן' : 'בעוד ' + Geo.fmtDist(Math.round(d / 10) * 10)}</span>` };
+      return { i, x, d, html: turnArrow(x) + kindIcon(x.u ? x.from : x.to) + `<span class="tt">${turnText(x)} · ${d <= TURN_HERE ? Tx('כאן') : (Tx.en ? 'in ' : 'בעוד ') + Geo.fmtDist(Math.round(d / 10) * 10)}</span>` };
     const cur = T.kindAt(prevAlong + 1);
-    const inW = cur.k === 'free' ? 'בלי שביל' : kindWord(cur, 'ב');
-    if (x) return { i, x, d, html: kindIcon(cur) + `<span class="tt">ממשיכים ${inW} עוד ${turnDist(d)}</span>` };
+    const inW = cur.k === 'free' ? (Tx.en ? 'off-trail' : 'בלי שביל') : kindWord(cur, 'ב');
+    if (x) return { i, x, d, html: kindIcon(cur) + (Tx.en ? `<span class="tt">Continue ${inW} for ${turnDist(d)}</span>` : `<span class="tt">ממשיכים ${inW} עוד ${turnDist(d)}</span>`) };
     const left = Math.max(0, route.total - prevAlong);
-    return { i: -1, x: null, d: left, html: kindIcon(cur) + `<span class="tt">עד הסוף ${inW} · ${turnDist(left)}</span>` };
+    return { i: -1, x: null, d: left, html: kindIcon(cur) + (Tx.en ? `<span class="tt">Stay ${inW} to the end · ${turnDist(left)}</span>` : `<span class="tt">עד הסוף ${inW} · ${turnDist(left)}</span>`) };
   }
   // מרחק עגול: עד ק"מ – ב-50 מ', מעבר – ספרה אחת אחרי הנקודה ("1.9 ק"מ")
-  const turnDist = (d) => (d < 950 ? `${Math.round(d / 50) * 50 || 50} מ'` : `${(Math.round(d / 100) / 10).toFixed(1)} ק"מ`);
+  const turnDist = (d) => (d < 950 ? `${Math.round(d / 50) * 50 || 50} ${Tx.en ? 'm' : "מ'"}` : `${(Math.round(d / 100) / 10).toFixed(1)} ${Tx.en ? 'km' : 'ק"מ'}`);
   // בכל עדכון מיקום בניווט: השורה, התג על המפה והרטט
   function navTurnTick() {
     const L = active?.nav ? turnLine() : null;
@@ -5976,14 +6001,14 @@
     if (compassMode) {
       compassMode = false;
       map.rotateTo(0, { duration: 400 });
-      toast('צפון למעלה', 1500);
+      toast(Tx('צפון למעלה'), 1500);
     } else if (Math.abs(map.getBearing()) > 0.5) {
       map.rotateTo(0, { duration: 400 });
     } else {
-      if (!(await enableOrientation())) return toast('אין גישה למצפן של הטלפון');
+      if (!(await enableOrientation())) return toast(Tx('אין גישה למצפן של הטלפון'));
       compassMode = true;
-      toast('המפה מסתובבת לפי כיוון הטלפון · הקשה נוספת: צפון למעלה', 3500);
-      setTimeout(() => devHeading == null && compassMode && toast('לא מתקבל מצפן מהטלפון'), 2500);
+      toast(Tx('המפה מסתובבת לפי כיוון הטלפון · הקשה נוספת: צפון למעלה'), 3500);
+      setTimeout(() => devHeading == null && compassMode && toast(Tx('לא מתקבל מצפן מהטלפון')), 2500);
       startCamera();
     }
     updateCompassIcon();
@@ -6319,8 +6344,8 @@
   // v344: הודעה קצרה בכל נגיעה בבידוד – מה נשאר על המפה (לא ברור מהאייקון לבד שהכפתור מבודד)
   function isoToast() {
     const { isoDirt: d, isoMarked: m, isoBike: k } = layerPrefs;
-    toast(!d && !m && !k ? 'כל המפה' : d && m ? 'רק שבילים ודרכי עפר' : d ? 'רק דרכי עפר ושבילים לא מסומנים'
-      : m && k ? 'רק שבילים מסומנים ושבילי אופניים' : m ? 'רק שבילים מסומנים' : 'רק שבילי אופניים', 2500);
+    toast(!d && !m && !k ? Tx('כל המפה') : d && m ? Tx('רק שבילים ודרכי עפר') : d ? Tx('רק דרכי עפר ושבילים לא מסומנים')
+      : m && k ? Tx('רק שבילים מסומנים ושבילי אופניים') : m ? Tx('רק שבילים מסומנים') : Tx('רק שבילי אופניים'), 2500);
   }
   $('btn-theme').addEventListener('click', () => {
     isNight = !isNight;
@@ -6331,7 +6356,7 @@
   });
 
   // אזורים מוכרים (לחיפוש ולהצעת תיקייה)
-  const PRESETS = [{ name: 'שוויצריה הקטנה', bbox: [35.0, 32.735, 35.05, 32.765] }];
+  const PRESETS = [{ name: Tx('שוויצריה הקטנה'), bbox: [35.0, 32.735, 35.05, 32.765] }];
 
   // תוצאת חיפוש (v344, "לאפשר לחפש… ולחיצה על חפש לשאול אם לצאת מהמסלול"): השאלה רק בבחירת תוצאה, לא בנגיעה בזכוכית המגדלת.
   // בתצוגת מסלול – יוצאים ממנו (נשאר ברשימה) ועפים למקום; אחרת המפה הייתה חוזרת לבד למסלול (`checkFar`).
@@ -6356,7 +6381,7 @@
     const go = () => { flyToBbox(bbox); showFound(bbox, name); };
     if (dockMode() !== 'route' || !active) return go();
     const leave = async () => { dock.libOpen = false; await clearRoute(); go(); };
-    if (active.nav) return ask('לעצור את הניווט?', 'עצור', async () => { stopNav(); await reviewDevs(); leave(); });
+    if (active.nav) return ask(Tx('לעצור את הניווט?'), Tx('עצור'), async () => { stopNav(); await reviewDevs(); leave(); });
     leave();
   }
   function flyToBbox(b) {
@@ -6366,12 +6391,12 @@
   }
 
   // ---------- חיפוש ----------
-  const KIND = { trail: 'שביל', road: 'דרך', water: 'נחל', place: 'יישוב', area: 'האזור שלי', preset: 'אזור',
-    peak: 'פסגה', spring: 'מעיין', viewpoint: 'תצפית', ruins: 'חורבה', archaeological_site: 'אתר עתיקות',
-    cave_entrance: 'מערה', parking: 'חניה', picnic_site: 'חניון', camp_site: 'חניון לילה', attraction: 'אתר תיירות', water_poi: 'ברזייה',
-    national_park: 'גן לאומי', nature_reserve: 'שמורת טבע', settlement: 'יישוב', neighbourhood: 'שכונה', historic: 'אתר היסטורי',
-    museum: 'מוזיאון', crater: 'מכתש', ridge: 'רכס', valley: 'עמק', cliff: 'מצוק', waterfall: 'מפל', lake: 'אגם / מאגר',
-    beach: 'חוף', island: 'אי', forest: 'יער', park: 'פארק', rock: 'סלע', locality: '' }; // locality – שם של מקום בלי סוג: בלי תווית
+  const KIND = { trail: Tx('שביל'), road: Tx('דרך'), water: Tx('נחל'), place: Tx('יישוב'), area: Tx('האזור שלי'), preset: Tx('אזור'),
+    peak: Tx('פסגה'), spring: Tx('מעיין'), viewpoint: Tx('תצפית'), ruins: Tx('חורבה'), archaeological_site: Tx('אתר עתיקות'),
+    cave_entrance: Tx('מערה'), parking: Tx('חניה'), picnic_site: Tx('חניון'), camp_site: Tx('חניון לילה'), attraction: Tx('אתר תיירות'), water_poi: Tx('ברזייה'),
+    national_park: Tx('גן לאומי'), nature_reserve: Tx('שמורת טבע'), settlement: Tx('יישוב'), neighbourhood: Tx('שכונה'), historic: Tx('אתר היסטורי'),
+    museum: Tx('מוזיאון'), crater: Tx('מכתש'), ridge: Tx('רכס'), valley: Tx('עמק'), cliff: Tx('מצוק'), waterfall: Tx('מפל'), lake: Tx('אגם / מאגר'),
+    beach: Tx('חוף'), island: Tx('אי'), forest: Tx('יער'), park: Tx('פארק'), rock: Tx('סלע'), locality: '' }; // locality – שם של מקום בלי סוג: בלי תווית
   // v398: חיפוש סלחני ("כל חיפוש שקרוב לשם, או שם שמורכב מכמה מילים אבל בסדר אחר, עדיין יימצא"): מקף/מקף עברי/נקודה –
   // רווח; גרשיים – נמחקים (צה"ל = צהל); כתיב מלא/חסר ואותיות סופיות לא משנות; כל מילה בחיפוש נבדקת לחוד (בכל סדר), גם
   // צמודה ("בןשמן"), גם בלי ה/ב/ל/ו בתחילתה ("החרמון"), וגם עם שגיאת כתיב (אות אחת; במילה של 6+ – שתיים)
@@ -6505,7 +6530,7 @@
       const li = document.createElement('li');
       li.innerHTML = '<span class="r-name"></span><span class="r-kind"></span>';
       li.querySelector('.r-name').textContent = it.name;
-      li.querySelector('.r-kind').textContent = it.kind in KIND ? KIND[it.kind] : it.kind || '';
+      li.querySelector('.r-kind').textContent = it.kind in KIND ? KIND[it.kind] : Tx(it.kind || '');
       li.addEventListener('click', () => goPlace(it.bbox, it.name));
       ul.appendChild(li);
     }
@@ -6513,19 +6538,19 @@
   }
 
   async function onlineSearch(q) {
-    if (!navigator.onLine) return showResults(localSearch(q), 'אין אינטרנט – מוצגות תוצאות מהמפה השמורה בלבד');
-    showResults(localSearch(q), 'מחפש גם באינטרנט…');
+    if (!navigator.onLine) return showResults(localSearch(q), Tx('אין אינטרנט – מוצגות תוצאות מהמפה השמורה בלבד'));
+    showResults(localSearch(q), Tx('מחפש גם באינטרנט…'));
     try {
       const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=he&limit=8&q=' + encodeURIComponent(q);
       const res = await (await fetch(u)).json();
       const web = res.map((r) => {
         const [s, n, w, e] = r.boundingbox.map(Number);
-        return { name: r.name || r.display_name.split(',')[0], kind: 'אינטרנט · ' + r.display_name.split(',').slice(1, 3).join(','), bbox: [w, s, e, n] };
+        return { name: r.name || r.display_name.split(',')[0], kind: Tx('אינטרנט · ') + r.display_name.split(',').slice(1, 3).join(','), bbox: [w, s, e, n] };
       });
       const local = localSearch(q);
-      showResults([...local, ...web], local.length + web.length ? '' : 'לא נמצאו תוצאות');
+      showResults([...local, ...web], local.length + web.length ? '' : Tx('לא נמצאו תוצאות'));
     } catch {
-      showResults(localSearch(q), 'החיפוש באינטרנט נכשל');
+      showResults(localSearch(q), Tx('החיפוש באינטרנט נכשל'));
     }
   }
 
@@ -6547,7 +6572,7 @@
   $('search-close').addEventListener('click', closeSearch);
   function runSearch(q) {
     const r = localSearch(q);
-    showResults(r, q.trim() ? (r.length ? 'לא מצאתם? הקישו "חפש" במקלדת לחיפוש באינטרנט' : 'אין תוצאות במפה השמורה – הקישו "חפש" לחיפוש באינטרנט') : '');
+    showResults(r, q.trim() ? (r.length ? Tx('לא מצאתם? הקישו "חפש" במקלדת לחיפוש באינטרנט') : Tx('אין תוצאות במפה השמורה – הקישו "חפש" לחיפוש באינטרנט')) : '');
   }
   $('search-input').addEventListener('input', (e) => { syncSearch(); runSearch(e.target.value); });
   $('search-form').addEventListener('submit', (e) => { e.preventDefault(); if ($('search-input').value.trim()) onlineSearch($('search-input').value.trim()); });
@@ -6571,19 +6596,19 @@
     sv.classList.toggle('four', fourStage());
     sv.style.setProperty('--f', sliderVal());
     $('sat-v').setAttribute('aria-valuenow', Math.round(sliderVal() * 100));
-    $('sat-v').setAttribute('aria-label', 'תצלום אוויר');
+    $('sat-v').setAttribute('aria-label', Tx('תצלום אוויר'));
   }
   // תווית על הידית (v403, "הודעות כמו בידוד שכבות מעל הסליידר… מפה / מפה + לוויין / לוויין"): שם השלב הקרוב,
   // מהנגיעה בידית ועד שנייה אחרי העזיבה; מתחלפת כשעוברים שלב (יחד עם הרטט)
-  const SAT_TIP3 = ['מפה', 'מפה + לוויין', 'לוויין'];
-  const SAT_TIP4 = ['רק המסלול', ...SAT_TIP3]; // עם מסלול – שלב נוסף בהתחלה; המסלול נשאר בכל השלבים
+  const SAT_TIP3 = [Tx('מפה'), Tx('מפה + לוויין'), Tx('לוויין')];
+  const SAT_TIP4 = [Tx('רק המסלול'), ...SAT_TIP3]; // עם מסלול – שלב נוסף בהתחלה; המסלול נשאר בכל השלבים
   function satTip(on) {
     const sv = $('sat-v'), stops = sliderStops(), v = sliderVal();
     let k = 0;
     stops.forEach((s, i) => { if (Math.abs(s - v) < Math.abs(stops[k] - v)) k = i; });
     // בלי רשת – בשלבים של הלוויין: "· אין אינטרנט", והתווית נשארת 3 שנ' (v404; במקום ההודעה שקפצה למעלה. נבדק מול
     // קורא בלי ידע מוקדם: "צריך אינטרנט" נקרא כמשהו שצריך לעשות; ידית על "לוויין" ומפה רגילה מתחת – נראה כמו תקלה)
-    const off = k >= (fourStage() ? 2 : 1) && !navigator.onLine, t = (fourStage() ? SAT_TIP4 : SAT_TIP3)[k] + (off ? ' · אין אינטרנט' : ''), el = sv.querySelector('.vs-tip');
+    const off = k >= (fourStage() ? 2 : 1) && !navigator.onLine, t = (fourStage() ? SAT_TIP4 : SAT_TIP3)[k] + (off ? Tx(' · אין אינטרנט') : ''), el = sv.querySelector('.vs-tip');
     if (el.textContent !== t) el.textContent = t;
     clearTimeout(satTip.t);
     if (on) sv.classList.add('tip'); else satTip.t = setTimeout(() => sv.classList.remove('tip'), off ? 3000 : 1000);
@@ -6751,7 +6776,7 @@
     if (m === 'route') {
       if (sel) return cancelRange(); // הטווח (והזום) בגרף
       if (dock.open) return setDockOpen(false); // הגרף
-      if (active?.nav) return ask('לעצור את הניווט?', 'עצור', stopNav); // שומרים מעצירה בטעות
+      if (active?.nav) return ask(Tx('לעצור את הניווט?'), Tx('עצור'), stopNav); // שומרים מעצירה בטעות
       return exitRoute(); // לרשימה, כמו שהייתה
     }
     if (m === 'areas') return batchShown && batchQ ? ((batchShown = false), mapsChanged()) : clearMaps();

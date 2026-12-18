@@ -1,4 +1,5 @@
 /* הורדת נתוני OpenStreetMap (Overpass API) והמרתם ל-GeoJSON קומפקטי – ישירות בדפדפן. */
+if (typeof Tx === 'undefined') (typeof self !== 'undefined' ? self : globalThis).Tx = (s, ...v) => (typeof s === 'string' ? s : s.reduce((a, q, i) => a + q + (i < v.length ? v[i] : ''), '')); // בלי i18n.js (Worker, כלים)
 (function (root) {
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter'];
@@ -200,13 +201,13 @@ out center tags;`;
     return { type: 'FeatureCollection', features: feats };
   }
 
-  const why = (st) => (st === 429 || st === 503 || st === 504 ? `עמוס (${st})` : `שגיאה ${st}`);
+  const why = (st) => (st === 429 || st === 503 || st === 504 ? Tx`עמוס (${st})` : Tx`שגיאה ${st}`);
   const short = (url) => new URL(url).hostname.replace(/^overpass[.-]/, '').replace(/\.(de|coffee|systems)$/, '');
   // fetch שנכשל ב-TypeError: רשת חסומה / אין חיבור – או ששרת עמוס החזיר שגיאה בלי כותרות CORS (הדפדפן לא מראה אותה).
   // בדיקה: בקשה בלי CORS (opaque) – אם השרת ענה, הוא חי ודחה אותנו; אם נכשלה – אין אליו דרך
   async function probe(url) {
-    try { await fetch(url + '?data=' + encodeURIComponent('[out:json];out count;'), { mode: 'no-cors', signal: AbortSignal.timeout(8000) }); return 'דחה (עמוס?)'; }
-    catch { return navigator.onLine ? 'לא נגיש' : 'אין רשת'; }
+    try { await fetch(url + '?data=' + encodeURIComponent('[out:json];out count;'), { mode: 'no-cors', signal: AbortSignal.timeout(8000) }); return Tx('דחה (עמוס?)'); }
+    catch { return navigator.onLine ? Tx('לא נגיש') : Tx('אין רשת'); }
   }
   // משבצת מוכנה בפורמט דחוס (v2): נקודות כמספרים שלמים (מיליוניות מעלה – אותו דיוק כמו r6), כל אחת כהפרש מהקודמת,
   // ומאפיינים בנפרד. ~44% פחות להורדה (gzip) מ-GeoJSON. g[i] באורך 2 – נקודה, אחרת קו
@@ -231,7 +232,7 @@ out center tags;`;
   function fromJson(json, bbox) {
     if (json.v === 2) return { ...decodeCompact(json), bbox }; // משבצת מוכנה, דחוסה
     if (json.type === 'FeatureCollection') return { ...json, bbox }; // משבצת מוכנה (tiles/) – כבר מומרת וחתוכה
-    if (/error/i.test(json.remark || '')) throw new Error('השרת לא סיים');
+    if (/error/i.test(json.remark || '')) throw new Error(Tx('השרת לא סיים'));
     const fc = clipToBox(convert(json), bbox);
     fc.bbox = bbox;
     return fc;
@@ -273,7 +274,7 @@ out center tags;`;
   const bgUrl = (bbox, srv = goodSrv()) => tileUrl(bbox) || OVERPASS[srv] + '?data=' + encodeURIComponent(query(bbox));
   /** הורדה: מנסים שרת אחרי שרת (ועד שני סבבים כשהשרתים עמוסים). signal – ביטול מבחוץ (למשל כשהמשתמש מבקש אזור אחר) */
   async function download(bbox, onProgress, signal) {
-    onProgress?.('מוריד…');
+    onProgress?.(Tx('מוריד…'));
     const tile = await fromTile(bbox, signal);
     if (tile) return tile;
     let reasons = [];
@@ -287,19 +288,19 @@ out center tags;`;
         signal?.addEventListener('abort', stop);
         const timer = setTimeout(stop, big(bbox) ? 330000 : 120000); // שרת שלא עונה – עוברים לבא
         try {
-          onProgress?.(pass ? 'מנסה שוב…' : 'מוריד נתונים מ-OpenStreetMap…');
+          onProgress?.(pass ? Tx('מנסה שוב…') : Tx('מוריד נתונים מ-OpenStreetMap…'));
           const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query(bbox) }), signal: ctl.signal });
           if (!res.ok) { busy = busy || [429, 503, 504].includes(res.status); throw new Error(why(res.status)); }
-          onProgress?.('מעבד…');
+          onProgress?.(Tx('מעבד…'));
           const json = await res.json();
           // שגיאה באמצע (זמן, זיכרון) מגיעה עם 200 ונתונים חלקיים – לא שומרים מפה חסרה
-          if (/error/i.test(json.remark || '')) { busy = true; throw new Error('השרת לא סיים'); }
+          if (/error/i.test(json.remark || '')) { busy = true; throw new Error(Tx('השרת לא סיים')); }
           try { root.localStorage?.setItem('ovGood', String(OVERPASS.indexOf(url))); } catch { /* ignore */ }
           return fromJson(json, bbox);
         } catch (e) {
           if (signal?.aborted) throw signal.reason;
-          let r = e.name === 'AbortError' ? 'אין תשובה' : e.message;
-          if (e.name === 'TypeError') { r = await probe(url); busy = busy || r.startsWith('דחה'); }
+          let r = e.name === 'AbortError' ? Tx('אין תשובה') : e.message;
+          if (e.name === 'TypeError') { r = await probe(url); busy = busy || r.startsWith(Tx('דחה')); }
           if (e.name === 'AbortError') busy = true;
           reasons.push(`${short(url)}: ${r}`);
           console.warn('Overpass', url, e);

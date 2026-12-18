@@ -336,8 +336,12 @@
         <div class="dv-groups dv-listgroups"></div>
         <div class="dv-cambox"></div>
       </div>
-      <div class="dv-foot"><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת השינויים</button></div>`;
+      <div class="dv-foot"><button class="dv-lang"></button><button class="dv-reset">איפוס התמה</button><button class="dv-copy">העתקת השינויים</button></div>`;
     let tab = 'glass';
+    // שפת הממשק (v413; i18n.js): הכפתור מראה לאן עוברים; החלפה = טעינה מחדש
+    { const lb = panel.querySelector('.dv-lang'); let en = false; try { en = localStorage.getItem('lang') === 'en'; } catch { /* ignore */ }
+      lb.textContent = en ? 'עברית' : 'English';
+      lb.onclick = () => { try { if (en) localStorage.removeItem('lang'); else localStorage.setItem('lang', 'en'); } catch { /* ignore */ } location.reload(); }; }
     try { tab = localStorage.getItem('devTab') || 'glass'; } catch { /* ignore */ }
     const $ = (sel) => panel.querySelector(sel);
 
