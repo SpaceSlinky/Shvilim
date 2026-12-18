@@ -4994,6 +4994,10 @@
   const STORY_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9L12 18.5l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>';
   const PARK_NAV_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l7 18-7-4-7 4z" transform="rotate(45 12 12)"/></svg>';
   let story = null; // { pts: [{ name, coord, at, n, … }], sel, seen }
+  // סיפור בשתי שפות (v415, "עברית ואנגלית" – הסיפורים בלוס אנג'לס): לכל טקסט – גרסה באנגלית בשדה `en` שלצידו (בנקודה:
+  // name/teaser/story/geology/nature/history/legend/practical; בסיפור: land/nature; בחניה: name/note; במין: n/t/u);
+  // באנגלית היא מחליפה את העברית, ובלי `en` – העברית כמו שהיא. `sp` (המקור) נשאר – ממנו המפתחות של התמונות השמורות
+  const enL = (o) => (Tx.en && o?.en ? { ...o, ...o.en } : o);
   function setStory(a) {
     const sp = a?.story?.points;
     if (sheetOpen()) closeSheet(true);
@@ -5007,11 +5011,12 @@
       let j = ds.findIndex((d, k) => d <= b + 15 && route.cum[k] >= prevAt);
       if (j < 0) j = ds.findIndex((d) => d <= b + 15);
       prevAt = route.cum[j];
-      return { ...p, at: route.cum[j] };
+      return { ...enL(p), species: (p.species || []).map(enL), at: route.cum[j] };
     }).sort((x, y) => x.at - y.at);
     pts.forEach((p, i) => (p.n = i + 1));
-    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? a.story.park : null, land: a.story.land || '',
-      nature: a.story.nature || '', species: a.story.species || [] };
+    const st = enL(a.story);
+    story = { pts, sel: -1, seen: new Set(), sp, v: a.story.v, park: a.story.park?.coord ? enL(a.story.park) : null, land: st.land || '',
+      nature: st.nature || '', species: (a.story.species || []).map(enL) };
     if (navigator.onLine) setTimeout(() => prepSpecies(a.story).catch(() => {}), 0);
     if (navigator.onLine) prepStory(sp, a.story.v);
     drawStory(); renderStoryBtn();

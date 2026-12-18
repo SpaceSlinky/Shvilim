@@ -53,5 +53,541 @@
     34.11158
    ]
   }
+ ],
+ "story_v": 2,
+ "park": {
+  "name": "חניון Sandstone Peak Trailhead",
+  "coord": [
+   -118.926758,
+   34.111585
+  ],
+  "note": "החניון נמצא על כביש Yerba Buena Road, ליד הסימון של מייל 6.37 בצד הכביש. החניון והשבילים – עפר. הכניסה בחינם; כדאי לבדוק לפני שיוצאים אם יש דמי חניה.\n\nהחניונים בפארק פתוחים מ-8:00 עד השקיעה. בזמן מזג אוויר קיצוני ואחריו השבילים נסגרים – כדאי לבדוק לפני שיוצאים.\n\nלהביא מים מהבית: ייתכן שאין בחניון מים או שירותים, ומי הנחלים לא ראויים לשתייה. בתחנת הסיירים, כ-1.6 ק\"מ דרומה בכביש (12896 Yerba Buena Rd), יש כנראה שירותים ועמדה למילוי בקבוקים. ברוב הדרך אין קליטה סלולרית; במקרה חירום – 911.",
+  "en": {
+   "name": "Sandstone Peak Trailhead parking",
+   "note": "The lot is on Yerba Buena Road, at mile marker 6.37 (a small roadside sign). The lot and the trails are dirt. Entry is free; check before you go whether there is a parking fee.\n\nPark lots are open from 8 a.m. to sunset. Trails may be closed during and after extreme weather – check before you go.\n\nBring water from home: there may be no water or toilet at the trailhead, and stream water is not safe to drink. The ranger station, about 1.6 km (1 mile) south along the road (12896 Yerba Buena Rd), likely has restrooms and a bottle-filling station. For most of the way there is no cell reception; in an emergency, call 911."
+  }
+ },
+ "land": "הרי סנטה מוניקה נולדו בים. עד לפני כ-24 מיליון שנה רוב הסלעים כאן היו סלעי משקע – שכבות שהצטברו לסירוגין בים רדוד ועל היבשה.\n\nאז התחיל לוח פרלון (Farallon) לשקוע מתחת ליבשת צפון אמריקה, ובעקבות זה התחילו התפרצויות געשיות. לפני כ-19 עד 15 מיליון שנה כיסו זרמי לבה והרי געש חלק גדול מהאזור. לסלעים האלה קוראים \"הסלעים הגעשיים של קונחו\" (Conejo Volcanics).\n\nההתפרצויות היו בהתחלה מתחת לים. לבה שפורצת במים מתקררת מבחוץ ומתנפחת מבפנים, ונוצרות \"כריות\" של סלע. בתוך הלבה נמצאו קונכיות של צדפות ומאובנים ימיים אחרים – עוד סימן שההתפרצויות היו בים. הרי הגעש גדלו על קרקעית הים, וההרים התחילו להגיח מהמים לפני כ-16 מיליון שנה. הרי הגעש האלה כבויים.\n\nבמשך מיליוני שנים כל הגוש הזה הסתובב כרבע סיבוב עם כיוון השעון. לכן הרי סנטה מוניקה נמתחים ממזרח למערב, ולא מצפון לדרום כמו רוב רכסי קליפורניה.\n\nבכמה מיליוני השנים האחרונות הגושים נדחסים ומתרוממים. הלחץ בא מהגבול בין הלוח הפסיפי ללוח צפון אמריקה – העתק סן אנדראס. כך הגיעו סלעים שנוצרו מתחת לים עד ראשי הרכסים.\n\nבמסלול הזה הולכים על הרי הגעש עצמם. לאורך השביל לפסגה רואים בקלות סלע געשי עשיר בברזל, באדום ובכתום – שרידים של התפרצויות שונות ושל זרמי לבה עתיקים.",
+ "nature": "שביל Mishe Mokwa עובר בשלושה סוגי צמחייה: צמחיית גדות נחלים, שיחיית מרווה של החוף (coastal sage scrub) וצ'פרל (chaparral).\n\nהצ'פרל הוא חומה כמעט בלתי עבירה של שיחים ירוקי עד בגובה של כ-1 עד 4 מ', עם שורשים עמוקים וגבעולים ועלים קשים. השיחים מותאמים ליובש ולשרפות: אחרי שרפה הם חוזרים מזרעים, מנבטים מהגדם, או בשתי הדרכים.\n\nבאביב: בטיול אביב מראש שביל Mishe Mokwa, כותב של שירות הפארקים ראה את הלילך הקליפורני גדול-התרמילים (ceanothus) פורח כל כך הרבה שהמדרון נראה כאילו כוסה בשלג קל, ואת המנזניטה פורחת בפעמונים לבנים-ורודים.\n\nביולי–אוגוסט פורח הרגליים-האדומות (redshanks) – שיח דמוי עץ עם קליפה אדמדמה – בפרחים לבנים קטנים.\n\nבעלי החיים: ביום כדאי לחפש לטאות כחולות-בטן ועורבני שיחים (scrub jay), ובדמדומים – שועלים אפורים ועטלפים. בהרי סנטה מוניקה חיים יותר מ-45 מיני יונקים, והטורף הגדול שבהם הוא הפומה.",
+ "species": [
+  {
+   "n": "יוקה קליפורנית",
+   "t": "גדלה כמה שנים, ואז מוציאה גבעול פריחה אחד גבוה, באפריל–יולי, ובדרך כלל מתה אחריו. רק עש היוקה הקליפורני מאביק אותה.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/122618669/small.jpg",
+   "by": "© mhrains · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Hesperoyucca_whipplei",
+   "en": {
+    "n": "Chaparral yucca",
+    "t": "It grows for several years, then sends up a single tall flower stalk in April–July, and usually dies afterward. Only the California yucca moth pollinates it.",
+    "u": "https://en.wikipedia.org/wiki/Hesperoyucca_whipplei"
+   }
+  },
+  {
+   "n": "שיח רגליים-אדומות (Redshanks)",
+   "t": "שיח דמוי עץ עם קליפה חומה-אדמדמה שמתקלפת ברצועות ועלים דקים כחוט. פורח בפרחים לבנים קטנים ביולי–אוגוסט, וחוזר לצמוח אחרי שרפה.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/729151175/small.jpg",
+   "by": "© possiblybuddha · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Adenostoma_sparsifolium",
+   "en": {
+    "n": "Redshanks",
+    "t": "A tree-like shrub with shredding reddish-brown bark and thread-like leaves. It has small white flowers in July–August and resprouts after fire.",
+    "u": "https://en.wikipedia.org/wiki/Adenostoma_sparsifolium"
+   }
+  },
+  {
+   "n": "שיח השמיז (Chamise)",
+   "t": "השיח הנפוץ ביותר בצ'פרל. פורח באפריל–יוני, בשיא במאי. אחרי שרפה רוב הנבטים שלו מתים בשנה הראשונה, והוא חוזר בעיקר בצימוח מחדש מהבסיס.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/621330016/small.jpg",
+   "by": "© losencinosshp · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Adenostoma_fasciculatum",
+   "en": {
+    "n": "Chamise",
+    "t": "The most widespread chaparral shrub. It flowers in April–June, peaking in May. After a fire most of its seedlings die in the first year; it mainly comes back by resprouting.",
+    "u": "https://en.wikipedia.org/wiki/Adenostoma_fasciculatum"
+   }
+  },
+  {
+   "n": "שושן פרפר ורוד (של פלאמר)",
+   "t": "גדל רק בדרום קליפורניה. פורח במאי–יולי, בשיא ביוני, בוורוד-לילך עם פס צהוב.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/56983/small.jpg",
+   "by": "© Bill Bouton · CC BY-NC-SA",
+   "u": "https://en.wikipedia.org/wiki/Calochortus_plummerae",
+   "en": {
+    "n": "Plummer's mariposa lily",
+    "t": "It grows only in Southern California. It flowers in May–July, peaking in June, in pink or lavender with a yellow band.",
+    "u": "https://en.wikipedia.org/wiki/Calochortus_plummerae"
+   }
+  },
+  {
+   "n": "תלתלים כחולים צמריריים",
+   "t": "נראה כאן בעיקר מאפריל עד יוני, הכי הרבה במאי. מהצמחים שמטיילים מתעדים כאן הכי הרבה.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/132442108/small.jpg",
+   "by": "© zcody · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Trichostema_lanatum",
+   "en": {
+    "n": "Woolly bluecurls",
+    "t": "Seen here mostly from April to June, most of all in May. One of the plants hikers record here most often.",
+    "u": "https://en.wikipedia.org/wiki/Trichostema_lanatum"
+   }
+  },
+  {
+   "n": "דורבנית ארגמנית",
+   "t": "נראית כאן בעיקר ביוני–יולי.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/3241670/small.jpg",
+   "by": "© Joe Decruyenaere · CC BY-SA",
+   "u": "https://en.wikipedia.org/wiki/Delphinium_cardinale",
+   "en": {
+    "n": "Scarlet larkspur",
+    "t": "Seen here mostly in June–July.",
+    "u": "https://en.wikipedia.org/wiki/Delphinium_cardinale"
+   }
+  },
+  {
+   "n": "פרח \"כוכב נופל\"",
+   "t": "נראה כאן בעיקר מינואר עד מרץ, הכי הרבה בפברואר – מהפרחים הראשונים של השנה.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/62178292/small.jpg",
+   "by": "© jrebman · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Primula_clevelandii",
+   "en": {
+    "n": "Padre's shooting star",
+    "t": "Seen here mostly from January to March, most of all in February – one of the first flowers of the year.",
+    "u": "https://en.wikipedia.org/wiki/Primula_clevelandii"
+   }
+  },
+  {
+   "n": "שליו קליפורני",
+   "t": "נראה כאן כל השנה, הכי הרבה באפריל–יוני.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/443842323/small.jpg",
+   "by": "© Caiden · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Callipepla_californica",
+   "en": {
+    "n": "California quail",
+    "t": "Seen here all year, most often in April–June.",
+    "u": "https://en.wikipedia.org/wiki/Callipepla_californica"
+   }
+  },
+  {
+   "n": "טאוהי קליפורני",
+   "t": "הציפור שמטיילים מתעדים כאן הכי הרבה. נראית כל השנה, הכי הרבה באפריל–יוני.",
+   "img": "https://inaturalist-open-data.s3.amazonaws.com/photos/1004/small.jpg",
+   "by": "© Lucina M · CC BY-NC",
+   "u": "https://en.wikipedia.org/wiki/Melozone_crissalis",
+   "en": {
+    "n": "California towhee",
+    "t": "The bird hikers record here most often. Seen all year, most often in April–June.",
+    "u": "https://en.wikipedia.org/wiki/Melozone_crissalis"
+   }
+  }
+ ],
+ "en": {
+  "land": "The Santa Monica Mountains were born in the sea. Until about 24 million years ago most of the rock here was sedimentary – layers laid down alternately in shallow seas and on land.\n\nThen the Farallon Plate began to slide beneath North America, and volcanic eruptions followed. Between about 19 and 15 million years ago lava flows and volcanoes covered much of the area. These rocks are called the Conejo Volcanics.\n\nAt first the eruptions were under the sea. Lava that erupts into water cools on the outside and swells inside, forming rock \"pillows\". Oyster shells and other sea fossils have been found embedded in the lava – another sign that the eruptions were in the sea. The volcanoes grew on the sea floor, and the mountains began to rise out of the water about 16 million years ago. These volcanoes are extinct.\n\nOver millions of years this whole block turned about a quarter turn clockwise. That is why the Santa Monica Mountains run east–west, and not north–south like most California ranges.\n\nIn the last few million years the blocks have been squeezed and lifted. The pressure comes from the boundary between the Pacific and North American plates – the San Andreas fault. That is how rock formed under the sea ended up on the ridgetops.\n\nOn this route you walk on the volcanoes themselves. Along the trail to the summit, iron-rich volcanic rock in red and orange is easy to see – remains of different eruptions and ancient lava flows.",
+  "nature": "The Mishe Mokwa Trail passes through three kinds of plant life: streamside (riparian) plants, coastal sage scrub, and chaparral.\n\nChaparral is a nearly impenetrable wall of evergreen shrubs about 1 to 4 m (4–12 ft) tall, with deep roots and stiff stems and leaves. The shrubs are adapted to drought and fire: after a fire they come back from seed, sprout from the stump, or both.\n\nIn spring: on a spring hike from the Mishe Mokwa trailhead, a National Park Service writer saw big-pod ceanothus blooming so heavily that the hillside looked as if it were covered by light snow, and manzanita flowering in white-pink bells.\n\nIn July and August, redshanks – a tree-like shrub with reddish bark – has small white flowers.\n\nAnimals: by day, look for blue-bellied lizards and scrub jays, and at twilight for gray foxes and bats. More than 45 species of mammals live in the Santa Monica Mountains, and the largest predator among them is the mountain lion."
+ },
+ "points": [
+  {
+   "name": "חניון Sandstone Peak",
+   "coord": [
+    -118.926758,
+    34.111585
+   ],
+   "teaser": "המסלול מתחיל בחניון עפר בפארק Circle X Ranch – פעם מחנה של הצופים, היום פארק ציבורי.",
+   "story": "Circle X Ranch הוא חלק מאזור הנופש הלאומי של הרי סנטה מוניקה, ושירות הפארקים הלאומיים של ארה\"ב מנהל אותו. יש בו בית חווה עם תחנת הסיירים, חניון קמפינג לקבוצות והרבה שבילים.\n\nהחניון נמצא בגובה 619 מ'. מכאן יוצאים ללולאה של כ-9.7 ק\"מ, ששירות הפארקים מדרג כ\"מאומצת\": בשביל Mishe Mokwa עד Split Rock, משם בשביל Backbone, עלייה ל-Sandstone Peak – הנקודה הגבוהה בהרי סנטה מוניקה – וירידה חזרה לחניון.",
+   "history": "לפי ויקיפדיה, W. Herbert Allen תרם קרקע למחנה הצופים. בסוף שנות ה-80 המחנה הפך לפארק ציבורי.\n\nאנשים חיים בהרי סנטה מוניקה כבר יותר מ-10,000 שנה. אלה היו אדמות של בני הצ'ומאש ושל בני הטונגבה.",
+   "practical": "מהחניון עולים צפונה בשביל Sandstone Peak כ-600 מ', עד שביל Backbone. נוטים בו ימינה, מזרחה, ואחרי כ-280 מ' פונים שמאלה לשביל Mishe Mokwa – הנקודה הבאה.\n\nבסוף הלולאה חוזרים לחניון באותו קטע ראשון. כלב – רק ברצועה של עד 1.8 מ'. היזהרו מקרציות, דבורים, נחשי רעשן ואלון רעיל.",
+   "src": [
+    {
+     "t": "שירות הפארקים – מפת Circle X Ranch (PDF)",
+     "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+    },
+    {
+     "t": "שירות הפארקים – Circle X Ranch",
+     "u": "https://www.nps.gov/places/circle-x-ranch.htm"
+    },
+    {
+     "t": "שירות הפארקים – Circle X Ranch (ביקור)",
+     "u": "https://www.nps.gov/samo/planyourvisit/circlexranch.htm"
+    },
+    {
+     "t": "Wikipedia – Circle X Ranch",
+     "u": "https://en.wikipedia.org/wiki/Circle_X_Ranch"
+    },
+    {
+     "t": "Wikipedia – Sandstone Peak",
+     "u": "https://en.wikipedia.org/wiki/Sandstone_Peak"
+    },
+    {
+     "t": "שירות הפארקים – האינדיאנים בהרי סנטה מוניקה",
+     "u": "https://www.nps.gov/samo/learn/historyculture/nativeamericanindians.htm"
+    },
+    {
+     "t": "שירות הפארקים – שעות פתיחה",
+     "u": "https://www.nps.gov/samo/planyourvisit/hours.htm"
+    },
+    {
+     "t": "שירות הפארקים – דמי כניסה",
+     "u": "https://www.nps.gov/samo/planyourvisit/fees.htm"
+    },
+    {
+     "t": "שירות הפארקים – כלבים",
+     "u": "https://www.nps.gov/samo/planyourvisit/pets.htm"
+    }
+   ],
+   "pics": [
+    "Circle X Ranch Vista (3721531188).jpg"
+   ],
+   "en": {
+    "name": "Sandstone Peak Trailhead",
+    "teaser": "The route starts at a dirt parking lot in Circle X Ranch – once a Boy Scout camp, today a public park.",
+    "story": "Circle X Ranch is part of the Santa Monica Mountains National Recreation Area and is run by the US National Park Service. It has a ranch house with the ranger station, a group campground and many trails.\n\nThe lot is at 619 m (2,030 ft). From here you set out on a loop of about 9.7 km (6 miles), rated \"strenuous\" by the Park Service: the Mishe Mokwa Trail to Split Rock, then the Backbone Trail, up to Sandstone Peak – the highest point in the Santa Monica Mountains – and down again to the lot.",
+    "history": "According to Wikipedia, W. Herbert Allen donated land for the Scout camp. In the late 1980s the camp became a public park.\n\nPeople have lived in the Santa Monica Mountains for more than 10,000 years. This was the home of the Chumash and the Tongva.",
+    "practical": "From the lot, walk north up the Sandstone Peak Trail for about 600 m to the Backbone Trail. Bear right onto it (east), and after about 280 m turn left onto the Mishe Mokwa Trail – the next point.\n\nAt the end of the loop you return to the lot along this same first stretch. Keep dogs on a leash no longer than 6 ft (1.8 m). Watch out for ticks, bees, rattlesnakes and poison oak.",
+    "src": [
+     {
+      "t": "National Park Service – Circle X Ranch map (PDF)",
+      "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+     },
+     {
+      "t": "National Park Service – Circle X Ranch",
+      "u": "https://www.nps.gov/places/circle-x-ranch.htm"
+     },
+     {
+      "t": "National Park Service – Circle X Ranch (visit)",
+      "u": "https://www.nps.gov/samo/planyourvisit/circlexranch.htm"
+     },
+     {
+      "t": "Wikipedia – Circle X Ranch",
+      "u": "https://en.wikipedia.org/wiki/Circle_X_Ranch"
+     },
+     {
+      "t": "Wikipedia – Sandstone Peak",
+      "u": "https://en.wikipedia.org/wiki/Sandstone_Peak"
+     },
+     {
+      "t": "National Park Service – Native Americans of the Santa Monica Mountains",
+      "u": "https://www.nps.gov/samo/learn/historyculture/nativeamericanindians.htm"
+     },
+     {
+      "t": "National Park Service – Hours",
+      "u": "https://www.nps.gov/samo/planyourvisit/hours.htm"
+     },
+     {
+      "t": "National Park Service – Fees",
+      "u": "https://www.nps.gov/samo/planyourvisit/fees.htm"
+     },
+     {
+      "t": "National Park Service – Dogs",
+      "u": "https://www.nps.gov/samo/planyourvisit/pets.htm"
+     }
+    ]
+   }
+  },
+  {
+   "name": "שביל Mishe Mokwa",
+   "coord": [
+    -118.922627,
+    34.116688
+   ],
+   "teaser": "כאן נכנסים לשביל Mishe Mokwa. השם שלו – \"הדוב הגדול של ההרים\" – בא מפואמה אמריקאית מפורסמת.",
+   "story": "לאורך שביל Mishe Mokwa נפתחים מראות של קניון Carlisle ושל Balanced Rock – סלע גדול שעומד בשיווי משקל רעוע על צוק, ורכסי הרים מתרחקים מאחוריו.",
+   "legend": "Mishe-Mokwa הוא \"הדוב הגדול של ההרים\" ב\"שירת הייאווטה\" (The Song of Hiawatha), הפואמה של המשורר הנרי וודסוורת' לונגפלו מ-1855.\n\nבפואמה, מוג'קיוויס – אביו של הייאווטה – הורג את הדוב, לוקח ממנו חגורה של חרוזי צדפים (וומפום), וכך הופך ל\"אבי ארבע הרוחות\".\n\nלונגפלו בנה את הפואמה על סיפורים של בני האוג'יבווה (Ojibwe), שהגיעו אליו דרך החוקר הנרי רו סקולקרפט. כלומר, השם לא בא מהצ'ומאש שחיו כאן, אלא ממסורת של עם רחוק מקליפורניה.",
+   "practical": "ממשיכים בשביל Mishe Mokwa, בהתחלה צפונה ואחר כך צפון-מערבה. אחרי כ-1.4 ק\"מ מגיעים לאזור Split Rock – הנקודה הבאה.",
+   "src": [
+    {
+     "t": "שירות הפארקים – Mishe Mokwa Trail to Split Rock",
+     "u": "https://www.nps.gov/thingstodo/mishe-mokwa-trail-to-split-rock.htm"
+    },
+    {
+     "t": "Wikipedia – The Song of Hiawatha",
+     "u": "https://en.wikipedia.org/wiki/The_Song_of_Hiawatha"
+    },
+    {
+     "t": "Wikipedia – Mudjekeewis",
+     "u": "https://en.wikipedia.org/wiki/Mudjekeewis"
+    }
+   ],
+   "pics": [
+    "From the Mishe Mokwa Trail (43802996810).jpg"
+   ],
+   "en": {
+    "name": "Mishe Mokwa Trail",
+    "teaser": "Here you join the Mishe Mokwa Trail. Its name – \"the Great Bear of the mountains\" – comes from a famous American poem.",
+    "story": "Along the Mishe Mokwa Trail there are views of Carlisle Canyon and of Balanced Rock – a large rock balanced precariously on a cliff, with mountain ridges receding behind it.",
+    "legend": "Mishe-Mokwa is \"the Great Bear of the mountains\" in The Song of Hiawatha, the 1855 poem by Henry Wadsworth Longfellow.\n\nIn the poem Mudjekeewis – Hiawatha's father – slays the bear, takes its belt of shell beads (wampum), and so becomes \"Father of the Four Winds\".\n\nLongfellow based the poem on Ojibwe stories, which reached him through the scholar Henry Rowe Schoolcraft. So the name does not come from the Chumash who lived here, but from the tradition of a people far from California.",
+    "practical": "Continue on the Mishe Mokwa Trail, first north and then northwest. After about 1.4 km you reach the Split Rock area – the next point.",
+    "src": [
+     {
+      "t": "National Park Service – Mishe Mokwa Trail to Split Rock",
+      "u": "https://www.nps.gov/thingstodo/mishe-mokwa-trail-to-split-rock.htm"
+     },
+     {
+      "t": "Wikipedia – The Song of Hiawatha",
+      "u": "https://en.wikipedia.org/wiki/The_Song_of_Hiawatha"
+     },
+     {
+      "t": "Wikipedia – Mudjekeewis",
+      "u": "https://en.wikipedia.org/wiki/Mudjekeewis"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Split Rock",
+   "coord": [
+    -118.928451,
+    34.124119
+   ],
+   "teaser": "Split Rock – \"הסלע הסדוק\" – וחורשת האלונים שלידו: מקום מוצל למנוחה.",
+   "story": "Split Rock הוא גם יעד לטיול קצר בפני עצמו. הסלע נמצא כ-75 מ' מהשביל, ליד המקום שבו השביל חוצה ערוץ.\n\nחורשת האלונים של Split Rock נותנת צל לפיקניק – מקום טוב לעצירה לפני ההמשך.",
+   "practical": "ממשיכים בשביל Mishe Mokwa מערבה ודרום-מערבה. אחרי כ-2.9 ק\"מ מגיעים לשביל Backbone – הנקודה הבאה.",
+   "src": [
+    {
+     "t": "שירות הפארקים – Mishe Mokwa Trail to Split Rock",
+     "u": "https://www.nps.gov/thingstodo/mishe-mokwa-trail-to-split-rock.htm"
+    },
+    {
+     "t": "שירות הפארקים – מפת Circle X Ranch (PDF)",
+     "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+    }
+   ],
+   "pics": [],
+   "en": {
+    "name": "Split Rock",
+    "teaser": "Split Rock and the oak grove beside it: a shady spot for a rest.",
+    "story": "Split Rock is also a popular short hike in its own right. The rock is about 75 m off the trail, near where the trail crosses a stream bed.\n\nSplit Rock's oak grove offers a shaded spot for picnicking – a good place to stop before going on.",
+    "practical": "Continue on the Mishe Mokwa Trail to the west and southwest. After about 2.9 km you reach the Backbone Trail – the next point.",
+    "src": [
+     {
+      "t": "National Park Service – Mishe Mokwa Trail to Split Rock",
+      "u": "https://www.nps.gov/thingstodo/mishe-mokwa-trail-to-split-rock.htm"
+     },
+     {
+      "t": "National Park Service – Circle X Ranch map (PDF)",
+      "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+     }
+    ]
+   }
+  },
+  {
+   "name": "המפגש עם שביל Backbone",
+   "coord": [
+    -118.945295,
+    34.119118
+   ],
+   "teaser": "כאן מצטרפים לשביל Backbone – שביל ארוך שחוצה את כל הרי סנטה מוניקה.",
+   "story": "שביל Backbone (\"עמוד השדרה\") עובר לאורך הרי סנטה מוניקה, מהפארק Will Rogers State Historic Park עד הפארק הממלכתי Point Mugu. אורכו כ-108 ק\"מ.\n\nהשביל נפתח רשמית ב-4 ביוני 2016, ובאותה שנה הוכרז כ\"שביל נופש לאומי\". הנקודה הגבוהה שלו – ליד Sandstone Peak, שאליה עולים עכשיו.\n\nליד הצומת יוצא שביל צדדי ל-Tri Peaks, פסגה בגובה 917 מ'.",
+   "history": "מדרום-מערב ל-Sandstone Peak, פחות מ-1.6 ק\"מ ממנה, מתנשא רכס Boney Mountain. ההר הזה קדוש לבני הצ'ומאש.\n\nלמרגלות Boney Mountain היה הכפר של הצ'ומאש Satwiwa. השם פירושו \"הצוקים\", ואולי במקור הוא התכוון ל-Boney Mountain עצמו. שירות הפארקים קנה את המקום ב-1980, והיום יש שם, בניוברי פארק (Newbury Park), מרכז לתרבות הצ'ומאש, שפתוח בסופי שבוע (שבת וראשון) מ-9:00 עד 16:00.",
+   "geology": "Boney Mountain ו-Sandstone Peak יושבים על אותו רכס של סלע געשי. הסלע התמצק לפני כ-15 מיליון שנה, ואחר כך הורם עד שהוא שולט על החלק המערבי של עמק קונחו.",
+   "practical": "נוטים שמאלה לשביל Backbone, שפונה דרומה ואחר כך מזרחה. אחרי כ-500 מ' מגיעים ל-Inspiration Point – הנקודה הבאה.\n\nעם כלב – נשארים על הלולאה: ממערב לה שמורת הבר של Boney Mountain, ושם אסור להכניס כלבים ואופניים.",
+   "src": [
+    {
+     "t": "Wikipedia – Backbone Trail System",
+     "u": "https://en.wikipedia.org/wiki/Backbone_Trail_System"
+    },
+    {
+     "t": "שירות הפארקים – מפת Circle X Ranch (PDF)",
+     "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+    },
+    {
+     "t": "Wikipedia – Boney Mountain",
+     "u": "https://en.wikipedia.org/wiki/Boney_Mountain"
+    },
+    {
+     "t": "Wikipedia – Satwiwa",
+     "u": "https://en.wikipedia.org/wiki/Satwiwa"
+    },
+    {
+     "t": "Wikipedia – Boney Peak",
+     "u": "https://en.wikipedia.org/wiki/Boney_Peak"
+    },
+    {
+     "t": "שירות הפארקים – שעות פתיחה",
+     "u": "https://www.nps.gov/samo/planyourvisit/hours.htm"
+    }
+   ],
+   "pics": [],
+   "en": {
+    "name": "Joining the Backbone Trail",
+    "teaser": "Here you join the Backbone Trail – a long trail that crosses the whole Santa Monica Mountains.",
+    "story": "The Backbone Trail runs along the Santa Monica Mountains, from Will Rogers State Historic Park to Point Mugu State Park. It is about 108 km (67 miles) long.\n\nThe trail officially opened on June 4, 2016, and that year it was designated a National Recreation Trail. Its highest point is near Sandstone Peak, where you are now heading.\n\nNear the junction a side trail leads to Tri Peaks, a summit 917 m (3,010 ft) high.",
+    "history": "Southwest of Sandstone Peak, less than 1.6 km (1 mile) from it, rises the ridge of Boney Mountain. The Chumash consider this mountain sacred.\n\nAt the foot of Boney Mountain was the Chumash village of Satwiwa. The name means \"the bluffs\", and it may originally have referred to Boney Mountain itself. The National Park Service bought the site in 1980. Today the site, in Newbury Park, has a Chumash culture center, open weekends 9 a.m.–4 p.m.",
+    "geology": "Boney Mountain and Sandstone Peak sit on the same ridge of volcanic rock. The rock solidified about 15 million years ago and was later uplifted until it towered over the western Conejo Valley.",
+    "practical": "Bear left onto the Backbone Trail, which heads south and then east. After about 500 m you reach Inspiration Point – the next point.\n\nWith a dog, stay on the loop: west of it is the Boney Mountain Wilderness, closed to dogs and bikes.",
+    "src": [
+     {
+      "t": "Wikipedia – Backbone Trail System",
+      "u": "https://en.wikipedia.org/wiki/Backbone_Trail_System"
+     },
+     {
+      "t": "National Park Service – Circle X Ranch map (PDF)",
+      "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+     },
+     {
+      "t": "Wikipedia – Boney Mountain",
+      "u": "https://en.wikipedia.org/wiki/Boney_Mountain"
+     },
+     {
+      "t": "Wikipedia – Satwiwa",
+      "u": "https://en.wikipedia.org/wiki/Satwiwa"
+     },
+     {
+      "t": "Wikipedia – Boney Peak",
+      "u": "https://en.wikipedia.org/wiki/Boney_Peak"
+     },
+     {
+      "t": "National Park Service – Hours",
+      "u": "https://www.nps.gov/samo/planyourvisit/hours.htm"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Inspiration Point",
+   "coord": [
+    -118.943069,
+    34.116889
+   ],
+   "teaser": "תצפית בגובה 843 מ', כמה עשרות מטרים מהשביל – וסיפור השרפה הגדולה של 2018.",
+   "story": "Inspiration Point נמצאת כ-55 מ' מהשביל, בקצה שביל צדדי קצר.\n\nבנובמבר 2018 השתוללה בהרים שרפת Woolsey. היא התחילה ב-8 בנובמבר ונמשכה עד 21 בו, ושרפה כ-392 קמ\"ר. יותר מ-85 קמ\"ר מהם היו שטחים של שירות הפארקים – 88% מכל השטח שלו באזור הנופש הלאומי.\n\nהשבילים נסגרו אחרי השרפה. ב-1 במרץ 2019 נפתחו מחדש כל השבילים הרשמיים של Circle X, כולל הלולאה הזו.",
+   "nature": "הצ'פרל מותאם לשרפות: לפי שירות הפארקים, בטבע שרפה הגיעה בערך פעם ב-70 עד 100 שנה.\n\nאבל שרפות שמגיעות בהפרש של פחות מכ-12–20 שנה יכולות להעלים שיחים שחוזרים רק מזרעים, כמו הלילך הקליפורני גדול-התרמילים והמנזניטה גדולת-הפירות, ולהפוך את הצ'פרל לשטח של עשבים זרים.\n\nכמה שבועות אחרי שרפת Woolsey, היוקה הקליפורנית הייתה מהצמחים הראשונים שנראו מנבטים מחדש בהרים. באביב שאחרי שרפה מכסים את האדמה צמחים קטנים, \"עוקבי שרפה\" – 20% עד 25% מכל מיני הצמחים באזור, וחלקם נראים רק אחרי שרפה. ליד Sandstone Peak, פרג השרפה (fire poppy) נראה כמעט רק באביב 2019.\n\nבאזור השרפה חיו 13 פומות עם קולרים של מחקר. שתיים מהן מתו בעקבות השרפה.",
+   "practical": "ממשיכים בשביל Backbone מזרחה, בעלייה. אחרי כ-1.4 ק\"מ יוצא שמאלה שביל צדדי קצר לפסגה – הנקודה הבאה.",
+   "src": [
+    {
+     "t": "שירות הפארקים – שרפת Woolsey 2018",
+     "u": "https://www.nps.gov/samo/learn/management/2018-woolsey-fire.htm"
+    },
+    {
+     "t": "Wikipedia – Woolsey Fire",
+     "u": "https://en.wikipedia.org/wiki/Woolsey_Fire"
+    },
+    {
+     "t": "שירות הפארקים – פתיחה מחדש, מרץ 2019",
+     "u": "https://www.nps.gov/samo/learn/news/segments-of-the-backbone-trail-re-open-four-months-after-woolsey-fire.htm"
+    },
+    {
+     "t": "שירות הפארקים – צמחים מנבטים אחרי השרפה",
+     "u": "https://www.nps.gov/samo/learn/news/plants-are-re-sprouting-in-the-burned-areas-of-the-santa-monica-mountains.htm"
+    },
+    {
+     "t": "Wikipedia – Chaparral",
+     "u": "https://en.wikipedia.org/wiki/Chaparral"
+    },
+    {
+     "t": "Wikipedia – Papaver californicum",
+     "u": "https://en.wikipedia.org/wiki/Papaver_californicum"
+    }
+   ],
+   "pics": [],
+   "en": {
+    "name": "Inspiration Point",
+    "teaser": "A viewpoint at 843 m (2,766 ft), a few dozen meters off the trail – and the story of the great fire of 2018.",
+    "story": "Inspiration Point is about 55 m off the trail, at the end of a short side path.\n\nIn November 2018 the Woolsey Fire swept through the mountains. It started on November 8, lasted until the 21st, and burned about 392 km² (96,949 acres). More than 85 km² of that was National Park Service land – 88% of all its land in the national recreation area.\n\nThe trails were closed after the fire. On March 1, 2019 all official Circle X trails reopened, including this loop.",
+    "nature": "Chaparral is adapted to fire: according to the National Park Service, the natural interval between fires was about 70–100 years.\n\nBut fires less than about 12–20 years apart can wipe out shrubs that come back only from seed, like big-pod ceanothus and big-berry manzanita, and turn chaparral into a field of non-native grasses.\n\nA few weeks after the Woolsey Fire, chaparral yucca was among the first plants seen resprouting in the mountains. In the spring after a fire, small plants called \"fire followers\" cover the ground – 20% to 25% of all plant species in the area, some seen only after fire. Near Sandstone Peak, the fire poppy was seen almost only in spring 2019.\n\nThirteen mountain lions with research collars lived in the fire area. Two of them died because of the fire.",
+    "practical": "Continue east on the Backbone Trail, uphill. After about 1.4 km a short side path branches left to the summit – the next point.",
+    "src": [
+     {
+      "t": "National Park Service – 2018 Woolsey Fire",
+      "u": "https://www.nps.gov/samo/learn/management/2018-woolsey-fire.htm"
+     },
+     {
+      "t": "Wikipedia – Woolsey Fire",
+      "u": "https://en.wikipedia.org/wiki/Woolsey_Fire"
+     },
+     {
+      "t": "National Park Service – Reopening, March 2019",
+      "u": "https://www.nps.gov/samo/learn/news/segments-of-the-backbone-trail-re-open-four-months-after-woolsey-fire.htm"
+     },
+     {
+      "t": "National Park Service – Plants resprouting after the fire",
+      "u": "https://www.nps.gov/samo/learn/news/plants-are-re-sprouting-in-the-burned-areas-of-the-santa-monica-mountains.htm"
+     },
+     {
+      "t": "Wikipedia – Chaparral",
+      "u": "https://en.wikipedia.org/wiki/Chaparral"
+     },
+     {
+      "t": "Wikipedia – Papaver californicum",
+      "u": "https://en.wikipedia.org/wiki/Papaver_californicum"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Sandstone Peak",
+   "coord": [
+    -118.932636,
+    34.120348
+   ],
+   "teaser": "הנקודה הגבוהה בהרי סנטה מוניקה – ולמרות השם, היא בכלל לא עשויה מאבן חול.",
+   "story": "Sandstone Peak היא הפסגה הגבוהה בהרי סנטה מוניקה, בגובה 948 מ'.\n\nלפי ויקיפדיה, מהפסגה רואים את מליבו, את האוקיינוס השקט, את עמק קונחו וארבעה מאיי התעלה (Channel Islands). לפי שירות הפארקים, השביל לפסגה נותן מראות של עמקי קונחו וסן פרננדו ושל האוקיינוס.",
+   "history": "לפסגה יש גם שם לא רשמי: Mount Allen.\n\nהצופים ביקשו מהוועדה הממשלתית לשמות גאוגרפיים בארה\"ב לקרוא לה על שם W. Herbert Allen – מי שתרם את הקרקע למחנה, ועמד בראש מועצת הצופים של אזור לוס אנג'לס. הוועדה סירבה: יש לה מדיניות ותיקה לא לתת שם של אדם חי למקום. השם Mount Allen נשאר בשימוש לא רשמי.",
+   "geology": "Sandstone Peak – \"פסגת אבן החול\" – בכלל לא עשויה מאבן חול: היא עשויה מאנדזיט, סלע געשי. ויקיפדיה קוראת לה \"Sandstone Peak, שנקראה בשם לא מוצלח\".\n\nגם איי התעלה שבאוקיינוס הם המשך של הרי סנטה מוניקה מערבה, אל תוך הים.",
+   "nature": "על רכס הפסגה גדל צ'פרל, ובו הרגליים-האדומות (redshanks): מזהים אותו מקרוב לפי הקליפה החומה-אדמדמה שמתקלפת ברצועות.",
+   "practical": "הנקודה נמצאת ליד הפסגה, בקצה שביל צדדי קצר של כ-140 מ'.\n\nחוזרים בו לשביל Backbone, פונים בו ימינה וממשיכים מזרחה, בירידה, כ-1.7 ק\"מ – עד הצומת מתחילת המסלול. משם יורדים דרומה בשביל Sandstone Peak, כ-600 מ', לחניון.",
+   "src": [
+    {
+     "t": "Wikipedia – Sandstone Peak",
+     "u": "https://en.wikipedia.org/wiki/Sandstone_Peak"
+    },
+    {
+     "t": "שירות הפארקים – מפת Circle X Ranch (PDF)",
+     "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+    },
+    {
+     "t": "שירות הפארקים – הרי געש",
+     "u": "https://www.nps.gov/samo/learn/nature/volcanoes.htm"
+    },
+    {
+     "t": "Wikipedia – Santa Monica Mountains",
+     "u": "https://en.wikipedia.org/wiki/Santa_Monica_Mountains"
+    },
+    {
+     "t": "Wikipedia – Transverse Ranges",
+     "u": "https://en.wikipedia.org/wiki/Transverse_Ranges"
+    },
+    {
+     "t": "Wikipedia – Adenostoma sparsifolium",
+     "u": "https://en.wikipedia.org/wiki/Adenostoma_sparsifolium"
+    }
+   ],
+   "pics": [
+    "View from Sandstone Peak - panoramio.jpg",
+    "Sandstone Peak (46265182575).jpg"
+   ],
+   "en": {
+    "name": "Sandstone Peak",
+    "teaser": "The highest point in the Santa Monica Mountains – and despite the name, it is not made of sandstone at all.",
+    "story": "Sandstone Peak is the highest summit in the Santa Monica Mountains, at 948 m (3,111 ft).\n\nAccording to Wikipedia, from the summit you can see Malibu, the Pacific Ocean, the Conejo Valley and four of the Channel Islands. According to the National Park Service, the trail to the summit offers views of the Conejo and San Fernando Valleys and of the ocean.",
+    "history": "The peak also has an unofficial name: Mount Allen.\n\nThe Boy Scouts asked the US Board on Geographic Names to name it after W. Herbert Allen – the donor of the camp's land, and president of the Scouts' Los Angeles Area Council. The board refused: it has a long-standing policy not to name places after living people. The name Mount Allen is still used informally.",
+    "geology": "Sandstone Peak is made of andesite, a volcanic rock, not sandstone. Wikipedia calls it \"the poorly named andesitic Sandstone Peak\".\n\nThe Channel Islands out in the ocean are a westward extension of the Santa Monica Mountains into the sea.",
+    "nature": "Chaparral grows on the summit ridge, including redshanks: up close you can recognize it by its shredding reddish-brown bark.",
+    "practical": "This point is near the summit, at the end of a short side path of about 140 m.\n\nGo back along it to the Backbone Trail, turn right on it and continue east, downhill, for about 1.7 km – to the junction from the start of the route. From there walk south down the Sandstone Peak Trail, about 600 m, to the parking lot.",
+    "src": [
+     {
+      "t": "Wikipedia – Sandstone Peak",
+      "u": "https://en.wikipedia.org/wiki/Sandstone_Peak"
+     },
+     {
+      "t": "National Park Service – Circle X Ranch map (PDF)",
+      "u": "https://www.nps.gov/samo/planyourvisit/upload/CircleXRanch_2023.pdf"
+     },
+     {
+      "t": "National Park Service – Volcanoes",
+      "u": "https://www.nps.gov/samo/learn/nature/volcanoes.htm"
+     },
+     {
+      "t": "Wikipedia – Santa Monica Mountains",
+      "u": "https://en.wikipedia.org/wiki/Santa_Monica_Mountains"
+     },
+     {
+      "t": "Wikipedia – Transverse Ranges",
+      "u": "https://en.wikipedia.org/wiki/Transverse_Ranges"
+     },
+     {
+      "t": "Wikipedia – Adenostoma sparsifolium",
+      "u": "https://en.wikipedia.org/wiki/Adenostoma_sparsifolium"
+     }
+    ]
+   }
+  }
  ]
 }

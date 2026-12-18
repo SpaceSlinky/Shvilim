@@ -78,10 +78,11 @@ const near = (p) => { let b = 1e9; for (let i = 1; i < line.length; i++) { const
   const kx = 94000, ky = 111000, ax = (p[0] - a[0]) * kx, ay = (p[1] - a[1]) * ky, cx = (c[0] - a[0]) * kx, cy = (c[1] - a[1]) * ky;
   const t = Math.max(0, Math.min(1, (ax * cx + ay * cy) / (cx * cx + cy * cy || 1))); b = Math.min(b, Math.hypot(ax - t * cx, ay - t * cy)); } return b; };
 for (const p of src.points || []) console.error(`point ${p.name}: ${Math.round(near(p.coord))} m from route`);
-// נקודה – כל השדות (חוץ ממה שמתחיל ב-_): name, coord, teaser, story, history, geology, legend, nature, species, practical, src, pics
-const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !k.startsWith('_') && v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+// נקודה – כל השדות (חוץ ממה שמתחיל ב-_): name, coord, teaser, story, history, geology, legend, nature, species, practical, src, pics, en
+// (`en` – אותם טקסטים באנגלית; גם `en` של המסלול { land, nature } ושל park/species – v415)
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !k.startsWith('_') && v != null && v !== '' && !(Array.isArray(v) && !v.length && k !== 'pics')));  // pics: [] נשאר – בלי תמונות מהסביבה
 const pts = (src.points || []).map(clean);
 const base = { id, name: src.name, folder: src.folder || '', opts: { bike: false }, segs };
 if (out && !src.points) fs.writeFileSync(out, JSON.stringify({ ...base, v: src.v || 1 }));
-else if (out) fs.writeFileSync(out, JSON.stringify({ ...base, story: clean({ v: src.story_v || 1, points: pts, park: src.park, recolor: src.recolor, land: src.land, nature: src.nature, species: src.species }) }));
+else if (out) fs.writeFileSync(out, JSON.stringify({ ...base, story: clean({ v: src.story_v || 1, points: pts, park: src.park, recolor: src.recolor, land: src.land, nature: src.nature, species: src.species, en: src.en }) }));
 if (out) console.error('wrote', out, Math.round(fs.statSync(out).size / 1024), 'KB');

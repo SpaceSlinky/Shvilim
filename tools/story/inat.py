@@ -18,6 +18,7 @@ a = sys.argv[1:]
 if a and a[0] == 'counts':
     lat, lng = a[1], a[2]; r = a[3] if len(a) > 3 else '2'
     q = f'{API}observations/species_counts?lat={lat}&lng={lng}&radius={r}&quality_grade=research&locale=he&per_page=200'
+    if len(a) > 5: q = q.replace('locale=he', 'locale=' + a[5])
     if len(a) > 4: q += '&iconic_taxa=' + a[4]
     for x in get(q)['results']:
         t = x['taxon']; print(x['count'], t['name'], t.get('preferred_common_name') or '', t.get('iconic_taxon_name') or '', sep='\t')
@@ -30,7 +31,9 @@ elif a and a[0] == 'species':
         full = get(f'{API}taxa/{t["id"]}?locale=he')['results'][0]
         ph = [{'url': x['photo']['url'].replace('/square.', '/small.'), 'lic': x['photo'].get('license_code'), 'by': x['photo'].get('attribution')}
               for x in full.get('taxon_photos', [])[:8] if (x['photo'].get('license_code') or '') in CC]
-        res[nm] = {'id': t['id'], 'he': full.get('preferred_common_name'), 'wiki': full.get('wikipedia_url'), 'hist': h, 'photos': ph}
+        en = get(f'{API}taxa/{t["id"]}?locale=en')['results'][0]  # לסיפורים בשתי שפות (לוס אנג'לס)
+        res[nm] = {'id': t['id'], 'he': full.get('preferred_common_name'), 'en': en.get('preferred_common_name'), 'wiki': full.get('wikipedia_url'),
+                   'wiki_en': en.get('wikipedia_url'), 'hist': h, 'photos': ph}
         print(nm, res[nm]['he'], [h[str(m)] for m in range(1, 13)], len(ph), 'CC photos', file=sys.stderr); time.sleep(1)
     json.dump(res, open(out, 'w'), ensure_ascii=False, indent=1)
 else:
