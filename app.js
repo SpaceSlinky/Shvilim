@@ -324,7 +324,7 @@
       { id: 'sat-top', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מסלול פעיל: המפה מתחתיו דוהה, והמסלול מצויר בצבעי השבילים עם מסגרת לבנה (בלי קו מתאר כהה)
       { id: 'dim', type: 'fill', source: 'dim', layout: { visibility: 'none' }, paint: { 'fill-color': '#e6e1d1', 'fill-opacity': 0.55 } },
-      // בניווט, מה שכבר הלכת (w) – קו דק בצבע השביל עצמו, בלי המסגרת (v418, "סימון המסלולים צריך להיות בצבע שלהם בפועל";
+      // בניווט, מה שכבר הלכת (w) – קו מעט דק יותר בצבע השביל עצמו, אטום (v419, "צריך לשמור על צבע השביל בכל רגע"; ב-v418 – 75% שקיפות, והצבע נראה דהוי), בלי המסגרת (v418, "סימון המסלולים צריך להיות בצבע שלהם בפועל";
       // פעם – קו בצבע הרקע מעל החלק שעברת, והוא נראה לבן/אפור)
       { id: 'route-casing', type: 'line', source: 'route', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['has', 'w']]],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
@@ -333,8 +333,7 @@
         layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['case', ['has', 'w'], 0, 1] },
         // שביל לבן – אפור בהיר עם מסגרת כהה; בהדגשה (גרירה על הגרף) – לבן מלא עם מסגרת לבנה
         paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#d3d6d9', ['coalesce', ['get', 'c'], '#d4148f']],
-          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['case', ['has', 'w'], 1.3, 2.4], 16, ['case', ['has', 'w'], 2.6, 5]], 'line-offset': SHARED_OFFSET,
-          'line-opacity': ['case', ['has', 'w'], 0.75, 1],
+          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['case', ['has', 'w'], 1.9, 2.4], 16, ['case', ['has', 'w'], 4, 5]], 'line-offset': SHARED_OFFSET,
           'line-dasharray': ['case', ['==', ['get', 'h'], 'free'], ['literal', [1, 1]], ['literal', [1, 0]]] } },
       // מה שכבר הלכת: קו בצבע הרקע מעל המסלול, כך שהחלק הזה נראה דהוי
       { id: 'route-walked', type: 'line', source: 'walked', layout: { 'line-join': 'round', 'line-cap': 'round' },
