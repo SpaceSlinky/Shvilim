@@ -40,7 +40,7 @@
    ]
   }
  ],
- "story_v": 2,
+ "story_v": 3,
  "park": {
   "name": "חניון Switzer Picnic Area",
   "coord": [
@@ -468,7 +468,11 @@
      "u": "https://en.wikipedia.org/wiki/Taricha_torosa"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Angeles National Forest (20240327-FS-Angeles-KV-9).jpg",
+    "Angeles National Forest (20240327-FS-Angeles-KV-5).jpg",
+    "Angeles National Forest (20240327-FS-Angeles-KV-6).jpg"
+   ],
    "en": {
     "name": "Pool below the lower falls",
     "teaser": "The end of the trail: a pool at the foot of the lower Switzer Falls, with rocks around it – a good spot for a picnic.",

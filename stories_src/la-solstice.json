@@ -62,7 +62,7 @@
    ]
   }
  ],
- "story_v": 2,
+ "story_v": 3,
  "park": {
   "name": "החניון של Solstice Canyon",
   "coord": [
@@ -208,7 +208,9 @@
      "u": "https://www.nps.gov/samo/planyourvisit/solsticecanyon.htm"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Solstice Canyon (35997601792).jpg"
+   ],
    "en": {
     "name": "Parking lot and trailhead",
     "teaser": "Thousands of years ago the Chumash knew this canyon, and in the 1960s a space-industry lab stood here.",
@@ -267,7 +269,10 @@
      "u": "https://en.wikipedia.org/wiki/Corral_Fire"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Solstice Canyon Ruins (9096569895).jpg",
+    "Solstice Canyon (7940674998).jpg"
+   ],
    "en": {
     "name": "Keller House ruins",
     "teaser": "Near the road – the ruin of a stone house, perhaps the oldest stone building in Malibu. When it was built is disputed.",
@@ -337,7 +342,10 @@
      "u": "https://trails.lacounty.gov/Files/QuickGuide/Solstice%20Canyon%20Trails.pdf"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Solstice Canyon - Large Oak (19692709432).jpg",
+    "Solstice Canyon - Trailside Oak (19078971023).jpg"
+   ],
    "en": {
     "name": "Under the sycamores and oaks",
     "teaser": "Here you walk in the shade along the creek – in a canyon that burns again and again and grows back.",
@@ -401,7 +409,12 @@
      "u": "https://www.nps.gov/samo/learn/news/most-solstice-canyon-trails-remain-closed-after-storm.htm"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Solstice Canyon (36165415695).jpg",
+    "Solstice Canyon (36125168246).jpg",
+    "Solstice Canyon (7940646614).jpg",
+    "Solstice Canyon - Architectural ruins of Robert's Ranch House (19078411243).jpg"
+   ],
    "en": {
     "name": "Tropical Terrace and the waterfall",
     "teaser": "At the end of the road – the ruins of the Roberts family home, designed by a well-known architect, and a waterfall next to them.",
@@ -460,7 +473,10 @@
      "u": "https://en.wikipedia.org/wiki/Matthew_Keller"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Solstice Canyon (36919897832).jpg",
+    "Solstice Canyon (35349878884).jpg"
+   ],
    "en": {
     "name": "On the Rising Sun ridge",
     "teaser": "From the shady woodland you climb to a sunny ridge among sage shrubs. The trail, according to Wikipedia, is named after Keller's winery.",
@@ -520,7 +536,9 @@
      "u": "https://en.wikipedia.org/wiki/Chaparral"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Solstice Canyon (36948763921).jpg"
+   ],
    "en": {
     "name": "TRW Overlook",
     "teaser": "A small lookout above the parking lot, named after the space lab. From here you descend back on a trail with an ocean view.",

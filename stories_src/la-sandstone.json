@@ -54,7 +54,7 @@
    ]
   }
  ],
- "story_v": 2,
+ "story_v": 3,
  "park": {
   "name": "חניון Sandstone Peak Trailhead",
   "coord": [
@@ -306,7 +306,10 @@
     }
    ],
    "pics": [
-    "From the Mishe Mokwa Trail (43802996810).jpg"
+    "From the Mishe Mokwa Trail (43802996810).jpg",
+    "Balance Rock - Santa Monica Mountains National Recreational Area.jpg",
+    "Mishe Mokwa Trail (9098757630).jpg",
+    "Mishe Mokwa Trail View (11074304154).jpg"
    ],
    "en": {
     "name": "Mishe Mokwa Trail",
@@ -404,7 +407,9 @@
      "u": "https://www.nps.gov/samo/planyourvisit/hours.htm"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Backbone Trail near Mishe Mokwa.jpg"
+   ],
    "en": {
     "name": "Joining the Backbone Trail",
     "teaser": "Here you join the Backbone Trail – a long trail that crosses the whole Santa Monica Mountains.",
@@ -476,7 +481,9 @@
      "u": "https://en.wikipedia.org/wiki/Papaver_californicum"
     }
    ],
-   "pics": [],
+   "pics": [
+    "Looking at Sandstone Peak from Inspiration Point.jpg"
+   ],
    "en": {
     "name": "Inspiration Point",
     "teaser": "A viewpoint at 843 m (2,766 ft), a few dozen meters off the trail – and the story of the great fire of 2018.",
@@ -551,7 +558,8 @@
    ],
    "pics": [
     "View from Sandstone Peak - panoramio.jpg",
-    "Sandstone Peak (46265182575).jpg"
+    "Sandstone Peak (54811736034).jpg",
+    "Sandstone Peak (3720715107).jpg"
    ],
    "en": {
     "name": "Sandstone Peak",
