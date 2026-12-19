@@ -324,13 +324,17 @@
       { id: 'sat-top', type: 'raster', source: 'sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 150, 'raster-opacity': 0 } },
       // מסלול פעיל: המפה מתחתיו דוהה, והמסלול מצויר בצבעי השבילים עם מסגרת לבנה (בלי קו מתאר כהה)
       { id: 'dim', type: 'fill', source: 'dim', layout: { visibility: 'none' }, paint: { 'fill-color': '#e6e1d1', 'fill-opacity': 0.55 } },
-      { id: 'route-casing', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'],
+      // בניווט, מה שכבר הלכת (w) – קו דק בצבע השביל עצמו, בלי המסגרת (v418, "סימון המסלולים צריך להיות בצבע שלהם בפועל";
+      // פעם – קו בצבע הרקע מעל החלק שעברת, והוא נראה לבן/אפור)
+      { id: 'route-casing', type: 'line', source: 'route', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!', ['has', 'w']]],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#3a3a3a', '#ffffff'], 'line-width': zw(4, 8.5), 'line-offset': SHARED_OFFSET } },
       { id: 'route-line', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'],
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['case', ['has', 'w'], 0, 1] },
         // שביל לבן – אפור בהיר עם מסגרת כהה; בהדגשה (גרירה על הגרף) – לבן מלא עם מסגרת לבנה
-        paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#d3d6d9', ['coalesce', ['get', 'c'], '#d4148f']], 'line-width': zw(2.4, 5), 'line-offset': SHARED_OFFSET,
+        paint: { 'line-color': ['case', ['==', ['get', 'c'], '#ffffff'], '#d3d6d9', ['coalesce', ['get', 'c'], '#d4148f']],
+          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['case', ['has', 'w'], 1.3, 2.4], 16, ['case', ['has', 'w'], 2.6, 5]], 'line-offset': SHARED_OFFSET,
+          'line-opacity': ['case', ['has', 'w'], 0.75, 1],
           'line-dasharray': ['case', ['==', ['get', 'h'], 'free'], ['literal', [1, 1]], ['literal', [1, 0]]] } },
       // מה שכבר הלכת: קו בצבע הרקע מעל המסלול, כך שהחלק הזה נראה דהוי
       { id: 'route-walked', type: 'line', source: 'walked', layout: { 'line-join': 'round', 'line-cap': 'round' },
@@ -2253,15 +2257,26 @@
     }
     return out;
   }
-  function routeFeatures(segs, wpts) {
+  // walk – בניווט, כמה מטרים כבר הלכת: מה שלפניו מסומן w (קו דק בצבע השביל). מעבר חוזר באותה דרך (dup) לא מצויר –
+  // חוץ מבניווט, כשהמעבר הראשון כבר מאחוריך והחוזר עוד לפניך: אז הוא מצויר רגיל מעל הקו הדק (v418, "בהלוך הוא 'נמחק'":
+  // פעם, אחרי ההלוך, כל הדרך חזרה נראתה דהויה)
+  function routeFeatures(segs, wpts, walk = active?.nav && segs === active.segs ? walkedAt : -1) {
     const f = [];
     for (const x of routePieces(segs)) {
-      let line = [];
-      const flush = () => { if (line.length > 1) f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: x.props }); line = []; };
-      for (let j = 1; j < x.coords.length; j++) {
-        if (x.dup?.[j]) { flush(); continue; } // מעבר חוזר באותה דרך – מצויר פעם אחת
-        if (!line.length) line.push(x.coords[j - 1]);
-        line.push(x.coords[j]);
+      const { coords: c, cum } = x;
+      const at = (j, d) => { const L = cum[j] - cum[j - 1], t = L ? (d - cum[j - 1]) / L : 0; return [c[j - 1][0] + (c[j][0] - c[j - 1][0]) * t, c[j - 1][1] + (c[j][1] - c[j - 1][1]) * t]; };
+      let line = [], lw = false;
+      const flush = () => { if (line.length > 1) f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: lw ? { ...x.props, w: 1 } : x.props }); line = []; };
+      const add = (a, b, w) => { if (line.length && lw !== w) flush(); lw = w; if (!line.length) line.push(a); line.push(b); };
+      for (let j = 1; j < c.length; j++) {
+        if (x.dup?.[j]) {
+          if (walk < 0 || cum[j] <= walk || !(x.dupOf[j] < walk)) { flush(); continue; } // מעבר חוזר – מצויר פעם אחת
+          add(cum[j - 1] >= walk ? c[j - 1] : at(j, walk), c[j], false);
+          continue;
+        }
+        if (walk < 0 || cum[j - 1] >= walk) add(c[j - 1], c[j], false);
+        else if (cum[j] <= walk) add(c[j - 1], c[j], true);
+        else { const m = at(j, walk); add(c[j - 1], m, true); add(m, c[j], false); }
       }
       flush();
     }
@@ -2328,6 +2343,7 @@
     const lines = segsToLines(a.segs);
     route = Geo.buildRoute(lines);
     prevAlong = null;
+    walkedAt = -1;
     map.getSource('route').setData(routeFeatures(a.segs));
     map.getSource('wpts').setData({ type: 'FeatureCollection',
       features: (a.waypoints || []).map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name } : {} })) });
@@ -2847,23 +2863,26 @@
       const t = L2 ? Math.max(0, Math.min(1, ((p[0] - s.a[0]) * dx + (p[1] - s.a[1]) * dy) / L2)) : 0;
       return Math.hypot(s.a[0] + t * dx - p[0], s.a[1] + t * dy - p[1]);
     };
+    // המקום (לאורך המסלול) של המעבר הראשון שקרוב לנקודה, או -1
     const near = (p, dir, along) => {
       const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
+      let r = -1;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of grid.get(cx + i + ',' + (cy + j)) || []) {
         if (along - s.along < ALONG) continue;
         if (Math.abs(dir[0] * s.dir[0] + dir[1] * s.dir[1]) < 0.85) continue; // לא מקביל – חצייה, לא חזרה
-        if (distSeg(p, s) < D) return true;
+        if (distSeg(p, s) < D && (r < 0 || s.along < r)) r = s.along;
       }
-      return false;
+      return r;
     };
     for (const pc of pieces) {
-      pc.dup = [];
+      pc.dup = []; pc.dupOf = []; // dupOf – עד איפה צריך ללכת כדי שהמעבר הראשון יהיה מאחוריך
       for (let j = 1; j < pc.coords.length; j++) {
         const a = P(pc.coords[j - 1]), b = P(pc.coords[j]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (len < 0.01) continue;
         const dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], along = (pc.cum[j - 1] + pc.cum[j]) / 2;
         const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if (near(a, dir, along) && near(m, dir, along) && near(b, dir, along)) pc.dup[j] = true;
+        const na = near(a, dir, along), nm = na < 0 ? -1 : near(m, dir, along), nb = nm < 0 ? -1 : near(b, dir, along);
+        if (nb >= 0) { pc.dup[j] = true; pc.dupOf[j] = Math.max(na, nm, nb) + 10; }
         const s = { a, b, dir, along };
         for (let x = Math.floor(Math.min(a[0], b[0]) / CELL); x <= Math.floor(Math.max(a[0], b[0]) / CELL); x++)
           for (let y = Math.floor(Math.min(a[1], b[1]) / CELL); y <= Math.floor(Math.max(a[1], b[1]) / CELL); y++) {
@@ -3765,14 +3784,18 @@
     renderRouteInfo();
   }
 
-  // מה שכבר הלכת – דהוי על המפה (קו בצבע הרקע מעל החלק שעברת)
+  // מה שכבר הלכת – קו דק בצבע השביל (w ב-routeFeatures; פעם קו בצבע הרקע מעל החלק שעברת – מקור walked, ריק היום)
   let walkedAt = -1;
   function setWalked(along) {
-    if (along == null) { walkedAt = -1; map.getSource('walked')?.setData(empty); return; }
+    if (along == null) {
+      if (walkedAt < 0) return;
+      walkedAt = -1;
+      if (active) map.getSource('route')?.setData(routeFeatures(active.segs));
+      return;
+    }
     if (Math.abs(along - walkedAt) < 5) return;
     walkedAt = along;
-    // מחולק כמו המסלול – כך יושב עליו גם בקטעים משותפים (שזזים הצידה)
-    map.getSource('walked')?.setData({ type: 'FeatureCollection', features: active ? overlayFeatures(active.segs, 0, along, 'walk') : [] });
+    if (active) map.getSource('route')?.setData(routeFeatures(active.segs));
   }
 
   // הקטעים שבין שני מרחקים לאורך רשימת קטעים (לפיצול רגל בעריכה)
