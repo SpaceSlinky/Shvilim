@@ -4509,8 +4509,9 @@
       waypoints: plan.orig?.waypoints || [], devs: plan.orig?.devs, libId: (!plan.asNew && plan.libId) || Date.now() };
     endPlan();
     await libPut(a);
-    freshRouteSlider();
+    introSliderPrep();
     await setActive(a, { fit: true });
+    introSliderGo();
     toast(Tx`"${name}" נשמר${folder ? Tx` ב"${folder}"` : ''} · ${Geo.fmtDist(route.total)}`, 4000);
   }
   $('plan-dlg').addEventListener('close', async () => {
@@ -4566,12 +4567,13 @@
     const r = (await libLoad()).find((x) => x.id === id);
     if (!r) return;
     clearSel();
-    freshRouteSlider();
+    introSliderPrep();
     // חסרות מפות – קודם השאלה, ורק אחריה בדיקת המיקום (v402: בטלפון חדש כרום שואל על הרשאת המיקום באותו רגע,
     // והחלון שלו הסתיר את השאלה שלנו)
     const ask = routeMissingCells(r.segs).length > 0;
     if (ask) mapsAsking = true;
     await setActive({ ...r, libId: r.id, nav: false }, { fit: true });
+    introSliderGo();
     if (ask) askRouteMaps(r).finally(() => { mapsAsking = false; if (showingRoute() && !active.nav) autoCheck(true); });
   }
   // מסלול שעובר במשבצות שעוד לא הורדו – שואלים אם להוריד אותן (v399, "בעת הלחיצה על המסלול, האפליקציה תשאל אם
@@ -6227,7 +6229,31 @@
   try { const v = JSON.parse(localStorage.getItem('routeSlider')); if (v && typeof v.sat === 'number') routeSl = { sat: v.sat, focus: v.focus || 0 }; } catch { /* ignore */ }
   // פתיחת מסלול (מהרשימה, או אחרי שמירה בעריכה) – תמיד מבידוד על המסלול; חזרה לאפליקציה עם מסלול פתוח – המצב האחרון
   // (v376, "מסלול מתחיל כשהסליידר בבידוד על המסלול. ואחכ, אם מזיזים אותו… האפליקציה 'זוכרת' את המצב האחרון")
-  function freshRouteSlider() { routeSl = { sat: 0, focus: 1 }; try { localStorage.setItem('routeSlider', JSON.stringify(routeSl)); } catch { /* ignore */ } }
+  // ההתקרבות למסלול (v421, "הזום אין לא צריך להיות על 'רק מסלול' אלא על המצב שבו נמצאים באותו רגע בסליידר, רק כשממש
+  // מתקרבים למסלול הנבחר, הסליידר יעבור ל'רק מסלול'"): בזמן ההתקרבות – השלב שהיה בשיטוט (מפה / מפה + לוויין / לוויין),
+  // וכשהמפה כמעט ביעד (חצי זום ממנו, והמרכז קרוב) – הסליידר גולש ברכות ל"רק המסלול" (0.7 שנ', התווית על הידית מראה לאן).
+  // נגיעה בסליידר בדרך – נשאר מה שבחרו. (פעם, v376–v420: "רק המסלול" מיד, כבר בתחילת ההתקרבות)
+  function introSliderPrep() { routeSl = { sat: layerPrefs.sat, focus: layerPrefs.focus }; }
+  function introSliderGo() {
+    const mine = active;
+    if (!mine) return;
+    const all = (mine.segs || []).flatMap((sg) => sg.coords);
+    const cam = all.length ? map.cameraForBounds(Geo.bounds(all), { padding: routePad(), maxZoom: 16 }) : null;
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true; map.off('move', near); map.off('moveend', go); clearTimeout(t);
+      if (active !== mine || !inRoute() || satDown) return;
+      glideSlider(0, () => active === mine && inRoute());
+    };
+    const near = () => {
+      if (!cam) return go();
+      const c = map.project(cam.center), cv = map.getCanvas();
+      if (Math.abs(map.getZoom() - cam.zoom) < 0.5 && Math.hypot(c.x - cv.clientWidth / 2, c.y - cv.clientHeight / 2) < cv.clientWidth * 0.25) go();
+    };
+    map.on('move', near); map.on('moveend', go);
+    const t = setTimeout(go, 2500); // בלי תנועה (המסלול כבר על המסך)
+  }
   function syncRouteSlider() {
     const r = !!active && !plan;
     if (r === slInRoute) return;
@@ -6769,17 +6795,22 @@
     satBackArm.t = setTimeout(() => {
       satBackArm.t = null;
       if (!inRoute() || satDown || satParts().over <= 0) return;
-      const from = sliderVal(), to = 2 / 3, t0 = performance.now();
-      satTip(true);
-      const step = (now) => {
-        if (satDown || !inRoute()) return;
-        const k = Math.min(1, (now - t0) / 700), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-        setSlider(from + (to - from) * e);
-        applyLayers();
-        if (k < 1) requestAnimationFrame(step); else satTip(false);
-      };
-      requestAnimationFrame(step);
+      glideSlider(2 / 3, inRoute);
     }, SAT_BACK);
+  }
+  // הסליידר גולש לבד לשלב (0.7 שנ', רך בהתחלה ובסוף), עם התווית על הידית; נגיעה בידית עוצרת
+  function glideSlider(to, ok) {
+    const from = sliderVal(), t0 = performance.now();
+    if (from === to) return;
+    satTip(true);
+    const step = (now) => {
+      if (satDown || !ok()) return satTip(false);
+      const k = Math.min(1, (now - t0) / 700), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      setSlider(from + (to - from) * e);
+      applyLayers();
+      if (k < 1) requestAnimationFrame(step); else satTip(false);
+    };
+    requestAnimationFrame(step);
   }
   (() => {
     const tr = document.querySelector('#sat-v .vs-track');
