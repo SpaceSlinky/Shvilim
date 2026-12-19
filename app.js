@@ -2560,9 +2560,17 @@
   // בדוק: המילוי מקצה לקצה, אבל המסלול עצמו מתחיל ונגמר 14 פיקסלים מהקצוות ("ריפוד מסלול" – הגובה של ההתחלה/הסוף
   // ממשיך שטוח עד הקצה), כך שלנקודות 1 ו-7 יש קו ומספר מעליהן, ואפשר לגעת בהן; ומעל הגרף מקום לקו קצר גם בנקודה הגבוהה
   const PPAD = { l: 6, r: 6, t: 18, b: 4 }, PPAD_DOCK = { l: 14, r: 14, t: 25, b: 0 };
-  // צבע העלייה לפי השיפוע (באחוזים, בכיוון ההליכה): עד 7% – ירוק (כמו תמיד), 10% צהוב, 14% כתום, 18% ומעלה אדום –
-  // בהדרגה ביניהם (עלייה מתונה – לא "קשה"; עם סף 5% הגרף התמלא פסים קצרים). ירידות – ירוק
-  const GRADE_STOPS = [0.07, 0.10, 0.14, 0.18];
+  // צבע לפי הקושי של השיפוע (באחוזים, בכיוון ההליכה): בעלייה – עד 7% ירוק (כמו תמיד), 10% צהוב, 14% כתום, 18% ומעלה אדום –
+  // בהדרגה ביניהם (עלייה מתונה – לא "קשה"; עם סף 5% הגרף התמלא פסים קצרים). ירידה מתונה קלה מעלייה, אבל ירידה תלולה קשה
+  // (ברכיים, החלקה) – אותם צבעים בספים גבוהים יותר: עד 12% ירוק, 15% צהוב, 20% כתום, 25% ומעלה אדום (`hardOf`)
+  const GRADE_STOPS = [0.07, 0.10, 0.14, 0.18], DOWN_STOPS = [0.12, 0.15, 0.20, 0.25];
+  function hardOf(g) {
+    if (g >= 0) return g;
+    const d = -g, D = DOWN_STOPS, S = GRADE_STOPS;
+    if (d <= D[0]) return 0;
+    for (let k = 1; k < D.length; k++) if (d <= D[k]) return S[k - 1] + (S[k] - S[k - 1]) * (d - D[k - 1]) / (D[k] - D[k - 1]);
+    return S[S.length - 1];
+  }
   const GRADE_COL = { day: [[46, 125, 79], [196, 156, 0], [230, 110, 10], [211, 47, 47]], night: [[129, 199, 132], [255, 213, 79], [255, 160, 64], [239, 83, 80]] };
   function gradeRgb(sl, night) {
     const cs = GRADE_COL[night ? 'night' : 'day'], S = GRADE_STOPS;
@@ -2580,7 +2588,7 @@
       line.addColorStop(o, `rgb(${rgb})`); fill.addColorStop(o, `rgba(${rgb},${a})`);
     };
     for (let i = 0; i < gr.length; i++) {
-      const q = Math.round(Math.max(GRADE_STOPS[0], Math.min(0.18, gr[i])) * 200), x = X(p.dist[i]);
+      const q = Math.round(Math.max(GRADE_STOPS[0], Math.min(0.18, hardOf(gr[i]))) * 200), x = X(p.dist[i]);
       if (q !== last) { if (last != null && x - prevX > 1) stop(prevX, last); stop(x, q); last = q; } // סוף הרצף הקודם, ואז הצבע החדש
       prevX = x;
     }
@@ -2627,7 +2635,7 @@
     const band = (x0, x1, fn) => { g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, H); g.clip(); fn(); g.restore(); };
     const xAt = marks.at != null ? X(marks.at) : xs;
     g.lineWidth = 2;
-    // מה שנשאר: ירוק, ובעליות – לפי כמה הן תלולות, מירוק דרך צהוב וכתום עד אדום (`gradeFill`); ירידות – ירוק
+    // מה שנשאר: ירוק, ובעליות וירידות תלולות – לפי הקושי, מירוק דרך צהוב וכתום עד אדום (`gradeFill`, `hardOf`)
     const slope = gradeFill(g, p, X, W, night);
     band(xAt, W, () => {
       area(); g.fillStyle = slope.fill; g.fill();
