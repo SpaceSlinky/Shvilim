@@ -1828,13 +1828,14 @@
 
 
   let longPressAt = 0; // אחרי לחיצה ארוכה (תוספת למסלול) – לא פותחים מידע על מה שמתחת
-  map.on('click', 'wpts', (e) => {
-    if (inMaps() || Date.now() - longPressAt < 800) return;
-    const f = e.features[0];
-    if (!f.properties.name) return;
-    const el = document.createElement('div');
-    el.textContent = f.properties.name;
-    new maplibregl.Popup({ closeButton: false }).setLngLat(f.geometry.coordinates).setDOMContent(el).addTo(map);
+  // מקום ששמרתם (v420, "איך אפשר למחוק… מסלול צדדי שנוצר אחרי השאלה 'מה עשיתם פה?'"): נגיעה בנקודה הכתומה או בקו
+  // המקווקו שלה – תפריט קטן צמוד אליה (כמו של נקודה בתכנון): שינוי השם · מחיקה (בשני שלבים – "למחוק?"). המחיקה – הנקודה
+  // והקו של אותה סטייה; המסלול עצמו לא משתנה
+  map.on('click', (e) => {
+    if (inMaps() || plan || devReview || !active || Date.now() - longPressAt < 800) return;
+    if (ptMenu || Date.now() - ptClosedAt < 600) return closePtMenu();
+    const h = ptHit(e.point);
+    if (h) openPtMenu(h);
   });
 
   // ---------- הקשה על המפה: מה רשום ב-OpenStreetMap ----------
@@ -1909,6 +1910,7 @@
   map.on('click', (e) => {
     if (e.shvSel || inMaps() || plan || Date.now() - longPressAt < 800) return;
     if (storyHit(e.point)) return; // נקודה של מסלול סיפור – הכרטיס שלה ולא המידע
+    if (ptMenu || Date.now() - ptClosedAt < 600 || ptHit(e.point)) return; // מקום ששמרתם – התפריט שלו
     // חלון פתוח – נגיעה (בכל מקום) רק סוגרת אותו
     if (infoPop) { infoPop.remove(); infoPop = null; return; }
     if (Date.now() - infoClosedAt < 700) return;
@@ -2344,8 +2346,7 @@
     prevAlong = null;
     walkedAt = -1;
     map.getSource('route').setData(routeFeatures(a.segs));
-    map.getSource('wpts').setData({ type: 'FeatureCollection',
-      features: (a.waypoints || []).map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name } : {} })) });
+    setWpts(a);
     setDevs(a);
     setStory(a);
     walkedAt = -1;
@@ -3728,9 +3729,112 @@
   }
   $('dv-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if ($('dv-name').value.trim()) $('dv-dlg').close('ok'); } });
   $('dv-name').addEventListener('input', () => { $('dv-ok').disabled = !$('dv-name').value.trim(); });
+  // הנקודה הקרובה על קו המסלול (בהיטל מקומי) ומרחקה
+  function lineNear(p, line) {
+    const kx = 111320 * Math.cos((p[1] * Math.PI) / 180), ky = 110540;
+    let m = Infinity, q = null;
+    for (let i = 1; i < line.length; i++) {
+      const u = line[i - 1], v = line[i];
+      const ax = (p[0] - u[0]) * kx, ay = (p[1] - u[1]) * ky, cx = (v[0] - u[0]) * kx, cy = (v[1] - u[1]) * ky;
+      const t = Math.max(0, Math.min(1, (ax * cx + ay * cy) / (cx * cx + cy * cy || 1)));
+      const d = Math.hypot(ax - t * cx, ay - t * cy); if (d < m) { m = d; q = [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1])]; }
+    }
+    return { d: m, q };
+  }
+  // קצוות הקו של סטייה – מחוברים למסלול (עד 80 מ'): בלי מעקב רציף (מסך כבוי) הנקודה האחרונה לפני החזרה יכולה להיות רחוקה ממנו,
+  // והקו "נתלה" באוויר
+  function devLine(c, a) {
+    if (!a?.segs || c.length < 2) return c;
+    const line = a.segs.flatMap((sg) => sg.coords), s = lineNear(c[0], line), e = lineNear(c[c.length - 1], line);
+    return [...(s.d > 1 && s.d < 80 ? [s.q] : []), ...c, ...(e.d > 1 && e.d < 80 ? [e.q] : [])];
+  }
   function setDevs(a) {
     map.getSource('devs')?.setData(!a?.devs?.length ? empty : { type: 'FeatureCollection',
-      features: a.devs.map((c) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: {} })) });
+      features: a.devs.map((c, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: devLine(c, a) }, properties: { i } })) });
+  }
+  function setWpts(a) {
+    map.getSource('wpts')?.setData({ type: 'FeatureCollection',
+      features: (a?.waypoints || []).map((w, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name, i } : { i } })) });
+  }
+  async function saveDevs(a) {
+    await libEdit((lib) => { const r = lib.find((q) => q.id === a.libId); if (r) { r.devs = a.devs; r.waypoints = a.waypoints; } });
+    db.set('active', a).catch(() => {});
+  }
+  // איזו סטייה שייכת לנקודה (הנקודה – אחת מנקודות הקו שלה)
+  function devOfWpt(a, w) {
+    let best = -1, bd = 30;
+    (a.devs || []).forEach((c, i) => { const d = lineNear(w.coord, c).d; if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  // מה מתחת לנגיעה: נקודה (עדיפה) או קו של סטייה – { wi, di }
+  function ptHit(pt) {
+    const a = active;
+    if (!a || !map.getLayer('wpts')) return null;
+    const box = (r) => [[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]];
+    const w = map.queryRenderedFeatures(box(20), { layers: ['wpts'] })[0];
+    if (w && a.waypoints?.[w.properties.i]) return { wi: w.properties.i, di: devOfWpt(a, a.waypoints[w.properties.i]) };
+    const l = map.queryRenderedFeatures(box(14), { layers: ['devs-line'] })[0];
+    if (!l || !a.devs?.[l.properties.i]) return null;
+    const di = l.properties.i, wi = (a.waypoints || []).findIndex((x) => devOfWpt(a, x) === di);
+    return { wi, di };
+  }
+  let ptMenu = null, ptClosedAt = 0;
+  function closePtMenu() { if (ptMenu) { clearTimeout(ptMenu.t); ptMenu.m.remove(); ptMenu = null; ptClosedAt = Date.now(); syncBack(); } }
+  document.addEventListener('pointerdown', (e) => { if (ptMenu && !ptMenu.m.getElement().contains(e.target)) closePtMenu(); }, true);
+  map.on('movestart', (e) => { if (e.originalEvent) closePtMenu(); });
+  const ICON_PEN = '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.5L15.5 5a2 2 0 0 1 3 3L8 18.5zM13.5 7l3 3"/></svg>';
+  function openPtMenu({ wi, di }) {
+    const a = active, w = a.waypoints?.[wi];
+    const at = w ? w.coord : (() => { const c = a.devs[di]; return c[c.length >> 1]; })();
+    const box = el('div', 'wp-menu'), grp = el('div', 'wp-grp');
+    box.appendChild(grp);
+    for (const ev of ['click', 'dblclick', 'mousedown', 'touchstart', 'pointerdown', 'wheel']) box.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    const btn = (label, icon, cls) => {
+      const b = el('button', cls || ''); b.type = 'button';
+      b.appendChild(el('span', 'wl', label)); b.insertAdjacentHTML('beforeend', icon);
+      grp.appendChild(b); return b;
+    };
+    if (w) btn(Tx('שינוי השם'), ICON_PEN).addEventListener('click', () => { closePtMenu(); renamePt(a, wi); });
+    const del = btn(Tx('מחיקת המקום'), ICON_DEL, 'danger');
+    del.addEventListener('click', () => {
+      if (!del.classList.contains('arm')) { // שלב ראשון – "למחוק?"; 3 שנ' בלי נגיעה – חוזר
+        del.classList.add('arm'); del.querySelector('.wl').textContent = Tx('למחוק?');
+        clearTimeout(ptMenu.t); ptMenu.t = setTimeout(() => { del.classList.remove('arm'); del.querySelector('.wl').textContent = Tx('מחיקת המקום'); }, 3000);
+        return;
+      }
+      closePtMenu(); deletePt(a, wi, di);
+    });
+    const pt = map.project(at), up = pt.y > 2 * 40 + 70;
+    const m = new maplibregl.Marker({ element: box, anchor: up ? 'bottom' : 'top', offset: [0, up ? -16 : 16] }).setLngLat(at).addTo(map);
+    ptMenu = { m };
+    syncBack();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (ptMenu?.m !== m) return;
+      const { left: L, right: R } = box.getBoundingClientRect(), W = innerWidth;
+      grp.style.translate = (L < 8 ? 8 - L : R > W - 8 ? W - 8 - R : 0) + 'px 0';
+    }));
+  }
+  async function renamePt(a, wi) {
+    const dlg = $('dv-dlg'), skip = $('dv-skip');
+    $('dv-count').textContent = ''; $('dv-text').textContent = '';
+    $('dv-name').value = a.waypoints[wi].name || ''; $('dv-ok').disabled = !$('dv-name').value.trim();
+    skip.textContent = Tx('ביטול'); $('dv-title').textContent = Tx('שינוי השם');
+    dlg.returnValue = '';
+    dlg.showModal();
+    const v = await new Promise((res) => dlg.addEventListener('close', () => res(dlg.returnValue), { once: true }));
+    skip.textContent = Tx('דילוג'); $('dv-title').textContent = Tx('מה היה כאן?');
+    const name = $('dv-name').value.trim();
+    if (v !== 'ok' || !name || a !== active) return;
+    a.waypoints[wi] = { ...a.waypoints[wi], name };
+    setWpts(a); await saveDevs(a);
+  }
+  async function deletePt(a, wi, di) {
+    if (a !== active) return;
+    const name = a.waypoints?.[wi]?.name;
+    if (wi >= 0) a.waypoints = a.waypoints.filter((_, k) => k !== wi);
+    if (di >= 0) a.devs = a.devs.filter((_, k) => k !== di);
+    setWpts(a); setDevs(a); await saveDevs(a);
+    toast(name ? Tx`המקום "${name}" נמחק · המסלול נשאר` : Tx('המקום נמחק · המסלול נשאר'));
   }
   // בסיום ניווט: הסטיות על המפה, ולכל אחת – "מה היה כאן?" (שם, או דילוג); נשמר עם המסלול (קווים + נקודות עם שם)
   async function reviewDevs() {
@@ -3763,9 +3867,8 @@
     a.devs = [...(a.devs || []), ...kept];
     setDevs(a);
     a.waypoints = [...(a.waypoints || []), ...named];
-    map.getSource('wpts').setData({ type: 'FeatureCollection', features: a.waypoints.map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: w.coord }, properties: w.name ? { name: w.name } : {} })) });
-    await libEdit((lib) => { const r = lib.find((q) => q.id === a.libId); if (r) { r.devs = a.devs; r.waypoints = a.waypoints; } });
-    db.set('active', a).catch(() => {});
+    setWpts(a);
+    await saveDevs(a);
     if (!named.length) return;
     toast(named.length > 1 ? Tx`${named.length} מקומות נשמרו במסלול "${a.name}"` : Tx`המקום נשמר במסלול "${a.name}"`);
   }
@@ -6841,7 +6944,7 @@
   // כשאין לאן לחזור – הרשומה יורדת, ו"חזור" הבא יוצא מהאפליקציה כרגיל.
   const openDialog = () => [...document.querySelectorAll('dialog[open]')].pop(); // העליון (אישור מעל השכבות)
   function canGoBack() {
-    return !!(window.Cam?.isOpen() || openDialog() || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || $('search').classList.contains('searching') || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
+    return !!(window.Cam?.isOpen() || openDialog() || ptMenu || sheetOpen() || !$('dock-ask').hidden || $('search-input').value || $('search').classList.contains('searching') || dlSel.size || areaSel.size || dockMode() !== 'lib' || dock.libOpen);
   }
   let backArmed = false, backIgnore = false;
   function syncBack() {
@@ -6855,6 +6958,7 @@
     const d = openDialog();
     if (window.Cam?.isOpen()) Cam.close();
     else if (d) d.close();
+    else if (ptMenu) closePtMenu();
     else if (sheetOpen()) closeSheet();
     else if (!$('dock-ask').hidden) $('dock-ask').hidden = true;
     else if ($('search-input').value || $('search').classList.contains('searching')) closeSearch();

@@ -1184,3 +1184,5 @@ html.ltr .r-icons .pace-t { left: 87.5%; } /* מעל עמודת הזמן – ב�
 html.ltr .maplibregl-ctrl-scale { direction: ltr; }
 html.ltr .pp-dn::first-letter, html.ltr .pp-route li::first-letter { text-transform: uppercase; }
 html.ltr #story-sheet :is(p, h3, li), html.ltr .c-name, html.ltr #r-title { unicode-bidi: plaintext; } /* סיפור / שם בעברית בתוך דף אנגלי – כל פסקה בכיוון של עצמה */
+/* "למחוק?" בתפריט של מקום ששמרתם (v420) – אדום מלא, גם על זכוכית */
+html body .wp-grp button.danger.arm { background: #c62828 !important; color: #fff; }

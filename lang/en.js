@@ -403,5 +403,10 @@ self.I18N_EN = {
 "שביל ישראל": "the Israel Trail",
 "שביל גולני": "the Golani Trail",
 "כללי": "General",
-"ועוד": "and more"
+"ועוד": "and more",
+"שינוי השם": "Rename",
+"למחוק?": "Delete?",
+"מחיקת המקום": "Delete place",
+"המקום \"{0}\" נמחק · המסלול נשאר": "Place \"{0}\" deleted · the route stays",
+"המקום נמחק · המסלול נשאר": "Place deleted · the route stays"
 };
